@@ -39,17 +39,36 @@ USER_ERRORS = (ValueError, FileNotFoundError)
 _REAL_SAVEFIG = matplotlib.figure.Figure.savefig
 
 
+#: How a spec "fails as expected": a failed assert, or a failed
+#: pytest.raises / pytest.fail. Anything else (a crash, a reader error) is a
+#: real error even inside a known-bug test.
+SPEC_FAILURES = (AssertionError, pytest.fail.Exception)
+
+
 def known_bug(finding: str, expected: str):
     """
     Mark a test as the executable spec of a known bug (strict xfail).
 
     The test asserts the *correct* behaviour. It is expected to fail with an
-    AssertionError until the bug is fixed; any other exception is a real
-    error, and an unexpected pass (XPASS) fails the suite, so the fix must
-    remove the marker in the same commit.
+    assertion (SPEC_FAILURES) until the bug is fixed; any other exception is a
+    real error, and an unexpected pass (XPASS) fails the suite, so the fix
+    must remove the marker in the same commit. To pin a bug whose symptom is
+    an exception (e.g. a TypeError), catch that specific exception in the test
+    with ``no_crash``.
     """
-    return pytest.mark.xfail(strict=True, raises=AssertionError,
+    return pytest.mark.xfail(strict=True, raises=SPEC_FAILURES,
                              reason=f"{finding}: {expected}")
+
+
+def no_crash(expected_crash, fn, *args, **kwargs):
+    """
+    Call ``fn``; if it raises ``expected_crash`` (the known symptom of a bug),
+    turn that into an assertion failure. Other exceptions propagate.
+    """
+    try:
+        return fn(*args, **kwargs)
+    except expected_crash as e:
+        raise AssertionError(f"{type(e).__name__}: {e}") from e
 
 
 @dataclass

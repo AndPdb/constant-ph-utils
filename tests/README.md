@@ -187,7 +187,7 @@ can be inspected afterwards:
 - `script=` replaces the program; it is used to test the harness itself.
 
 **Other helpers:**
-- `known_bug(finding, expected)`: see [Known bugs](#known-bugs).
+- `known_bug(finding, expected)` and `no_crash(...)`: see [Known bugs](#known-bugs).
 - `assert_user_error(res, match=...)`: the run must be rejected *cleanly*, with a
   `ValueError`, `FileNotFoundError` or non-zero `SystemExit` rather than a raw
   `KeyError`, `IndexError`, … crash. `match` (a regex) must appear in the
@@ -206,6 +206,7 @@ can be inspected afterwards:
 | [`test_audit_units.py`](test_audit_units.py) | 19 | **The science at function level**, on in-memory data: see below. |
 | [`test_audit_cli.py`](test_audit_cli.py) | 8 | **End to end on synthetic systems**: see below. |
 | [`test_audit_golden.py`](test_audit_golden.py) (`slow`) | 5 | **The example** `example/GTR1I_IF_cph6/` (GTR1/NPF2.10 at pH 6: 85 coordinates, 77 sites, three replicas of ~564, ~404 and ~512 ns every 100 ps; see [`../example/README.md`](../example/README.md)): see below. |
+| [`test_findings_loading.py`](test_findings_loading.py) | 8 | **Known bugs** in reading the inputs (F02–F07, F53), as `known_bug` specs: see [Known bugs](#known-bugs). |
 
 **`test_harness.py`** checks that:
 - the reference implementation reproduces the synthetic truth exactly
@@ -256,15 +257,36 @@ def test_res_ids_produce_figures(...):
     ...
 ```
 
-`known_bug` is a strict `xfail` that only accepts an `AssertionError`:
+`known_bug` is a strict `xfail` that only accepts a failed *assertion*, i.e. a
+failed `assert`, `pytest.raises` or `pytest.fail` (`SPEC_FAILURES` in `conftest.py`):
 
 | The test… | Reported as | Meaning |
 |---|---|---|
-| fails with an `AssertionError` | `xfail` | the bug is still there, as expected |
+| fails an assertion | `xfail` | the bug is still there, as expected |
 | passes | **failure** (`XPASS(strict)`) | the bug was fixed: remove the marker in the same commit |
 | fails with any other exception | **error** | something else broke (e.g. an unrelated crash or a broken reader); it can never pass for the expected failure |
 
 So `pytest -ra` lists the open bugs, with their finding IDs, as `XFAIL` lines.
+
+When the bug's symptom is itself an exception (e.g. a `TypeError` from a
+function call), wrap the call in `no_crash(TypeError, fn, ...)`. That exact
+exception becomes the spec's assertion failure, and anything else still counts
+as an error. CLI runs never raise, because `run_cli` records the exception in
+`res.exc`, so CLI specs use `res.check()` or `assert_user_error(...)`.
+
+Before a spec is committed it is checked from both sides. On the buggy code it
+must fail with the bug's documented symptom (`pytest --runxfail` shows why); on
+code with the fix it must pass.
+
+| File | Findings | Expected behaviour |
+|---|---|---|
+| `test_findings_loading.py` | F02 | `XVGData(dir, coordids)` works with its defaults and reads every frame |
+| | F53 | NumPy integer coordinate ids are accepted |
+| | F03 | a missing `cphmd-coord-N.xvg` is reported by name, not skipped |
+| | F04 | `--xvg-rows` warns when it truncates the trajectories |
+| | F05 | blank XVG lines are skipped; a malformed line gives an error naming the file |
+| | F06 | a table with trailing blank lines is read correctly |
+| | F07 | numeric chain identifiers are accepted |
 
 ## Writing new tests
 
