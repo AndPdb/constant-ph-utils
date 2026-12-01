@@ -50,7 +50,6 @@ All plots support both a `Debug` mode (coordinate IDs in titles) and a `Publicat
 ```
 constant-ph-utils/
 ├── example/                     # Example input data: lambdareference.dat + two replicas
-├── plots/                       # Plots generated from example/
 ├── analyses.py                  # Data loading, statistics, time series
 ├── CITATION.cff
 ├── environment.yml              # Conda environment
@@ -104,6 +103,7 @@ Run it from the repo folder or from the workspace:
 
 ```bash
 # from inside the repo
+mkdir -p plots                # output folder: it must exist
 python run_analysis.py \
   --lambdaref-path example/ \
   --paths-md example/MD1/analysis example/MD2/analysis \
@@ -111,6 +111,7 @@ python run_analysis.py \
 
 # from anywhere, calling the script by its path
 cd ~/my/md/project
+mkdir -p plots
 python /path/to/constant-ph-utils/run_analysis.py \
   --lambdaref-path . \
   --paths-md MD1/analysis MD2/analysis \
@@ -183,6 +184,7 @@ example/
 Minimal invocation with two replicas:
 
 ```bash
+mkdir -p plots
 python run_analysis.py \
   --lambdaref-path example/ \
   --paths-md example/MD1/analysis example/MD2/analysis \
