@@ -1,7 +1,7 @@
 # constant-ph-utils development / test requirements
 #   pip install -r requirements-dev.txt
 #   pytest                 # whole suite (a few minutes)
-#   pytest -m "not slow"   # skip the end-to-end run on the bundled example data
+#   pytest -m "not slow"   # skip the end-to-end run on the bundled reference data
 
 -r requirements.txt
 pytest>=8

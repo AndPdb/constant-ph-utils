@@ -6,15 +6,16 @@ the published analysis** and against **synthetic data whose answers are known
 exactly**. They also record every known bug as an executable specification
 that must turn green when the bug is fixed.
 
-The example systems used by the tool's README live in [`../example/`](../example/)
-(see its README); `example/GTR1I_IF_cph6/` is also used here by the slow "golden" test.
+The reference systems in [`reference_data/`](reference_data/) (see its README) are the
+input data of the examples in the tool's README; `reference_data/GTR1I_IF_cph6/` is also
+used here by the slow "golden" test.
 
 ## Running the tests
 
 ```bash
 pip install -r requirements-dev.txt      # the tool's requirements + pytest
 pytest                                   # whole suite, about 1.5 min
-pytest -m "not slow"                     # skip the end-to-end run on the example data, about 45 s
+pytest -m "not slow"                     # skip the end-to-end run on the reference data, about 45 s
 pytest tests/test_audit_cli.py -v        # one file, verbose
 ```
 
@@ -61,7 +62,7 @@ The `pytest.ini` options:
 - `pythonpath = .` makes `analyses` and `plot` importable, as the CLI does.
 - `xfail_strict = true` makes a test marked "expected to fail" that unexpectedly passes fail the suite (see [Known bugs](#known-bugs)).
 - `--strict-markers` turns a misspelt marker into an error.
-- The `slow` marker labels the end-to-end run on the bundled example data.
+- The `slow` marker labels the end-to-end run on the bundled reference data.
 
 ## Tooling
 
@@ -205,7 +206,7 @@ can be inspected afterwards:
 | [`test_harness.py`](test_harness.py) | 18 | **The tooling itself**, before anything is judged against it: see below. |
 | [`test_audit_units.py`](test_audit_units.py) | 19 | **The science at function level**, on in-memory data: see below. |
 | [`test_audit_cli.py`](test_audit_cli.py) | 8 | **End to end on synthetic systems**: see below. |
-| [`test_audit_golden.py`](test_audit_golden.py) (`slow`) | 5 | **The example** `example/GTR1I_IF_cph6/` (GTR1/NPF2.10 at pH 6: 85 coordinates, 77 sites, three replicas of ~564, ~404 and ~512 ns every 100 ps; see [`../example/README.md`](../example/README.md)): see below. |
+| [`test_audit_golden.py`](test_audit_golden.py) (`slow`) | 5 | **The reference system** `reference_data/GTR1I_IF_cph6/` (GTR1/NPF2.10 at pH 6: 85 coordinates, 77 sites, three replicas of ~564, ~404 and ~512 ns every 100 ps; see [`reference_data/README.md`](reference_data/README.md)): see below. |
 | [`test_findings_loading.py`](test_findings_loading.py) | 8 | **Known bugs** in reading the inputs (F02–F07, F53), as `known_bug` specs: see [Known bugs](#known-bugs). |
 
 **`test_harness.py`** checks that:
@@ -241,7 +242,7 @@ can be inspected afterwards:
 - a `--chains A B` dimer pools every chain of every replica (mean, SE and the
   3 × 2 per-replica values), as the current tool does.
 
-**`test_audit_golden.py`** runs the CLI on the example data and checks that
+**`test_audit_golden.py`** runs the CLI on the reference system and checks that
 fractions, SE, time series and convergence equal the reference computed from
 the raw XVG files, for every site.
 
@@ -291,7 +292,7 @@ code with the fix it must pass.
 ## Writing new tests
 
 - **Always use three replicas** (the default of `synth.generate`), also in
-  hand-worked examples, like the bundled examples in `example/`.
+  hand-worked examples, like the reference systems in `reference_data/`.
 - **Choose the data source.**
   - Prefer in-memory data (`synth.generate`) for function-level tests.
   - Write files (`synth.make_fixture` under `tmp_path`) only when the CLI or a parser must read them.

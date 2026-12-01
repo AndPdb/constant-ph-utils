@@ -1,27 +1,27 @@
-# Examples
+# Reference data
 
-Each subfolder of `example/` is one self-contained example system: a
+Each subfolder of `tests/reference_data/` is one self-contained reference system: a
 `lambdareference.dat` and one `analysis/` folder of `cphmd-coord-N.xvg` files
 per replica, in the layout written by phbuilder and `gmx cphmd -numplot 1`.
-They are used by the examples in the main [README](../README.md) and by the
-golden test of the [test suite](../tests/README.md).
+They are the input data of the examples in the main [README](../../README.md) and of
+the golden test of the [test suite](../README.md).
 
-| Example | System | pH | Replicas | Sites | Source |
+| Folder | System | pH | Replicas | Sites | Source |
 |---|---|---|---|---|---|
 | [`GTR1I_IF_cph6/`](#gtr1i_if_cph6) | GTR1/NPF2.10, inward-open, I3M-bound | 6.0 | 3 (≈ 564, 404, 512 ns) | 77 | [Zenodo 10.5281/zenodo.17665569](https://doi.org/10.5281/zenodo.17665569) |
 
-Run an example from the repository root, e.g.:
+Run the analysis on a reference system from the repository root, e.g.:
 
 ```bash
 mkdir -p plots
 python run_analysis.py \
-  --lambdaref-path example/GTR1I_IF_cph6/ \
-  --paths-md example/GTR1I_IF_cph6/MD1/analysis example/GTR1I_IF_cph6/MD2/analysis example/GTR1I_IF_cph6/MD3/analysis \
+  --lambdaref-path tests/reference_data/GTR1I_IF_cph6/ \
+  --paths-md tests/reference_data/GTR1I_IF_cph6/MD1/analysis tests/reference_data/GTR1I_IF_cph6/MD2/analysis tests/reference_data/GTR1I_IF_cph6/MD3/analysis \
   --dir-plot plots/
 ```
 
-To add an example, create a new subfolder with the same layout and give it a
-section below that covers its source, citation, contents and how the files were produced.
+To add a reference system, create a new subfolder with the same layout and give
+it a section below that covers its source, citation, contents and how the files were produced.
 
 ---
 
@@ -62,7 +62,7 @@ the archive `GTR1I_IF_cph6.tar.bz2`.
 ### Contents
 
 ```
-example/GTR1I_IF_cph6/
+tests/reference_data/GTR1I_IF_cph6/
 ├── lambdareference.dat          # one row per λ coordinate: resname, state#, resid, chain, file
 ├── MD.mdp                       # production parameters, incl. the λ-dynamics settings
 ├── MD1/analysis/                # replica 1

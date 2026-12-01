@@ -1,5 +1,5 @@
 """
-Golden audit on the bundled example example/GTR1I_IF_cph6/ (CpHMD of GTR1/NPF2.10 at
+Golden audit on the reference system tests/reference_data/GTR1I_IF_cph6/ (CpHMD of GTR1/NPF2.10 at
 pH 6; 85 lambda coordinates, 77 sites, three replicas of ~564, ~404 and
 ~512 ns sampled every 100 ps): every number the CLI writes must equal the
 independent reference implementation computed from the raw XVG files.
@@ -9,13 +9,13 @@ import numpy as np
 import pytest
 
 from tests import reference as ref
-from tests.conftest import EXAMPLES
+from tests.conftest import REFERENCE_DATA
 from tests.outputs import find, read_fractions, read_series
 
 pytestmark = pytest.mark.slow
 
 RTOL = 1e-12
-SYSTEM = EXAMPLES / "GTR1I_IF_cph6"
+SYSTEM = REFERENCE_DATA / "GTR1I_IF_cph6"
 REPLICAS = {r: SYSTEM / r / "analysis" for r in ("MD1", "MD2", "MD3")}
 
 

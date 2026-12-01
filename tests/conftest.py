@@ -31,7 +31,7 @@ import matplotlib.pyplot as plt             # noqa: E402
 import pytest                               # noqa: E402
 
 ROOT = Path(__file__).resolve().parents[1]
-EXAMPLES = ROOT / "example"            # bundled example systems, one per subfolder
+REFERENCE_DATA = ROOT / "tests" / "reference_data"   # bundled reference systems, one per subfolder
 
 #: Exceptions that mean "the tool rejected bad input with a clear message".
 USER_ERRORS = (ValueError, FileNotFoundError)

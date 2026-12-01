@@ -49,13 +49,16 @@ All plots support both a `Debug` mode (coordinate IDs in titles) and a `Publicat
 
 ```
 constant-ph-utils/
-├── example/                     # Example systems, one per subfolder (see example/README.md)
+├── tests/                       # Audit test suite (see tests/README.md)
+│   └── reference_data/          # Reference systems for the examples and tests (see its README)
 ├── analyses.py                  # Data loading, statistics, time series
 ├── CITATION.cff
 ├── environment.yml              # Conda environment
 ├── LICENSE
 ├── plot.py                      # All plotting functions
+├── pytest.ini                   # Test-suite configuration
 ├── README.md
+├── requirements-dev.txt         # pip requirements for running the tests
 ├── requirements.txt             # pip installation file
 └── run_analysis.py              # CLI entry point
 ```
@@ -105,8 +108,8 @@ Run it from the repo folder or from the workspace:
 # from inside the repo
 mkdir -p plots                # output folder: it must exist
 python run_analysis.py \
-  --lambdaref-path example/GTR1I_IF_cph6/ \
-  --paths-md example/GTR1I_IF_cph6/MD1/analysis example/GTR1I_IF_cph6/MD2/analysis example/GTR1I_IF_cph6/MD3/analysis \
+  --lambdaref-path tests/reference_data/GTR1I_IF_cph6/ \
+  --paths-md tests/reference_data/GTR1I_IF_cph6/MD1/analysis tests/reference_data/GTR1I_IF_cph6/MD2/analysis tests/reference_data/GTR1I_IF_cph6/MD3/analysis \
   --dir-plot plots/
 
 # from anywhere, calling the script by its path
@@ -147,12 +150,12 @@ and get a list of all available flags.
 
 ## Input Data
 
-The toolkit expects the following directory layout, as in the bundled example
-`example/GTR1I_IF_cph6/` (CpHMD of GTR1/NPF2.10 at pH 6 from [Zenodo](https://doi.org/10.5281/zenodo.17665569);
-see [example/README.md](example/README.md) for every bundled example, its source and citation):
+The toolkit expects the following directory layout, as in the bundled reference system
+`tests/reference_data/GTR1I_IF_cph6/` (CpHMD of GTR1/NPF2.10 at pH 6 from [Zenodo](https://doi.org/10.5281/zenodo.17665569);
+see [tests/reference_data/README.md](tests/reference_data/README.md) for every bundled system, its source and citation):
 
 ```
-example/GTR1I_IF_cph6/
+tests/reference_data/GTR1I_IF_cph6/
 ├── lambdareference.dat                # Lambda reference table
 ├── MD1/
 │   └── analysis/
@@ -189,8 +192,8 @@ Minimal invocation with three replicas:
 ```bash
 mkdir -p plots
 python run_analysis.py \
-  --lambdaref-path example/GTR1I_IF_cph6/ \
-  --paths-md example/GTR1I_IF_cph6/MD1/analysis example/GTR1I_IF_cph6/MD2/analysis example/GTR1I_IF_cph6/MD3/analysis \
+  --lambdaref-path tests/reference_data/GTR1I_IF_cph6/ \
+  --paths-md tests/reference_data/GTR1I_IF_cph6/MD1/analysis tests/reference_data/GTR1I_IF_cph6/MD2/analysis tests/reference_data/GTR1I_IF_cph6/MD3/analysis \
   --dir-plot plots/
 ```
 
@@ -243,8 +246,8 @@ usage: run_analysis.py [-h]
 
 ```bash
 python run_analysis.py \
-  --lambdaref-path example/GTR1I_IF_cph6/ \
-  --paths-md example/GTR1I_IF_cph6/MD1/analysis \
+  --lambdaref-path tests/reference_data/GTR1I_IF_cph6/ \
+  --paths-md tests/reference_data/GTR1I_IF_cph6/MD1/analysis \
   --dir-plot plots/ \
   --run-type Debug \
   --plot-type Debug
@@ -254,8 +257,8 @@ python run_analysis.py \
 
 ```bash
 python run_analysis.py \
-  --lambdaref-path example/GTR1I_IF_cph6/ \
-  --paths-md example/GTR1I_IF_cph6/MD1/analysis example/GTR1I_IF_cph6/MD2/analysis example/GTR1I_IF_cph6/MD3/analysis \
+  --lambdaref-path tests/reference_data/GTR1I_IF_cph6/ \
+  --paths-md tests/reference_data/GTR1I_IF_cph6/MD1/analysis tests/reference_data/GTR1I_IF_cph6/MD2/analysis tests/reference_data/GTR1I_IF_cph6/MD3/analysis \
   --dir-plot plots/ \
   --run-type Publication \
   --plot-type Publication \
@@ -267,19 +270,19 @@ python run_analysis.py \
 
 ```bash
 python run_analysis.py \
-  --lambdaref-path example/GTR1I_IF_cph6/ \
-  --paths-md example/GTR1I_IF_cph6/MD1/analysis example/GTR1I_IF_cph6/MD2/analysis example/GTR1I_IF_cph6/MD3/analysis \
+  --lambdaref-path tests/reference_data/GTR1I_IF_cph6/ \
+  --paths-md tests/reference_data/GTR1I_IF_cph6/MD1/analysis tests/reference_data/GTR1I_IF_cph6/MD2/analysis tests/reference_data/GTR1I_IF_cph6/MD3/analysis \
   --dir-plot plots/ \
   --no-single-letter \
   --plot-rows 15 --plot-cols 4
 ```
 
-**Homomeric dimer (two chains)** — illustrative: the bundled example is a single chain (`A`), so this command needs your own multi-chain data:
+**Homomeric dimer (two chains)** — illustrative: the bundled reference system is a single chain (`A`), so this command needs your own multi-chain data:
 
 ```bash
 python run_analysis.py \
-  --lambdaref-path example/GTR1I_IF_cph6/ \
-  --paths-md example/GTR1I_IF_cph6/MD1/analysis example/GTR1I_IF_cph6/MD2/analysis example/GTR1I_IF_cph6/MD3/analysis \
+  --lambdaref-path tests/reference_data/GTR1I_IF_cph6/ \
+  --paths-md tests/reference_data/GTR1I_IF_cph6/MD1/analysis tests/reference_data/GTR1I_IF_cph6/MD2/analysis tests/reference_data/GTR1I_IF_cph6/MD3/analysis \
   --dir-plot plots/ \
   --chains A B
 ```
@@ -379,8 +382,8 @@ For homomeric multimers (e.g. a homodimer), the same titratable residue appears 
 
 ```bash
 python run_analysis.py \
-  --lambdaref-path example/GTR1I_IF_cph6/ \
-  --paths-md example/GTR1I_IF_cph6/MD1/analysis example/GTR1I_IF_cph6/MD2/analysis example/GTR1I_IF_cph6/MD3/analysis \
+  --lambdaref-path tests/reference_data/GTR1I_IF_cph6/ \
+  --paths-md tests/reference_data/GTR1I_IF_cph6/MD1/analysis tests/reference_data/GTR1I_IF_cph6/MD2/analysis tests/reference_data/GTR1I_IF_cph6/MD3/analysis \
   --dir-plot plots/ \
   --chains A B
 ```
@@ -395,8 +398,8 @@ To identify performance bottlenecks (useful for large systems or long trajectori
 
 ```bash
 python run_analysis.py \
-  --lambdaref-path example/GTR1I_IF_cph6/ \
-  --paths-md example/GTR1I_IF_cph6/MD1/analysis \
+  --lambdaref-path tests/reference_data/GTR1I_IF_cph6/ \
+  --paths-md tests/reference_data/GTR1I_IF_cph6/MD1/analysis \
   --dir-plot plots/ \
   --run-type Debug \
   --profile
