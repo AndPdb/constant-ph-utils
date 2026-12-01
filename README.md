@@ -27,6 +27,7 @@ Copyright © 2026 Andrea Pasquadibisceglie. Released under GPL-3.0-or-later.
 - [Notes on Histidine Handling](#notes-on-histidine-handling)
 - [Multi-Chain (Homomeric) Systems](#multi-chain-homomeric-systems)
 - [Profiling](#profiling)
+- [Running the Tests](#running-the-tests)
 
 ---
 
@@ -49,14 +50,16 @@ All plots support both a `Debug` mode (coordinate IDs in titles) and a `Publicat
 
 ```
 constant-ph-utils/
-├── plots/                       # Test plotting
-├── test/                        # Test input file
+├── tests/                       # Audit test suite (see tests/README.md)
+│   └── reference_data/          # Reference systems for the examples and tests (see its README)
 ├── analyses.py                  # Data loading, statistics, time series
 ├── CITATION.cff
 ├── environment.yml              # Conda environment
 ├── LICENSE
 ├── plot.py                      # All plotting functions
+├── pytest.ini                   # Test-suite configuration
 ├── README.md
+├── requirements-dev.txt         # pip requirements for running the tests
 ├── requirements.txt             # pip installation file
 └── run_analysis.py              # CLI entry point
 ```
@@ -104,16 +107,18 @@ Run it from the repo folder or from the workspace:
 
 ```bash
 # from inside the repo
+mkdir -p plots                # output folder: it must exist
 python run_analysis.py \
-  --lambdaref-path test/ \
-  --paths-md test/MD1/analysis test/MD2/analysis \
+  --lambdaref-path tests/reference_data/GTR1I_IF_cph6/ \
+  --paths-md tests/reference_data/GTR1I_IF_cph6/MD1/analysis tests/reference_data/GTR1I_IF_cph6/MD2/analysis tests/reference_data/GTR1I_IF_cph6/MD3/analysis \
   --dir-plot plots/
 
 # from anywhere, calling the script by its path
 cd ~/my/md/project
+mkdir -p plots
 python /path/to/constant-ph-utils/run_analysis.py \
   --lambdaref-path . \
-  --paths-md MD1/analysis MD2/analysis \
+  --paths-md MD1/analysis MD2/analysis MD3/analysis \
   --dir-plot plots/
 ```
 ---
@@ -146,20 +151,23 @@ and get a list of all available flags.
 
 ## Input Data
 
-The toolkit expects the following directory layout:
+The toolkit expects the following directory layout, as in the bundled reference system
+`tests/reference_data/GTR1I_IF_cph6/` (CpHMD of GTR1/NPF2.10 at pH 6 from [Zenodo](https://doi.org/10.5281/zenodo.17665569);
+see [tests/reference_data/README.md](tests/reference_data/README.md) for every bundled system, its source and citation):
 
 ```
-test/
+tests/reference_data/GTR1I_IF_cph6/
 ├── lambdareference.dat                # Lambda reference table
 ├── MD1/
 │   └── analysis/
 │       ├── cphmd-coord-1.xvg
 │       ├── cphmd-coord-2.xvg
 │       └── ...
-└── MD2/
+├── MD2/
+│   └── analysis/
+│       └── ...
+└── MD3/
     └── analysis/
-        ├── cphmd-coord-1.xvg
-        ├── cphmd-coord-2.xvg
         └── ...
 ```
 
@@ -180,12 +188,13 @@ test/
 
 ### Quick Start
 
-Minimal invocation with two replicas:
+Minimal invocation with three replicas:
 
 ```bash
+mkdir -p plots
 python run_analysis.py \
-  --lambdaref-path test/ \
-  --paths-md test/MD1/analysis test/MD2/analysis \
+  --lambdaref-path tests/reference_data/GTR1I_IF_cph6/ \
+  --paths-md tests/reference_data/GTR1I_IF_cph6/MD1/analysis tests/reference_data/GTR1I_IF_cph6/MD2/analysis tests/reference_data/GTR1I_IF_cph6/MD3/analysis \
   --dir-plot plots/
 ```
 
@@ -238,19 +247,19 @@ usage: run_analysis.py [-h]
 
 ```bash
 python run_analysis.py \
-  --lambdaref-path test/ \
-  --paths-md test/MD1/analysis \
+  --lambdaref-path tests/reference_data/GTR1I_IF_cph6/ \
+  --paths-md tests/reference_data/GTR1I_IF_cph6/MD1/analysis \
   --dir-plot plots/ \
   --run-type Debug \
   --plot-type Debug
 ```
 
-**Publication mode — two replicas, residue-level convergence, NPZ export:**
+**Publication mode — three replicas, residue-level convergence, NPZ export:**
 
 ```bash
 python run_analysis.py \
-  --lambdaref-path test/ \
-  --paths-md test/MD1/analysis test/MD2/analysis \
+  --lambdaref-path tests/reference_data/GTR1I_IF_cph6/ \
+  --paths-md tests/reference_data/GTR1I_IF_cph6/MD1/analysis tests/reference_data/GTR1I_IF_cph6/MD2/analysis tests/reference_data/GTR1I_IF_cph6/MD3/analysis \
   --dir-plot plots/ \
   --run-type Publication \
   --plot-type Publication \
@@ -262,19 +271,19 @@ python run_analysis.py \
 
 ```bash
 python run_analysis.py \
-  --lambdaref-path test/ \
-  --paths-md test/MD1/analysis test/MD2/analysis \
+  --lambdaref-path tests/reference_data/GTR1I_IF_cph6/ \
+  --paths-md tests/reference_data/GTR1I_IF_cph6/MD1/analysis tests/reference_data/GTR1I_IF_cph6/MD2/analysis tests/reference_data/GTR1I_IF_cph6/MD3/analysis \
   --dir-plot plots/ \
   --no-single-letter \
   --plot-rows 15 --plot-cols 4
 ```
 
-**Homomeric dimer (two chains):**
+**Homomeric dimer (two chains)** — illustrative: the bundled reference system is a single chain (`A`), so this command needs your own multi-chain data:
 
 ```bash
 python run_analysis.py \
-  --lambdaref-path test/ \
-  --paths-md test/MD1/analysis test/MD2/analysis \
+  --lambdaref-path tests/reference_data/GTR1I_IF_cph6/ \
+  --paths-md tests/reference_data/GTR1I_IF_cph6/MD1/analysis tests/reference_data/GTR1I_IF_cph6/MD2/analysis tests/reference_data/GTR1I_IF_cph6/MD3/analysis \
   --dir-plot plots/ \
   --chains A B
 ```
@@ -294,7 +303,7 @@ All figures are saved in the directory specified by `--dir-plot`. The directory 
 | `<dir-plot>/Res_{resid}.png` | `single_residue_convergence` | Publication + `--res-ids` |
 | `npz_protfrac/*.npz` | statistics export | `--npz-output` |
 
-Where `{prefix}` is automatically derived by joining the parent directory names of `--paths-md` (e.g. `MD1-MD2`).
+Where `{prefix}` is automatically derived by joining the parent directory names of `--paths-md` (e.g. `MD1-MD2-MD3`).
 
 ---
 
@@ -374,8 +383,8 @@ For homomeric multimers (e.g. a homodimer), the same titratable residue appears 
 
 ```bash
 python run_analysis.py \
-  --lambdaref-path test/ \
-  --paths-md test/MD1/analysis test/MD2/analysis \
+  --lambdaref-path tests/reference_data/GTR1I_IF_cph6/ \
+  --paths-md tests/reference_data/GTR1I_IF_cph6/MD1/analysis tests/reference_data/GTR1I_IF_cph6/MD2/analysis tests/reference_data/GTR1I_IF_cph6/MD3/analysis \
   --dir-plot plots/ \
   --chains A B
 ```
@@ -390,11 +399,37 @@ To identify performance bottlenecks (useful for large systems or long trajectori
 
 ```bash
 python run_analysis.py \
-  --lambdaref-path test/ \
-  --paths-md test/MD1/analysis \
+  --lambdaref-path tests/reference_data/GTR1I_IF_cph6/ \
+  --paths-md tests/reference_data/GTR1I_IF_cph6/MD1/analysis \
   --dir-plot plots/ \
   --run-type Debug \
   --profile
 ```
 
 This produces `profile_results.prof` (binary, loadable with `snakeviz` or `pstats`) and `profile_results.txt` (human-readable, sorted by cumulative time).
+
+---
+
+## Running the Tests
+
+The [`tests/`](tests/) folder holds an audit test suite. It runs the command line
+exactly as a user would, and compares every number it writes with an independent
+re-implementation of the published analysis (Aho et al., JCTC 2022, eqs 18–19) and
+with synthetic data whose protonation fractions are known exactly. A golden test also
+runs on the bundled reference system [`tests/reference_data/GTR1I_IF_cph6/`](tests/reference_data/README.md).
+
+```bash
+pip install -r requirements-dev.txt      # the requirements above + pytest
+pytest                                   # whole suite, about 5 minutes
+pytest -m "not slow"                     # skip the two slowest end-to-end runs, about 4 minutes
+```
+
+Run pytest from the repository root. All temporary files go to pytest's temporary
+folders; nothing is written inside the repository.
+
+Lines reported as `XFAIL` are **known bugs** found by the code review of December 2026.
+Each is pinned by a test that asserts the correct behaviour and is labelled with its
+finding ID (e.g. `F01`). These tests are expected to fail until the bug is fixed; a fix
+that makes one pass must also remove its marker, otherwise the suite reports it as
+`XPASS(strict)`. See [`tests/README.md`](tests/README.md) for how the suite works and
+how to add tests.

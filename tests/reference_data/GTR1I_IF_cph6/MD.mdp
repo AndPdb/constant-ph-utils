@@ -1,0 +1,573 @@
+; RUN CONTROL
+integrator           = md           
+dt                   = 0.002         ; Time step (ps).
+nsteps               = 50000000      ; 100000 ps.   
+
+; OUTPUT CONTROL
+nstxout-compressed   = 25000         ; Write .xtc frame every 50 ps.
+
+; NEIGHBOUR SEARCHING
+cutoff-scheme        = Verlet        ; Related params are inferred by GROMACS.
+
+; BOND PARAMETERS
+constraints          = h-bonds       ; Constrain H-bond vibrations.
+constraint_algorithm = lincs         ; Holonomic constraints.
+lincs_iter           = 1             ; Related to accuracy of LINCS.
+lincs_order          = 4             ; Related to accuracy of LINCS.
+
+; ELECTROSTATICS
+coulombtype          = PME           ; Particle Mesh Ewald electrostatics.
+rcoulomb             = 1.2           ; CHARMM is calibrated for 1.2 nm.
+fourierspacing       = 0.14         
+
+; VAN DER WAALS
+vdwtype              = cut-off       ; Twin range cut-off with nblist cut-off.
+rvdw                 = 1.2           ; CHARMM is calibrated for 1.2 nm.
+vdw-modifier         = force-switch  ; Specific for CHARMM.
+rvdw-switch          = 1.0           ; Specific for CHARMM.
+
+; TEMPERATURE COUPLING
+tcoupl               = v-rescale    
+tc-grps              = SYSTEM       
+tau-t                = 0.5           ; Coupling time (ps).
+ref-t                = 300           ; Reference temperature (K).
+
+; PRESSURE COUPLING
+pcoupl               = C-rescale     ; Use C-rescale barostat.
+pcoupltype           = semiisotropic     ; Uniform scaling of box.
+tau_p                = 5.0           ; Coupling time (ps).
+ref_p                = 1.0 1.0          ; Reference pressure (bar).
+compressibility      = 4.5e-05 4.5e-05       ; Isothermal compressbility of water.
+
+; PERIODIC BOUNDARY CONDITION
+pbc                  = xyz           ; Apply periodic boundary conditions.
+
+; CONSTANT PH
+lambda-dynamics                                        = yes          
+lambda-dynamics-simulation-ph                          = 6.0          
+lambda-dynamics-lambda-particle-mass                   = 5.0          
+lambda-dynamics-tau                                    = 2.0          
+lambda-dynamics-update-nst                             = 500          
+lambda-dynamics-charge-constraints                     = yes          
+lambda-dynamics-multistate-constraints                 = yes          
+lambda-dynamics-number-lambda-group-types              = 6            
+lambda-dynamics-number-atom-collections                = 78           
+
+lambda-dynamics-group-type1-name                       = ASPT         
+lambda-dynamics-group-type1-n-states                   = 1            
+lambda-dynamics-group-type1-state-0-charges            = -0.21 0.75 -0.55 -0.61 0.44
+lambda-dynamics-group-type1-state-1-charges            = -0.28 0.62 -0.76 -0.76 0.0
+lambda-dynamics-group-type1-state-1-reference-pka      = 3.65         
+lambda-dynamics-group-type1-state-1-dvdl-coefficients  = -54.078 -144.28 278.55 -146.03 -554.27 44.621
+
+lambda-dynamics-group-type2-name                       = GLUT         
+lambda-dynamics-group-type2-n-states                   = 1            
+lambda-dynamics-group-type2-state-0-charges            = -0.21 0.75 -0.55 -0.61 0.44
+lambda-dynamics-group-type2-state-1-charges            = -0.28 0.62 -0.76 -0.76 0.0
+lambda-dynamics-group-type2-state-1-reference-pka      = 4.25         
+lambda-dynamics-group-type2-state-1-dvdl-coefficients  = 59.636 -429.77 514.37 -204.91 -558.21 27.157
+
+lambda-dynamics-group-type3-name                       = HSPT         
+lambda-dynamics-group-type3-n-states                   = 3            
+lambda-dynamics-group-type3-state-0-charges            = 0.0 0.0 0.0 0.0 0.0 0.0 0.0 0.0 0.0 0.0
+lambda-dynamics-group-type3-state-1-charges            = -0.05 0.19 0.13 0.19 -0.51 0.44 -0.51 0.44 0.32 0.18
+lambda-dynamics-group-type3-state-1-reference-pka      = 6.0          
+lambda-dynamics-group-type3-state-1-dvdl-coefficients  = -3015.4 -13444.1 -34779.0 -44335.5 -31383.1 -13684.4 -4905.57 106.148 -484.107 11865.5 48985.4 104163.0 103612.0 59628.7 25794.9 3490.9 2180.34 -18552.6 -70083.6 -117174.0 -91492.5 -47959.2 -12542.4 -3968.74 14751.8 49997.8 63417.3 42048.3 16441.1 3929.98 -6193.44 -18113.5 -17591.7 -9832.74 -2246.33 934.809 2225.21 1887.54 594.263 402.485 604.077 158.757 -463.471 -193.458 82.6296
+lambda-dynamics-group-type3-state-2-charges            = -0.08 -0.05 0.09 0.22 -0.36 0.32 -0.7 0.0 0.25 0.13
+lambda-dynamics-group-type3-state-2-reference-pka      = 6.53         
+lambda-dynamics-group-type3-state-2-dvdl-coefficients  = -1695.49 -8107.68 -22614.3 -40090.6 -39319.4 -21686.8 -5816.32 -1663.43 -1231.35 7080.8 30409.5 75205.7 105063.0 78113.9 30391.7 8898.15 5178.6 -12000.8 -45996.4 -95996.2 -101472.0 -54848.1 -18185.2 -8896.93 10595.2 35922.0 59318.7 45645.0 18480.3 8030.77 -5015.37 -14771.9 -17941.8 -9642.21 -3996.01 894.376 2282.28 1905.97 857.662 264.085 372.239 128.992 -135.244 -299.418 -28.5093
+lambda-dynamics-group-type3-state-3-charges            = -0.09 0.22 0.1 -0.05 -0.7 0.0 -0.36 0.32 0.25 0.13
+lambda-dynamics-group-type3-state-3-reference-pka      = 6.92         
+lambda-dynamics-group-type3-state-3-dvdl-coefficients  = -111.044 -768.566 -9092.12 -17291.1 -2883.78 15464.2 13669.9 5673.64 433.027 873.492 5534.28 29537.7 27498.6 -17935.7 -31834.8 -17251.3 -1555.29 -2245.47 -11551.3 -31061.6 -4912.98 24459.9 19180.8 2258.94 2451.91 9281.43 10136.1 -7134.35 -9948.52 -1755.79 -986.264 -1997.06 1570.57 3175.52 958.098 -64.3349 -650.924 -1045.66 -389.613 -6.33165 63.2438 4.25894 286.277 228.063 -171.139
+
+lambda-dynamics-group-type4-name                       = ARGT         
+lambda-dynamics-group-type4-n-states                   = 1            
+lambda-dynamics-group-type4-state-0-charges            = 0.2 -0.7 0.44 0.64 -0.8 0.46 0.46 -0.8 0.46 0.46
+lambda-dynamics-group-type4-state-1-charges            = -0.11 -0.54 0.36 0.59 -0.91 0.37 0.0 -0.6 0.33 0.33
+lambda-dynamics-group-type4-state-1-reference-pka      = 13.8         
+lambda-dynamics-group-type4-state-1-dvdl-coefficients  = -72.63 42.564 -142.322 141.767 -470.985 641.839
+
+lambda-dynamics-group-type5-name                       = LYST         
+lambda-dynamics-group-type5-n-states                   = 1            
+lambda-dynamics-group-type5-state-0-charges            = 0.21 0.05 0.05 -0.3 0.33 0.33 0.33
+lambda-dynamics-group-type5-state-1-charges            = 0.13 0.075 0.075 -0.96 0.34 0.34 0.0
+lambda-dynamics-group-type5-state-1-reference-pka      = 10.4         
+lambda-dynamics-group-type5-state-1-dvdl-coefficients  = -10957.1 44076.7 -67242.6 48014.3 -16026.0 2075.64 6.98266 -707.24 526.209
+
+lambda-dynamics-group-type6-name                       = BUF          
+lambda-dynamics-group-type6-n-states                   = 1            
+lambda-dynamics-group-type6-state-0-charges            = -0.5         
+lambda-dynamics-group-type6-state-1-charges            = 0.5          
+lambda-dynamics-group-type6-state-1-reference-pka      = 0.0          
+lambda-dynamics-group-type6-state-1-dvdl-coefficients  = 823.85 -2457.8 2172.2 -144.05 -1289.0 576.74
+
+lambda-dynamics-atom-set1-name                         = LYST         
+lambda-dynamics-atom-set1-index-group-name             = LAMBDA1      
+lambda-dynamics-atom-set1-initial-lambda               = 0.0          
+lambda-dynamics-atom-set1-barrier                      = 7.5          
+lambda-dynamics-atom-set1-charge-restraint-group-index = 1            
+
+lambda-dynamics-atom-set2-name                         = ARGT         
+lambda-dynamics-atom-set2-index-group-name             = LAMBDA2      
+lambda-dynamics-atom-set2-initial-lambda               = 0.0          
+lambda-dynamics-atom-set2-barrier                      = 7.5          
+lambda-dynamics-atom-set2-charge-restraint-group-index = 1            
+
+lambda-dynamics-atom-set3-name                         = LYST         
+lambda-dynamics-atom-set3-index-group-name             = LAMBDA3      
+lambda-dynamics-atom-set3-initial-lambda               = 0.0          
+lambda-dynamics-atom-set3-barrier                      = 7.5          
+lambda-dynamics-atom-set3-charge-restraint-group-index = 1            
+
+lambda-dynamics-atom-set4-name                         = GLUT         
+lambda-dynamics-atom-set4-index-group-name             = LAMBDA4      
+lambda-dynamics-atom-set4-initial-lambda               = 1.0          
+lambda-dynamics-atom-set4-barrier                      = 7.5          
+lambda-dynamics-atom-set4-charge-restraint-group-index = 1            
+
+lambda-dynamics-atom-set5-name                         = GLUT         
+lambda-dynamics-atom-set5-index-group-name             = LAMBDA5      
+lambda-dynamics-atom-set5-initial-lambda               = 1.0          
+lambda-dynamics-atom-set5-barrier                      = 7.5          
+lambda-dynamics-atom-set5-charge-restraint-group-index = 1            
+
+lambda-dynamics-atom-set6-name                         = LYST         
+lambda-dynamics-atom-set6-index-group-name             = LAMBDA6      
+lambda-dynamics-atom-set6-initial-lambda               = 0.0          
+lambda-dynamics-atom-set6-barrier                      = 7.5          
+lambda-dynamics-atom-set6-charge-restraint-group-index = 1            
+
+lambda-dynamics-atom-set7-name                         = LYST         
+lambda-dynamics-atom-set7-index-group-name             = LAMBDA7      
+lambda-dynamics-atom-set7-initial-lambda               = 0.0          
+lambda-dynamics-atom-set7-barrier                      = 7.5          
+lambda-dynamics-atom-set7-charge-restraint-group-index = 1            
+
+lambda-dynamics-atom-set8-name                         = ASPT         
+lambda-dynamics-atom-set8-index-group-name             = LAMBDA8      
+lambda-dynamics-atom-set8-initial-lambda               = 1.0          
+lambda-dynamics-atom-set8-barrier                      = 7.5          
+lambda-dynamics-atom-set8-charge-restraint-group-index = 1            
+
+lambda-dynamics-atom-set9-name                         = ARGT         
+lambda-dynamics-atom-set9-index-group-name             = LAMBDA9      
+lambda-dynamics-atom-set9-initial-lambda               = 0.0          
+lambda-dynamics-atom-set9-barrier                      = 7.5          
+lambda-dynamics-atom-set9-charge-restraint-group-index = 1            
+
+lambda-dynamics-atom-set10-name                        = LYST         
+lambda-dynamics-atom-set10-index-group-name            = LAMBDA10     
+lambda-dynamics-atom-set10-initial-lambda              = 0.0          
+lambda-dynamics-atom-set10-barrier                     = 7.5          
+lambda-dynamics-atom-set10-charge-restraint-group-index = 1            
+
+lambda-dynamics-atom-set11-name                        = HSPT         
+lambda-dynamics-atom-set11-index-group-name            = LAMBDA11     
+lambda-dynamics-atom-set11-initial-lambda              = 1.0 0.0 0.0  
+lambda-dynamics-atom-set11-barrier                     = 7.5          
+lambda-dynamics-atom-set11-charge-restraint-group-index = 1            
+
+lambda-dynamics-atom-set12-name                        = LYST         
+lambda-dynamics-atom-set12-index-group-name            = LAMBDA12     
+lambda-dynamics-atom-set12-initial-lambda              = 0.0          
+lambda-dynamics-atom-set12-barrier                     = 7.5          
+lambda-dynamics-atom-set12-charge-restraint-group-index = 1            
+
+lambda-dynamics-atom-set13-name                        = GLUT         
+lambda-dynamics-atom-set13-index-group-name            = LAMBDA13     
+lambda-dynamics-atom-set13-initial-lambda              = 1.0          
+lambda-dynamics-atom-set13-barrier                     = 7.5          
+lambda-dynamics-atom-set13-charge-restraint-group-index = 1            
+
+lambda-dynamics-atom-set14-name                        = ARGT         
+lambda-dynamics-atom-set14-index-group-name            = LAMBDA14     
+lambda-dynamics-atom-set14-initial-lambda              = 0.0          
+lambda-dynamics-atom-set14-barrier                     = 7.5          
+lambda-dynamics-atom-set14-charge-restraint-group-index = 1            
+
+lambda-dynamics-atom-set15-name                        = ASPT         
+lambda-dynamics-atom-set15-index-group-name            = LAMBDA15     
+lambda-dynamics-atom-set15-initial-lambda              = 1.0          
+lambda-dynamics-atom-set15-barrier                     = 7.5          
+lambda-dynamics-atom-set15-charge-restraint-group-index = 1            
+
+lambda-dynamics-atom-set16-name                        = LYST         
+lambda-dynamics-atom-set16-index-group-name            = LAMBDA16     
+lambda-dynamics-atom-set16-initial-lambda              = 0.0          
+lambda-dynamics-atom-set16-barrier                     = 7.5          
+lambda-dynamics-atom-set16-charge-restraint-group-index = 1            
+
+lambda-dynamics-atom-set17-name                        = GLUT         
+lambda-dynamics-atom-set17-index-group-name            = LAMBDA17     
+lambda-dynamics-atom-set17-initial-lambda              = 1.0          
+lambda-dynamics-atom-set17-barrier                     = 7.5          
+lambda-dynamics-atom-set17-charge-restraint-group-index = 1            
+
+lambda-dynamics-atom-set18-name                        = LYST         
+lambda-dynamics-atom-set18-index-group-name            = LAMBDA18     
+lambda-dynamics-atom-set18-initial-lambda              = 0.0          
+lambda-dynamics-atom-set18-barrier                     = 7.5          
+lambda-dynamics-atom-set18-charge-restraint-group-index = 1            
+
+lambda-dynamics-atom-set19-name                        = LYST         
+lambda-dynamics-atom-set19-index-group-name            = LAMBDA19     
+lambda-dynamics-atom-set19-initial-lambda              = 0.0          
+lambda-dynamics-atom-set19-barrier                     = 7.5          
+lambda-dynamics-atom-set19-charge-restraint-group-index = 1            
+
+lambda-dynamics-atom-set20-name                        = ASPT         
+lambda-dynamics-atom-set20-index-group-name            = LAMBDA20     
+lambda-dynamics-atom-set20-initial-lambda              = 1.0          
+lambda-dynamics-atom-set20-barrier                     = 7.5          
+lambda-dynamics-atom-set20-charge-restraint-group-index = 1            
+
+lambda-dynamics-atom-set21-name                        = ARGT         
+lambda-dynamics-atom-set21-index-group-name            = LAMBDA21     
+lambda-dynamics-atom-set21-initial-lambda              = 0.0          
+lambda-dynamics-atom-set21-barrier                     = 7.5          
+lambda-dynamics-atom-set21-charge-restraint-group-index = 1            
+
+lambda-dynamics-atom-set22-name                        = LYST         
+lambda-dynamics-atom-set22-index-group-name            = LAMBDA22     
+lambda-dynamics-atom-set22-initial-lambda              = 0.0          
+lambda-dynamics-atom-set22-barrier                     = 7.5          
+lambda-dynamics-atom-set22-charge-restraint-group-index = 1            
+
+lambda-dynamics-atom-set23-name                        = LYST         
+lambda-dynamics-atom-set23-index-group-name            = LAMBDA23     
+lambda-dynamics-atom-set23-initial-lambda              = 0.0          
+lambda-dynamics-atom-set23-barrier                     = 7.5          
+lambda-dynamics-atom-set23-charge-restraint-group-index = 1            
+
+lambda-dynamics-atom-set24-name                        = ARGT         
+lambda-dynamics-atom-set24-index-group-name            = LAMBDA24     
+lambda-dynamics-atom-set24-initial-lambda              = 0.0          
+lambda-dynamics-atom-set24-barrier                     = 7.5          
+lambda-dynamics-atom-set24-charge-restraint-group-index = 1            
+
+lambda-dynamics-atom-set25-name                        = LYST         
+lambda-dynamics-atom-set25-index-group-name            = LAMBDA25     
+lambda-dynamics-atom-set25-initial-lambda              = 0.0          
+lambda-dynamics-atom-set25-barrier                     = 7.5          
+lambda-dynamics-atom-set25-charge-restraint-group-index = 1            
+
+lambda-dynamics-atom-set26-name                        = LYST         
+lambda-dynamics-atom-set26-index-group-name            = LAMBDA26     
+lambda-dynamics-atom-set26-initial-lambda              = 0.0          
+lambda-dynamics-atom-set26-barrier                     = 7.5          
+lambda-dynamics-atom-set26-charge-restraint-group-index = 1            
+
+lambda-dynamics-atom-set27-name                        = ARGT         
+lambda-dynamics-atom-set27-index-group-name            = LAMBDA27     
+lambda-dynamics-atom-set27-initial-lambda              = 0.0          
+lambda-dynamics-atom-set27-barrier                     = 7.5          
+lambda-dynamics-atom-set27-charge-restraint-group-index = 1            
+
+lambda-dynamics-atom-set28-name                        = LYST         
+lambda-dynamics-atom-set28-index-group-name            = LAMBDA28     
+lambda-dynamics-atom-set28-initial-lambda              = 0.0          
+lambda-dynamics-atom-set28-barrier                     = 7.5          
+lambda-dynamics-atom-set28-charge-restraint-group-index = 1            
+
+lambda-dynamics-atom-set29-name                        = LYST         
+lambda-dynamics-atom-set29-index-group-name            = LAMBDA29     
+lambda-dynamics-atom-set29-initial-lambda              = 0.0          
+lambda-dynamics-atom-set29-barrier                     = 7.5          
+lambda-dynamics-atom-set29-charge-restraint-group-index = 1            
+
+lambda-dynamics-atom-set30-name                        = HSPT         
+lambda-dynamics-atom-set30-index-group-name            = LAMBDA30     
+lambda-dynamics-atom-set30-initial-lambda              = 1.0 0.0 0.0  
+lambda-dynamics-atom-set30-barrier                     = 7.5          
+lambda-dynamics-atom-set30-charge-restraint-group-index = 1            
+
+lambda-dynamics-atom-set31-name                        = LYST         
+lambda-dynamics-atom-set31-index-group-name            = LAMBDA31     
+lambda-dynamics-atom-set31-initial-lambda              = 0.0          
+lambda-dynamics-atom-set31-barrier                     = 7.5          
+lambda-dynamics-atom-set31-charge-restraint-group-index = 1            
+
+lambda-dynamics-atom-set32-name                        = ASPT         
+lambda-dynamics-atom-set32-index-group-name            = LAMBDA32     
+lambda-dynamics-atom-set32-initial-lambda              = 1.0          
+lambda-dynamics-atom-set32-barrier                     = 7.5          
+lambda-dynamics-atom-set32-charge-restraint-group-index = 1            
+
+lambda-dynamics-atom-set33-name                        = ARGT         
+lambda-dynamics-atom-set33-index-group-name            = LAMBDA33     
+lambda-dynamics-atom-set33-initial-lambda              = 0.0          
+lambda-dynamics-atom-set33-barrier                     = 7.5          
+lambda-dynamics-atom-set33-charge-restraint-group-index = 1            
+
+lambda-dynamics-atom-set34-name                        = ASPT         
+lambda-dynamics-atom-set34-index-group-name            = LAMBDA34     
+lambda-dynamics-atom-set34-initial-lambda              = 1.0          
+lambda-dynamics-atom-set34-barrier                     = 7.5          
+lambda-dynamics-atom-set34-charge-restraint-group-index = 1            
+
+lambda-dynamics-atom-set35-name                        = LYST         
+lambda-dynamics-atom-set35-index-group-name            = LAMBDA35     
+lambda-dynamics-atom-set35-initial-lambda              = 0.0          
+lambda-dynamics-atom-set35-barrier                     = 7.5          
+lambda-dynamics-atom-set35-charge-restraint-group-index = 1            
+
+lambda-dynamics-atom-set36-name                        = GLUT         
+lambda-dynamics-atom-set36-index-group-name            = LAMBDA36     
+lambda-dynamics-atom-set36-initial-lambda              = 1.0          
+lambda-dynamics-atom-set36-barrier                     = 7.5          
+lambda-dynamics-atom-set36-charge-restraint-group-index = 1            
+
+lambda-dynamics-atom-set37-name                        = GLUT         
+lambda-dynamics-atom-set37-index-group-name            = LAMBDA37     
+lambda-dynamics-atom-set37-initial-lambda              = 1.0          
+lambda-dynamics-atom-set37-barrier                     = 7.5          
+lambda-dynamics-atom-set37-charge-restraint-group-index = 1            
+
+lambda-dynamics-atom-set38-name                        = LYST         
+lambda-dynamics-atom-set38-index-group-name            = LAMBDA38     
+lambda-dynamics-atom-set38-initial-lambda              = 0.0          
+lambda-dynamics-atom-set38-barrier                     = 7.5          
+lambda-dynamics-atom-set38-charge-restraint-group-index = 1            
+
+lambda-dynamics-atom-set39-name                        = ASPT         
+lambda-dynamics-atom-set39-index-group-name            = LAMBDA39     
+lambda-dynamics-atom-set39-initial-lambda              = 1.0          
+lambda-dynamics-atom-set39-barrier                     = 7.5          
+lambda-dynamics-atom-set39-charge-restraint-group-index = 1            
+
+lambda-dynamics-atom-set40-name                        = ASPT         
+lambda-dynamics-atom-set40-index-group-name            = LAMBDA40     
+lambda-dynamics-atom-set40-initial-lambda              = 1.0          
+lambda-dynamics-atom-set40-barrier                     = 7.5          
+lambda-dynamics-atom-set40-charge-restraint-group-index = 1            
+
+lambda-dynamics-atom-set41-name                        = LYST         
+lambda-dynamics-atom-set41-index-group-name            = LAMBDA41     
+lambda-dynamics-atom-set41-initial-lambda              = 0.0          
+lambda-dynamics-atom-set41-barrier                     = 7.5          
+lambda-dynamics-atom-set41-charge-restraint-group-index = 1            
+
+lambda-dynamics-atom-set42-name                        = GLUT         
+lambda-dynamics-atom-set42-index-group-name            = LAMBDA42     
+lambda-dynamics-atom-set42-initial-lambda              = 1.0          
+lambda-dynamics-atom-set42-barrier                     = 7.5          
+lambda-dynamics-atom-set42-charge-restraint-group-index = 1            
+
+lambda-dynamics-atom-set43-name                        = GLUT         
+lambda-dynamics-atom-set43-index-group-name            = LAMBDA43     
+lambda-dynamics-atom-set43-initial-lambda              = 1.0          
+lambda-dynamics-atom-set43-barrier                     = 7.5          
+lambda-dynamics-atom-set43-charge-restraint-group-index = 1            
+
+lambda-dynamics-atom-set44-name                        = LYST         
+lambda-dynamics-atom-set44-index-group-name            = LAMBDA44     
+lambda-dynamics-atom-set44-initial-lambda              = 0.0          
+lambda-dynamics-atom-set44-barrier                     = 7.5          
+lambda-dynamics-atom-set44-charge-restraint-group-index = 1            
+
+lambda-dynamics-atom-set45-name                        = ARGT         
+lambda-dynamics-atom-set45-index-group-name            = LAMBDA45     
+lambda-dynamics-atom-set45-initial-lambda              = 0.0          
+lambda-dynamics-atom-set45-barrier                     = 7.5          
+lambda-dynamics-atom-set45-charge-restraint-group-index = 1            
+
+lambda-dynamics-atom-set46-name                        = ASPT         
+lambda-dynamics-atom-set46-index-group-name            = LAMBDA46     
+lambda-dynamics-atom-set46-initial-lambda              = 1.0          
+lambda-dynamics-atom-set46-barrier                     = 7.5          
+lambda-dynamics-atom-set46-charge-restraint-group-index = 1            
+
+lambda-dynamics-atom-set47-name                        = ARGT         
+lambda-dynamics-atom-set47-index-group-name            = LAMBDA47     
+lambda-dynamics-atom-set47-initial-lambda              = 0.0          
+lambda-dynamics-atom-set47-barrier                     = 7.5          
+lambda-dynamics-atom-set47-charge-restraint-group-index = 1            
+
+lambda-dynamics-atom-set48-name                        = ARGT         
+lambda-dynamics-atom-set48-index-group-name            = LAMBDA48     
+lambda-dynamics-atom-set48-initial-lambda              = 0.0          
+lambda-dynamics-atom-set48-barrier                     = 7.5          
+lambda-dynamics-atom-set48-charge-restraint-group-index = 1            
+
+lambda-dynamics-atom-set49-name                        = ARGT         
+lambda-dynamics-atom-set49-index-group-name            = LAMBDA49     
+lambda-dynamics-atom-set49-initial-lambda              = 0.0          
+lambda-dynamics-atom-set49-barrier                     = 7.5          
+lambda-dynamics-atom-set49-charge-restraint-group-index = 1            
+
+lambda-dynamics-atom-set50-name                        = ASPT         
+lambda-dynamics-atom-set50-index-group-name            = LAMBDA50     
+lambda-dynamics-atom-set50-initial-lambda              = 1.0          
+lambda-dynamics-atom-set50-barrier                     = 7.5          
+lambda-dynamics-atom-set50-charge-restraint-group-index = 1            
+
+lambda-dynamics-atom-set51-name                        = ARGT         
+lambda-dynamics-atom-set51-index-group-name            = LAMBDA51     
+lambda-dynamics-atom-set51-initial-lambda              = 0.0          
+lambda-dynamics-atom-set51-barrier                     = 7.5          
+lambda-dynamics-atom-set51-charge-restraint-group-index = 1            
+
+lambda-dynamics-atom-set52-name                        = ARGT         
+lambda-dynamics-atom-set52-index-group-name            = LAMBDA52     
+lambda-dynamics-atom-set52-initial-lambda              = 0.0          
+lambda-dynamics-atom-set52-barrier                     = 7.5          
+lambda-dynamics-atom-set52-charge-restraint-group-index = 1            
+
+lambda-dynamics-atom-set53-name                        = ARGT         
+lambda-dynamics-atom-set53-index-group-name            = LAMBDA53     
+lambda-dynamics-atom-set53-initial-lambda              = 0.0          
+lambda-dynamics-atom-set53-barrier                     = 7.5          
+lambda-dynamics-atom-set53-charge-restraint-group-index = 1            
+
+lambda-dynamics-atom-set54-name                        = GLUT         
+lambda-dynamics-atom-set54-index-group-name            = LAMBDA54     
+lambda-dynamics-atom-set54-initial-lambda              = 1.0          
+lambda-dynamics-atom-set54-barrier                     = 7.5          
+lambda-dynamics-atom-set54-charge-restraint-group-index = 1            
+
+lambda-dynamics-atom-set55-name                        = ARGT         
+lambda-dynamics-atom-set55-index-group-name            = LAMBDA55     
+lambda-dynamics-atom-set55-initial-lambda              = 0.0          
+lambda-dynamics-atom-set55-barrier                     = 7.5          
+lambda-dynamics-atom-set55-charge-restraint-group-index = 1            
+
+lambda-dynamics-atom-set56-name                        = GLUT         
+lambda-dynamics-atom-set56-index-group-name            = LAMBDA56     
+lambda-dynamics-atom-set56-initial-lambda              = 1.0          
+lambda-dynamics-atom-set56-barrier                     = 7.5          
+lambda-dynamics-atom-set56-charge-restraint-group-index = 1            
+
+lambda-dynamics-atom-set57-name                        = GLUT         
+lambda-dynamics-atom-set57-index-group-name            = LAMBDA57     
+lambda-dynamics-atom-set57-initial-lambda              = 1.0          
+lambda-dynamics-atom-set57-barrier                     = 7.5          
+lambda-dynamics-atom-set57-charge-restraint-group-index = 1            
+
+lambda-dynamics-atom-set58-name                        = ARGT         
+lambda-dynamics-atom-set58-index-group-name            = LAMBDA58     
+lambda-dynamics-atom-set58-initial-lambda              = 0.0          
+lambda-dynamics-atom-set58-barrier                     = 7.5          
+lambda-dynamics-atom-set58-charge-restraint-group-index = 1            
+
+lambda-dynamics-atom-set59-name                        = ARGT         
+lambda-dynamics-atom-set59-index-group-name            = LAMBDA59     
+lambda-dynamics-atom-set59-initial-lambda              = 0.0          
+lambda-dynamics-atom-set59-barrier                     = 7.5          
+lambda-dynamics-atom-set59-charge-restraint-group-index = 1            
+
+lambda-dynamics-atom-set60-name                        = ARGT         
+lambda-dynamics-atom-set60-index-group-name            = LAMBDA60     
+lambda-dynamics-atom-set60-initial-lambda              = 0.0          
+lambda-dynamics-atom-set60-barrier                     = 7.5          
+lambda-dynamics-atom-set60-charge-restraint-group-index = 1            
+
+lambda-dynamics-atom-set61-name                        = LYST         
+lambda-dynamics-atom-set61-index-group-name            = LAMBDA61     
+lambda-dynamics-atom-set61-initial-lambda              = 0.0          
+lambda-dynamics-atom-set61-barrier                     = 7.5          
+lambda-dynamics-atom-set61-charge-restraint-group-index = 1            
+
+lambda-dynamics-atom-set62-name                        = ARGT         
+lambda-dynamics-atom-set62-index-group-name            = LAMBDA62     
+lambda-dynamics-atom-set62-initial-lambda              = 0.0          
+lambda-dynamics-atom-set62-barrier                     = 7.5          
+lambda-dynamics-atom-set62-charge-restraint-group-index = 1            
+
+lambda-dynamics-atom-set63-name                        = GLUT         
+lambda-dynamics-atom-set63-index-group-name            = LAMBDA63     
+lambda-dynamics-atom-set63-initial-lambda              = 1.0          
+lambda-dynamics-atom-set63-barrier                     = 7.5          
+lambda-dynamics-atom-set63-charge-restraint-group-index = 1            
+
+lambda-dynamics-atom-set64-name                        = GLUT         
+lambda-dynamics-atom-set64-index-group-name            = LAMBDA64     
+lambda-dynamics-atom-set64-initial-lambda              = 1.0          
+lambda-dynamics-atom-set64-barrier                     = 7.5          
+lambda-dynamics-atom-set64-charge-restraint-group-index = 1            
+
+lambda-dynamics-atom-set65-name                        = GLUT         
+lambda-dynamics-atom-set65-index-group-name            = LAMBDA65     
+lambda-dynamics-atom-set65-initial-lambda              = 1.0          
+lambda-dynamics-atom-set65-barrier                     = 7.5          
+lambda-dynamics-atom-set65-charge-restraint-group-index = 1            
+
+lambda-dynamics-atom-set66-name                        = LYST         
+lambda-dynamics-atom-set66-index-group-name            = LAMBDA66     
+lambda-dynamics-atom-set66-initial-lambda              = 0.0          
+lambda-dynamics-atom-set66-barrier                     = 7.5          
+lambda-dynamics-atom-set66-charge-restraint-group-index = 1            
+
+lambda-dynamics-atom-set67-name                        = GLUT         
+lambda-dynamics-atom-set67-index-group-name            = LAMBDA67     
+lambda-dynamics-atom-set67-initial-lambda              = 1.0          
+lambda-dynamics-atom-set67-barrier                     = 7.5          
+lambda-dynamics-atom-set67-charge-restraint-group-index = 1            
+
+lambda-dynamics-atom-set68-name                        = LYST         
+lambda-dynamics-atom-set68-index-group-name            = LAMBDA68     
+lambda-dynamics-atom-set68-initial-lambda              = 0.0          
+lambda-dynamics-atom-set68-barrier                     = 7.5          
+lambda-dynamics-atom-set68-charge-restraint-group-index = 1            
+
+lambda-dynamics-atom-set69-name                        = HSPT         
+lambda-dynamics-atom-set69-index-group-name            = LAMBDA69     
+lambda-dynamics-atom-set69-initial-lambda              = 1.0 0.0 0.0  
+lambda-dynamics-atom-set69-barrier                     = 7.5          
+lambda-dynamics-atom-set69-charge-restraint-group-index = 1            
+
+lambda-dynamics-atom-set70-name                        = ARGT         
+lambda-dynamics-atom-set70-index-group-name            = LAMBDA70     
+lambda-dynamics-atom-set70-initial-lambda              = 0.0          
+lambda-dynamics-atom-set70-barrier                     = 7.5          
+lambda-dynamics-atom-set70-charge-restraint-group-index = 1            
+
+lambda-dynamics-atom-set71-name                        = HSPT         
+lambda-dynamics-atom-set71-index-group-name            = LAMBDA71     
+lambda-dynamics-atom-set71-initial-lambda              = 1.0 0.0 0.0  
+lambda-dynamics-atom-set71-barrier                     = 7.5          
+lambda-dynamics-atom-set71-charge-restraint-group-index = 1            
+
+lambda-dynamics-atom-set72-name                        = GLUT         
+lambda-dynamics-atom-set72-index-group-name            = LAMBDA72     
+lambda-dynamics-atom-set72-initial-lambda              = 1.0          
+lambda-dynamics-atom-set72-barrier                     = 7.5          
+lambda-dynamics-atom-set72-charge-restraint-group-index = 1            
+
+lambda-dynamics-atom-set73-name                        = ASPT         
+lambda-dynamics-atom-set73-index-group-name            = LAMBDA73     
+lambda-dynamics-atom-set73-initial-lambda              = 1.0          
+lambda-dynamics-atom-set73-barrier                     = 7.5          
+lambda-dynamics-atom-set73-charge-restraint-group-index = 1            
+
+lambda-dynamics-atom-set74-name                        = LYST         
+lambda-dynamics-atom-set74-index-group-name            = LAMBDA74     
+lambda-dynamics-atom-set74-initial-lambda              = 0.0          
+lambda-dynamics-atom-set74-barrier                     = 7.5          
+lambda-dynamics-atom-set74-charge-restraint-group-index = 1            
+
+lambda-dynamics-atom-set75-name                        = LYST         
+lambda-dynamics-atom-set75-index-group-name            = LAMBDA75     
+lambda-dynamics-atom-set75-initial-lambda              = 0.0          
+lambda-dynamics-atom-set75-barrier                     = 7.5          
+lambda-dynamics-atom-set75-charge-restraint-group-index = 1            
+
+lambda-dynamics-atom-set76-name                        = ASPT         
+lambda-dynamics-atom-set76-index-group-name            = LAMBDA76     
+lambda-dynamics-atom-set76-initial-lambda              = 1.0          
+lambda-dynamics-atom-set76-barrier                     = 7.5          
+lambda-dynamics-atom-set76-charge-restraint-group-index = 1            
+
+lambda-dynamics-atom-set77-name                        = ARGT         
+lambda-dynamics-atom-set77-index-group-name            = LAMBDA77     
+lambda-dynamics-atom-set77-initial-lambda              = 0.0          
+lambda-dynamics-atom-set77-barrier                     = 7.5          
+lambda-dynamics-atom-set77-charge-restraint-group-index = 1            
+
+lambda-dynamics-atom-set78-name                        = BUF          
+lambda-dynamics-atom-set78-index-group-name            = LAMBDA78     
+lambda-dynamics-atom-set78-initial-lambda              = 0.5          
+lambda-dynamics-atom-set78-barrier                     = 0.0          
+lambda-dynamics-atom-set78-charge-restraint-group-index = 1            
+lambda-dynamics-atom-set78-buffer-residue              = yes          
+lambda-dynamics-atom-set78-buffer-residue-multiplier   = 155          
+
