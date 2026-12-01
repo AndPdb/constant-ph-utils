@@ -1,0 +1,126 @@
+"""
+Readers for the CSV outputs of run_analysis.py (--csv-output).
+
+They accept both the current schema and the one planned by the fixes (an extra
+'chain' column, per-replica columns named after the replica labels, an 'n'
+column), so only this module needs to follow future schema changes.
+
+The readers never hide data: they raise OutputFormatError (deliberately not an
+AssertionError, so a broken output cannot pass for the expected failure of a
+known-bug test) on missing columns, ambiguous lookups or conflicting rows.
+"""
+
+import re
+from dataclasses import dataclass
+from typing import Dict, List, Optional, Sequence, Tuple
+
+import numpy as np
+import pandas as pd
+
+Key = Tuple[Optional[str], str, int]           # (chain or None, resname, resid)
+
+_NA = dict(keep_default_na=False, na_values=["", "nan", "NaN"])
+
+
+class OutputFormatError(Exception):
+    """A CSV written by the tool cannot be read unambiguously."""
+
+
+@dataclass
+class FractionRow:
+    avg: float
+    se: float
+    replicas: List[float]
+    n: Optional[int]
+
+
+def _read(csv_path) -> Tuple[pd.DataFrame, bool]:
+    df = pd.read_csv(csv_path, dtype={"chain": str}, **_NA)
+    has_chain = "chain" in df.columns
+    if has_chain:
+        df["chain"] = df["chain"].fillna("")        # blank chain ids stay ''
+    return df, has_chain
+
+
+def _key(row, has_chain: bool) -> Key:
+    chain = str(row["chain"]) if has_chain else None
+    return chain, str(row["resname"]), int(row["resid"])
+
+
+def read_fractions(csv_path, labels: Sequence[str] = ()) -> Dict[Key, FractionRow]:
+    """
+    protonation_fractions.csv -> {(chain|None, resname, resid): FractionRow}.
+
+    Per-replica columns are 'replica_1', 'replica_2', ... (current schema) or
+    the replica labels given in ``labels`` (planned schema); every label must
+    then have a column.
+    """
+    df, has_chain = _read(csv_path)
+    rep_cols = sorted((c for c in df.columns if re.fullmatch(r"replica_\d+", c)),
+                      key=lambda c: int(c.split("_")[1]))
+    if not rep_cols and labels:
+        missing = [c for c in labels if c not in df.columns]
+        if missing:
+            raise OutputFormatError(f"{csv_path}: no column for replicas {missing}")
+        rep_cols = list(labels)
+    if not rep_cols:
+        raise OutputFormatError(f"{csv_path}: no per-replica columns (pass labels=)")
+    out = {}
+    for _, row in df.iterrows():
+        key = _key(row, has_chain)
+        if key in out:
+            raise OutputFormatError(f"{csv_path}: two rows for {key}")
+        n = None if "n" not in df.columns or pd.isna(row["n"]) else int(row["n"])
+        out[key] = FractionRow(avg=float(row["prot_avg"]), se=float(row["prot_se"]),
+                               replicas=[float(row[c]) for c in rep_cols], n=n)
+    return out
+
+
+def find(rows: Dict[Key, object], resname: str, resid: int, chain: Optional[str] = None):
+    """Look a residue up whether or not the CSV carries a chain column."""
+    hits = [v for (ch, rn, ri), v in rows.items()
+            if rn == resname and ri == resid and (chain is None or ch is None or ch == chain)]
+    if len(hits) != 1:
+        raise OutputFormatError(f"{(chain, resname, resid)}: {len(hits)} matching rows")
+    return hits[0]
+
+
+def read_series(csv_path) -> Dict[Key, pd.DataFrame]:
+    """
+    *_protonation_timeseries.csv or protonation_convergence.csv -> per
+    residue, its rows sorted by frame. Fully identical repeated rows (the
+    current code writes each histidine block three times) are collapsed;
+    different values for the same residue and frame raise.
+    """
+    df, has_chain = _read(csv_path)
+    keys = ["chain", "resname", "resid"] if has_chain else ["resname", "resid"]
+    df = df[~df.duplicated()]
+    if df.duplicated(subset=keys + ["frame"], keep=False).any():
+        raise OutputFormatError(f"{csv_path}: different rows for the same residue and frame")
+    out = {}
+    for _, g in df.groupby(keys, sort=False, dropna=False):
+        out[_key(g.iloc[0], has_chain)] = g.sort_values("frame").reset_index(drop=True)
+    return out
+
+
+def tick_time_ns(ax, x: float) -> float:
+    """
+    Time (ns) that the x-axis tick labels assign to data coordinate ``x``,
+    by a linear fit of the numeric tick labels against their positions.
+    """
+    labels = [t.get_text() for t in ax.get_xticklabels()]
+    if not any(labels):
+        ax.figure.canvas.draw()
+        labels = [t.get_text() for t in ax.get_xticklabels()]
+    pos, val = [], []
+    for p, text in zip(ax.get_xticks(), labels):
+        try:
+            val.append(float(text.replace("−", "-")))
+            pos.append(p)
+        except ValueError:
+            continue
+    pos, val = np.array(pos), np.array(val)
+    if len(np.unique(pos)) < 2:
+        raise OutputFormatError(f"not enough numeric tick labels: {labels}")
+    slope, intercept = np.polyfit(pos, val, 1)
+    return float(slope * x + intercept)
