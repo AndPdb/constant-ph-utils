@@ -49,7 +49,7 @@ All plots support both a `Debug` mode (coordinate IDs in titles) and a `Publicat
 
 ```
 constant-ph-utils/
-├── example/                     # Example input data: lambdareference.dat + two replicas
+├── example/                     # Example systems, one per subfolder (see example/README.md)
 ├── analyses.py                  # Data loading, statistics, time series
 ├── CITATION.cff
 ├── environment.yml              # Conda environment
@@ -105,8 +105,8 @@ Run it from the repo folder or from the workspace:
 # from inside the repo
 mkdir -p plots                # output folder: it must exist
 python run_analysis.py \
-  --lambdaref-path example/ \
-  --paths-md example/MD1/analysis example/MD2/analysis \
+  --lambdaref-path example/GTR1I_IF_cph6/ \
+  --paths-md example/GTR1I_IF_cph6/MD1/analysis example/GTR1I_IF_cph6/MD2/analysis example/GTR1I_IF_cph6/MD3/analysis \
   --dir-plot plots/
 
 # from anywhere, calling the script by its path
@@ -114,7 +114,7 @@ cd ~/my/md/project
 mkdir -p plots
 python /path/to/constant-ph-utils/run_analysis.py \
   --lambdaref-path . \
-  --paths-md MD1/analysis MD2/analysis \
+  --paths-md MD1/analysis MD2/analysis MD3/analysis \
   --dir-plot plots/
 ```
 ---
@@ -147,20 +147,23 @@ and get a list of all available flags.
 
 ## Input Data
 
-The toolkit expects the following directory layout:
+The toolkit expects the following directory layout, as in the bundled example
+`example/GTR1I_IF_cph6/` (CpHMD of GTR1/NPF2.10 at pH 6 from [Zenodo](https://doi.org/10.5281/zenodo.17665569);
+see [example/README.md](example/README.md) for every bundled example, its source and citation):
 
 ```
-example/
+example/GTR1I_IF_cph6/
 ├── lambdareference.dat                # Lambda reference table
 ├── MD1/
 │   └── analysis/
 │       ├── cphmd-coord-1.xvg
 │       ├── cphmd-coord-2.xvg
 │       └── ...
-└── MD2/
+├── MD2/
+│   └── analysis/
+│       └── ...
+└── MD3/
     └── analysis/
-        ├── cphmd-coord-1.xvg
-        ├── cphmd-coord-2.xvg
         └── ...
 ```
 
@@ -181,13 +184,13 @@ example/
 
 ### Quick Start
 
-Minimal invocation with two replicas:
+Minimal invocation with three replicas:
 
 ```bash
 mkdir -p plots
 python run_analysis.py \
-  --lambdaref-path example/ \
-  --paths-md example/MD1/analysis example/MD2/analysis \
+  --lambdaref-path example/GTR1I_IF_cph6/ \
+  --paths-md example/GTR1I_IF_cph6/MD1/analysis example/GTR1I_IF_cph6/MD2/analysis example/GTR1I_IF_cph6/MD3/analysis \
   --dir-plot plots/
 ```
 
@@ -240,19 +243,19 @@ usage: run_analysis.py [-h]
 
 ```bash
 python run_analysis.py \
-  --lambdaref-path example/ \
-  --paths-md example/MD1/analysis \
+  --lambdaref-path example/GTR1I_IF_cph6/ \
+  --paths-md example/GTR1I_IF_cph6/MD1/analysis \
   --dir-plot plots/ \
   --run-type Debug \
   --plot-type Debug
 ```
 
-**Publication mode — two replicas, residue-level convergence, NPZ export:**
+**Publication mode — three replicas, residue-level convergence, NPZ export:**
 
 ```bash
 python run_analysis.py \
-  --lambdaref-path example/ \
-  --paths-md example/MD1/analysis example/MD2/analysis \
+  --lambdaref-path example/GTR1I_IF_cph6/ \
+  --paths-md example/GTR1I_IF_cph6/MD1/analysis example/GTR1I_IF_cph6/MD2/analysis example/GTR1I_IF_cph6/MD3/analysis \
   --dir-plot plots/ \
   --run-type Publication \
   --plot-type Publication \
@@ -264,19 +267,19 @@ python run_analysis.py \
 
 ```bash
 python run_analysis.py \
-  --lambdaref-path example/ \
-  --paths-md example/MD1/analysis example/MD2/analysis \
+  --lambdaref-path example/GTR1I_IF_cph6/ \
+  --paths-md example/GTR1I_IF_cph6/MD1/analysis example/GTR1I_IF_cph6/MD2/analysis example/GTR1I_IF_cph6/MD3/analysis \
   --dir-plot plots/ \
   --no-single-letter \
   --plot-rows 15 --plot-cols 4
 ```
 
-**Homomeric dimer (two chains):**
+**Homomeric dimer (two chains)** — illustrative: the bundled example is a single chain (`A`), so this command needs your own multi-chain data:
 
 ```bash
 python run_analysis.py \
-  --lambdaref-path example/ \
-  --paths-md example/MD1/analysis example/MD2/analysis \
+  --lambdaref-path example/GTR1I_IF_cph6/ \
+  --paths-md example/GTR1I_IF_cph6/MD1/analysis example/GTR1I_IF_cph6/MD2/analysis example/GTR1I_IF_cph6/MD3/analysis \
   --dir-plot plots/ \
   --chains A B
 ```
@@ -296,7 +299,7 @@ All figures are saved in the directory specified by `--dir-plot`. The directory 
 | `<dir-plot>/Res_{resid}.png` | `single_residue_convergence` | Publication + `--res-ids` |
 | `npz_protfrac/*.npz` | statistics export | `--npz-output` |
 
-Where `{prefix}` is automatically derived by joining the parent directory names of `--paths-md` (e.g. `MD1-MD2`).
+Where `{prefix}` is automatically derived by joining the parent directory names of `--paths-md` (e.g. `MD1-MD2-MD3`).
 
 ---
 
@@ -376,8 +379,8 @@ For homomeric multimers (e.g. a homodimer), the same titratable residue appears 
 
 ```bash
 python run_analysis.py \
-  --lambdaref-path example/ \
-  --paths-md example/MD1/analysis example/MD2/analysis \
+  --lambdaref-path example/GTR1I_IF_cph6/ \
+  --paths-md example/GTR1I_IF_cph6/MD1/analysis example/GTR1I_IF_cph6/MD2/analysis example/GTR1I_IF_cph6/MD3/analysis \
   --dir-plot plots/ \
   --chains A B
 ```
@@ -392,8 +395,8 @@ To identify performance bottlenecks (useful for large systems or long trajectori
 
 ```bash
 python run_analysis.py \
-  --lambdaref-path example/ \
-  --paths-md example/MD1/analysis \
+  --lambdaref-path example/GTR1I_IF_cph6/ \
+  --paths-md example/GTR1I_IF_cph6/MD1/analysis \
   --dir-plot plots/ \
   --run-type Debug \
   --profile

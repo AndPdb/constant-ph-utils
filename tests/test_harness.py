@@ -12,7 +12,7 @@ import numpy as np
 import pytest
 
 from tests import reference as ref
-from tests.conftest import EXAMPLE_DATA, assert_user_error, cli_args, run_cli
+from tests.conftest import EXAMPLES, assert_user_error, cli_args, run_cli
 from tests.outputs import OutputFormatError, find, read_fractions, read_series
 from tests.synth import basic_rows, generate, make_fixture, table_rows
 
@@ -72,7 +72,7 @@ def test_synthetic_lambdas_are_realistic_and_unambiguous():
 
 
 def test_oracle_reader_agrees_with_numpy():
-    path = EXAMPLE_DATA / "MD1" / "analysis" / "cphmd-coord-1.xvg"
+    path = EXAMPLES / "GTR1I_IF_cph6" / "MD1" / "analysis" / "cphmd-coord-1.xvg"
     a = ref.read_xvg(path)
     b = np.loadtxt(path, comments=("#", "@"), usecols=(0, 1))
     assert a.shape == b.shape and np.array_equal(a, b)

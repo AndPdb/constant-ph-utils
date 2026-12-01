@@ -1,6 +1,7 @@
 """
-Golden audit on the bundled example data (example/: 86 lambda coordinates, 78 sites,
-two replicas of ~159 and ~176 ns): every number the CLI writes must equal the
+Golden audit on the bundled example example/GTR1I_IF_cph6/ (CpHMD of GTR1/NPF2.10 at
+pH 6; 85 lambda coordinates, 77 sites, three replicas of ~564, ~404 and
+~512 ns sampled every 100 ps): every number the CLI writes must equal the
 independent reference implementation computed from the raw XVG files.
 """
 
@@ -8,17 +9,18 @@ import numpy as np
 import pytest
 
 from tests import reference as ref
-from tests.conftest import EXAMPLE_DATA
+from tests.conftest import EXAMPLES
 from tests.outputs import find, read_fractions, read_series
 
 pytestmark = pytest.mark.slow
 
 RTOL = 1e-12
-REPLICAS = {"MD1": EXAMPLE_DATA / "MD1" / "analysis", "MD2": EXAMPLE_DATA / "MD2" / "analysis"}
+SYSTEM = EXAMPLES / "GTR1I_IF_cph6"
+REPLICAS = {r: SYSTEM / r / "analysis" for r in ("MD1", "MD2", "MD3")}
 
 
 def build_golden(base):
-    args = ["--lambdaref-path", EXAMPLE_DATA, "--paths-md", *REPLICAS.values(),
+    args = ["--lambdaref-path", SYSTEM, "--paths-md", *REPLICAS.values(),
             "--dir-plot", "out", "--csv-output", "out/csv", "--run-type", "Publication",
             "--threads", 8]
     return None, args
@@ -33,12 +35,12 @@ def golden(make_run):
 
 @pytest.fixture(scope="module")
 def oracle():
-    return ref.analyse(EXAMPLE_DATA / "lambdareference.dat", REPLICAS)
+    return ref.analyse(SYSTEM / "lambdareference.dat", REPLICAS)
 
 
 def test_every_site_matches_the_reference(golden, oracle):
     rows = read_fractions(golden.cwd / "out/csv/protonation_fractions.csv", labels=list(REPLICAS))
-    assert len(oracle) == 78 and len(rows) == 78
+    assert len(oracle) == 77 and len(rows) == 77
     for (chain, resname, resid), site in oracle.items():
         row = find(rows, resname, resid)
         np.testing.assert_allclose(row.replicas, [site["replicas"][r] for r in REPLICAS], rtol=RTOL)
