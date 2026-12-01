@@ -283,7 +283,7 @@ So `pytest -ra` lists the open bugs, with their finding IDs, as `XFAIL` lines.
 When a bug is fixed, its marker is removed in the fixing commit and the test stays
 as a regression test; the table below lists the bugs that are still open.
 
-Fixed so far: F01, F02, F03, F04, F05, F06, F07, F53.
+Fixed so far: F01, F02, F03, F04, F05, F06, F07, F25, F53.
 
 When the bug's symptom is itself an exception (e.g. a `TypeError` from a
 function call), wrap the call in `no_crash(TypeError, fn, ...)`. That exact
@@ -311,7 +311,6 @@ code with the fix it must pass.
 | `test_findings_histidine_stats.py` | F17 | Amber `HIPT` histidines are one multistate residue |
 | | F18 | each histidine appears once in time-series and convergence outputs |
 | | F19 | `--res-ids` on a histidine plots its protonated fraction |
-| | F25 | a fraction without any assigned frame is NaN, and such a replica is left out of mean and SE |
 | `test_findings_cli_plots.py` | F28 | time axes are in ns of simulated time at any output spacing (checked at 2 ps) |
 | | F29 | runs of 5 ns or less are analysed |
 | | F30 | every λ coordinate gets a histogram, whatever `--plot-rows`/`--plot-cols` |

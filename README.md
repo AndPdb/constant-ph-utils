@@ -324,7 +324,11 @@ Where `{prefix}` is automatically derived by joining the parent directory names 
 
 | Function | Description |
 |---|---|
-| `calculate_fractions(array_xvg)` | Classifies frames as protonated (λ < 0.2) or deprotonated (λ > 0.8) and returns both fractions. |
+| `calculate_fractions(array_xvg)` | Classifies frames as protonated (λ < 0.2) or deprotonated (λ > 0.8) and returns both fractions of the assigned frames; NaN when no frame is assigned. |
+| `site_frame_counts(site, xvg_data)` | Per-frame protonated / deprotonated counts of a site (single site: λ < 0.2 / λ > 0.8; histidine: state 1 on / states 2..k on). |
+| `site_fraction(site, xvg_data)` | Protonated fraction of a site in one replica (NaN if undefined). |
+| `site_timeseries(site, xvg_data)` | Time (ps) and running protonated fraction of a site in one replica. |
+| `mean_se(values)` | Mean, SE (std ddof=1 / √n) and n over replicas, skipping undefined values. |
 | `get_replica_fractions(coord_id, xvg_data_list)` | Per-replica protonation/deprotonation fractions for one coordinate — one value per replica. |
 | `get_statistics(coord_id, xvg_data_list)` | Computes mean ± SE of protonation/deprotonation fractions across replicas. |
 | `get_protonation_timeseries(coord_id, xvg_data)` | Cumulative protonation fraction as a function of frame index. |

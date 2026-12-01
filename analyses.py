@@ -172,182 +172,208 @@ class XVGData:
         return coord_id in self.data
 
 
+#: Single-site groups: lambda below this is protonated (Aho et al. 2022, eq 18).
+PROT_BELOW = 0.2
+#: Single-site groups: lambda above this is deprotonated; for a multistate
+#: group, a state is "on" when its lambda is above this (eq 19).
+DEPROT_ABOVE = 0.8
+
+
 def calculate_fractions(array_xvg: np.ndarray) -> Tuple[float, float]:
     """
-    Calculates protonation and deprotonation fractions from the given data.
+    Protonated and deprotonated fractions of a single-site lambda coordinate
+    (Aho et al., JCTC 2022, eq 18).
+
+    A frame is protonated if lambda < 0.2 and deprotonated if lambda > 0.8;
+    frames in between are not counted.
+
+    Args:
+        array_xvg: (n, 2) array of (time, lambda).
+
+    Returns:
+        (protonated, deprotonated) fractions of the assigned frames; both NaN
+        when no frame is assigned (the fraction is then undefined).
     """
-    # Identify protonated and deprotonated states based on a threshold
-    prot = array_xvg[:, 1] < 0.2
-    deprot = array_xvg[:, 1] > 0.8
-
-    # Calculate total number of frames in protonated or deprotonated states
+    prot = array_xvg[:, 1] < PROT_BELOW
+    deprot = array_xvg[:, 1] > DEPROT_ABOVE
     total = prot.sum() + deprot.sum()
-
-    # Handle the case where there are no protonated or deprotonated frames
     if total == 0:
-        return 0.0, 0.0
+        return float("nan"), float("nan")
+    return prot.sum() / total, deprot.sum() / total
 
-    # Calculate fractions
-    prot_frac = prot.sum() / total
-    deprot_frac = deprot.sum() / total
-    return prot_frac, deprot_frac
+
+def calculate_histidine_fractions(array_xvgs: List[np.ndarray]) -> float:
+    """
+    Protonated fraction of a multistate histidine, N1 / (N1 + N2 + ... + Nk),
+    where Nk counts the frames with lambda_k > 0.8 (complement of Aho et al.,
+    JCTC 2022, eq 19).
+
+    Args:
+        array_xvgs: (time, lambda) arrays of states 1..k, in state order.
+            State 1 is the doubly protonated form (HSP/HIP); states 2..k are
+            the neutral tautomers, whose identity (HSD or HSE) depends on the
+            force field.
+
+    Returns:
+        The protonated fraction, or NaN when no state is ever "on".
+    """
+    npr = np.sum(array_xvgs[0][:, 1] > DEPROT_ABOVE)
+    nde = sum(np.sum(a[:, 1] > DEPROT_ABOVE) for a in array_xvgs[1:])
+    if npr + nde == 0:
+        return float("nan")
+    return npr / (nde + npr)
+
+
+def _site_coords(site) -> Tuple[int, ...]:
+    """Coordinate ids of states 1..k of a Site (or of a sequence of ids)."""
+    return tuple(getattr(site, "coords", site))
+
+
+def site_frame_counts(site, xvg_data) -> Tuple[np.ndarray, np.ndarray]:
+    """
+    Per-frame (protonated, deprotonated) counts of a site in one replica.
+
+    Single-site groups: lambda < 0.2 / lambda > 0.8 (eq 18). Multistate
+    groups: state 1 "on" / number of states 2..k "on" (eq 19). Fractions and
+    time series both derive from these counts, so the last point of a time
+    series always equals the fraction.
+
+    Args:
+        site: a Site, or the coordinate ids of its states 1..k.
+        xvg_data: the replica's XVGData, or any mapping coord id -> (n, 2) array.
+    """
+    coords = _site_coords(site)
+    if len(coords) == 1:
+        lam = xvg_data[coords[0]][:, 1]
+        return (lam < PROT_BELOW).astype(np.int64), (lam > DEPROT_ABOVE).astype(np.int64)
+    prot = (xvg_data[coords[0]][:, 1] > DEPROT_ABOVE).astype(np.int64)
+    deprot = sum((xvg_data[c][:, 1] > DEPROT_ABOVE).astype(np.int64) for c in coords[1:])
+    return prot, deprot
+
+
+def site_fraction(site, xvg_data) -> float:
+    """Protonated fraction of a site in one replica (NaN if no frame is assigned)."""
+    coords = _site_coords(site)
+    if len(coords) == 1:
+        return calculate_fractions(xvg_data[coords[0]])[0]
+    return calculate_histidine_fractions([xvg_data[c] for c in coords])
+
+
+def site_timeseries(site, xvg_data) -> Tuple[np.ndarray, np.ndarray]:
+    """
+    Running protonated fraction of a site in one replica.
+
+    Returns:
+        (time in ps, fraction of the assigned frames up to each frame); the
+        fraction is NaN until the first assigned frame.
+    """
+    coords = _site_coords(site)
+    prot, deprot = site_frame_counts(coords, xvg_data)
+    p, d = np.cumsum(prot), np.cumsum(deprot)
+    total = p + d
+    frac = np.divide(p, total, out=np.full(total.shape, np.nan), where=total > 0)
+    return xvg_data[coords[0]][:, 0], frac
+
+
+def mean_se(values) -> Tuple[float, float, int]:
+    """
+    Mean and standard error over replicas, skipping undefined (NaN) values.
+
+    Returns:
+        (mean, std(ddof=1) / sqrt(n), n). The SE is NaN when n < 2, and the
+        mean when n == 0.
+    """
+    v = np.asarray(values, dtype=float)
+    v = v[np.isfinite(v)]
+    n = int(v.size)
+    if n == 0:
+        return float("nan"), float("nan"), 0
+    se = np.std(v, ddof=1) / np.sqrt(n) if n >= 2 else float("nan")
+    return np.mean(v), se, n
+
+
+def _lookup(coord_id: int, xvg_data: XVGData, chain_mapping) -> Optional[np.ndarray]:
+    """The coordinate's data in this XVGData, else its chain-mapped equivalent, else None."""
+    try:
+        return xvg_data[coord_id]
+    except KeyError:
+        try:
+            return xvg_data[chain_mapping[coord_id]]
+        except KeyError:
+            return None
 
 
 def get_replica_fractions(coord_id: int, xvg_data_list: List[XVGData], chain_mapping={}) -> Tuple[List[float], List[float]]:
     """
-    Per-replica protonation/deprotonation fractions for a single coordinate.
-    One value per XVGData in xvg_data_list (replicas without data are skipped).
+    Per-replica protonated/deprotonated fractions of a single-site coordinate:
+    one value per XVGData holding it (or its chain-mapped equivalent); NaN
+    for a replica without any assigned frame.
     """
-    prot_fractions = []
-    deprot_fractions = []
-
+    prot_fractions, deprot_fractions = [], []
     for xvg_data in xvg_data_list:
-        try:
-            array_xvg = xvg_data[coord_id]
-        except KeyError:
-            try:
-                array_xvg = xvg_data[chain_mapping[coord_id]]
-            except KeyError:
-                continue
-
-        if array_xvg.size > 0:
-            prot_frac, deprot_frac = calculate_fractions(array_xvg)
-            prot_fractions.append(prot_frac)
-            deprot_fractions.append(deprot_frac)
-
+        array_xvg = _lookup(coord_id, xvg_data, chain_mapping)
+        if array_xvg is None or array_xvg.size == 0:
+            continue
+        prot_frac, deprot_frac = calculate_fractions(array_xvg)
+        prot_fractions.append(prot_frac)
+        deprot_fractions.append(deprot_frac)
     return prot_fractions, deprot_fractions
 
 
 def get_statistics(coord_id: int, xvg_data_list: List[XVGData], chain_mapping={}) -> Tuple[float, float, float, float]:
     """
-    Reads XVG files from replicas and computes statistics on protonation fractions.
-    Returns averages and standard errors for protonation and deprotonation.
+    Mean and standard error over replicas of a single-site coordinate's
+    protonated and deprotonated fractions (undefined replicas are skipped).
+
+    Returns:
+        (prot_avg, deprot_avg, prot_se, deprot_se)
     """
     prot_fractions, deprot_fractions = get_replica_fractions(
         coord_id, xvg_data_list, chain_mapping)
-
-    # Calculate average and standard error for protonation and deprotonation
-    prot_avg = np.mean(prot_fractions)
-    deprot_avg = np.mean(deprot_fractions)
-    # ddof=1 use N-1 in the denominator
-    prot_se = np.std(prot_fractions, ddof=1) / np.sqrt(len(prot_fractions))
-    deprot_se = np.std(deprot_fractions, ddof=1) / \
-        np.sqrt(len(deprot_fractions))
+    prot_avg, prot_se, _ = mean_se(prot_fractions)
+    deprot_avg, deprot_se, _ = mean_se(deprot_fractions)
     return prot_avg, deprot_avg, prot_se, deprot_se
 
 
 def get_protonation_timeseries(coord_id: int, xvg_data: XVGData, chain_mapping={}) -> np.ndarray:
     """
-    Computes the protonation fraction time series for the given coord_id.
+    Running protonated fraction of a single-site coordinate in one replica.
+    Empty when neither the coordinate nor a chain-mapped equivalent is present
+    (residue present in one chain only).
     """
+    array_xvg = _lookup(coord_id, xvg_data, chain_mapping)
+    if array_xvg is None:
+        return np.array([])
+    return site_timeseries((coord_id,), {coord_id: array_xvg})[1]
 
+
+def _histidine_arrays(coord_ids: List[int], xvg_data: XVGData, chain_mapping) -> Dict[int, np.ndarray]:
+    """
+    The histidine's state arrays keyed by the requested coordinate ids, taken
+    from this XVGData or, for another chain, through the chain mapping.
+    """
     try:
-        array_xvg = xvg_data[coord_id]
+        return {cid: xvg_data[cid] for cid in coord_ids}
     except KeyError:
-        try:
-            array_xvg = xvg_data[chain_mapping[coord_id]]
-        except KeyError:
-            # Coordinate absent here and with no cross-chain equivalent
-            # (residue present in one chain only): no data to contribute.
-            return np.array([])
-        
-    # Identify protonated and deprotonated states
-    prot = array_xvg[:, 1] < 0.2
-    deprot = array_xvg[:, 1] > 0.8
-    # Calculate cumulative sums of protonated and deprotonated states
-    prot_cumsum = np.cumsum(prot)
-    deprot_cumsum = np.cumsum(deprot)
-    total_cumsum = prot_cumsum + deprot_cumsum
-    # Calculate the protonation fraction time series
-    return prot_cumsum / total_cumsum
-
-
-def calculate_histidine_fractions(array_xvgs: List[np.ndarray]) -> float:
-    """
-    Calculates the protonation fraction for histidine states.
-
-    Args:
-        array_xvgs: A list of three NumPy arrays, each representing a different histidine state (HSP, HSD, HSE).
-
-    Returns:
-        The protonation fraction of the histidine residue.
-    """
-
-    # Sum the number of neutral (nde) and protonated (npr) states
-    nde = np.sum(array_xvgs[1][:, 1] > 0.8) + np.sum(array_xvgs[2][:, 1] > 0.8)
-    npr = np.sum(array_xvgs[0][:, 1] > 0.8)
-
-    # Calculate the protonation fraction
-    prot_frac = npr / (nde + npr)
-
-    return prot_frac
+        return {cid: xvg_data[chain_mapping[cid]] for cid in coord_ids}
 
 
 def get_histidine_replica_fractions(coord_ids: List[int], xvg_data_list: List[XVGData], chain_mapping={}) -> List[float]:
-    """Per-replica protonation fraction for a histidine (3-coordinate group)."""
-    prot_fractions = []
-
-    # Iterate over directories (replicas)
-    for xvg_data in xvg_data_list:
-        # Read XVG data for each histidine coordinate
-        try:
-            histidine_data = [xvg_data[coord_id] for coord_id in coord_ids]
-        except KeyError:
-            # If any coordinate is missing, skip this replica
-            histidine_data = [xvg_data[chain_mapping[coord_id]]
-                              for coord_id in coord_ids]
-        # Calculate the protonation fraction for this replica
-        prot_fractions.append(calculate_histidine_fractions(histidine_data))
-
-    return prot_fractions
+    """Per-replica protonated fraction of a multistate histidine (NaN if undefined)."""
+    return [site_fraction(coord_ids, _histidine_arrays(coord_ids, xvg_data, chain_mapping))
+            for xvg_data in xvg_data_list]
 
 
 def get_histidine_statistics(coord_ids: List[int], xvg_data_list: List[XVGData], chain_mapping={}) -> Tuple[float, float]:
-    """
-    Reads XVG files for histidines and computes statistics on protonation fractions.
-    """
-    prot_fractions = get_histidine_replica_fractions(
-        coord_ids, xvg_data_list, chain_mapping)
-    # Calculate average and standard error for protonation
-    prot_avg = np.mean(prot_fractions)
-    prot_se = np.std(prot_fractions, ddof=1) / np.sqrt(len(prot_fractions))
+    """Mean and standard error over replicas of a histidine's protonated fraction."""
+    prot_avg, prot_se, _ = mean_se(
+        get_histidine_replica_fractions(coord_ids, xvg_data_list, chain_mapping))
     return prot_avg, prot_se
 
 
 def get_histidine_protonation_timeseries(coord_ids: List[int], xvg_data: XVGData, chain_mapping={}) -> np.ndarray:
-    """
-    Computes the time series of protonation fractions for histidines.
-
-    Args:
-        coord_ids: A list of coordinate IDs for the histidine residues.
-        xvg_data: The XVGData object containing the XVG data.
-
-    Returns:
-        A NumPy array representing the protonation fraction time series for the histidine residue.
-    """
-
-    # Read XVG data for each histidine coordinate
-    try:
-        xvg_his_dict = {cid: xvg_data[cid] for cid in coord_ids}
-    except KeyError:
-        coord_ids = [chain_mapping[cid] for cid in coord_ids]
-        xvg_his_dict = {cid: xvg_data[cid] for cid in coord_ids}
-
-    # Identify protonated and deprotonated states for each time step
-    # If the first coordinate (HSP) is > 0.8, it's protonated
-    protonated_states = xvg_his_dict[coord_ids[0]][:, 1] > 0.8
-    # If either HSD or HSE is > 0.8, it's deprotonated
-    deprotonated_states = np.any(
-        [xvg_his_dict[cid][:, 1] > 0.8 for cid in coord_ids[1:]], axis=0)
-
-    # Calculate cumulative sums of protonated and deprotonated states over time
-    prot_cumsum = np.cumsum(protonated_states)
-    deprot_cumsum = np.cumsum(deprotonated_states)
-
-    # Calculate the protonation fraction time series, handling potential division by zero
-    protonation_timeseries = prot_cumsum / (prot_cumsum + deprot_cumsum)
-
-    return protonation_timeseries
+    """Running protonated fraction of a multistate histidine in one replica."""
+    return site_timeseries(coord_ids, _histidine_arrays(coord_ids, xvg_data, chain_mapping))[1]
 
 
 #: Multistate (three-coordinate) histidine group names written by phbuilder:

@@ -101,7 +101,7 @@ def test_single_residue_plot_of_a_histidine(make_run):
 
 # ------------------------------------------------------------ statistics ---
 
-@known_bug("F25", "a fraction without any assigned frame is undefined (NaN), not 0")
+# F25, fixed: kept as a regression test.
 def test_fraction_without_assigned_frames_is_nan():
     """If every frame is intermediate, the protonated fraction is undefined."""
     lam = np.full(200, 0.5)
@@ -116,7 +116,7 @@ def build_undefined_replica(base):
     return fx, cli_args(fx)
 
 
-@known_bug("F25", "a replica without any assigned frame is left out of mean and SE")
+# F25, fixed: kept as a regression test.
 def test_replica_without_assigned_frames_is_left_out(make_run):
     """
     GLU 20 is never protonated or deprotonated in MD3: that replica has no

@@ -521,6 +521,7 @@ def plot_protonation_fraction(xvg_data_list: List[XVGData], lambda_ref,
                     dot_x, dot_y = [], []
                     for i_bar, (xi, rep_vals) in enumerate(zip(x, reps)):
                         rep_vals = np.asarray(rep_vals, dtype=float)
+                        rep_vals = rep_vals[np.isfinite(rep_vals)]   # undefined replicas: no dot
                         if rep_vals.size == 0:
                             continue
                         offsets = (np.linspace(-dot_spread, dot_spread, rep_vals.size)
