@@ -13,7 +13,7 @@ import pytest
 
 from tests import reference as ref
 from tests.conftest import REFERENCE_DATA, assert_user_error, cli_args, run_cli
-from tests.outputs import OutputFormatError, find, read_fractions, read_series
+from tests.outputs import OutputFormatError, count_rows, find, read_fractions, read_series
 from tests.synth import basic_rows, generate, make_fixture, table_rows
 
 
@@ -153,6 +153,18 @@ def test_csv_readers_never_hide_data(tmp_path):
     with pytest.raises(OutputFormatError):
         find(rows, "GLUT", 20)                             # ambiguous without a chain
     assert find(rows, "GLUT", 20, chain="A").avg == 0.7
+
+    # per-(replica, chain) columns, 'NA' cells, a chain literally called 'NA'
+    p.write_text("chain,resname,resid,prot_avg,prot_se,MD1_A,MD1_B,MD2_A,MD2_B,MD3_A,MD3_B\n"
+                 "NA,GLUT,20,0.5,0.1,0.4,0.6,NA,0.5,0.45,0.55\n")
+    row = read_fractions(p, labels=["MD1", "MD2", "MD3"])[("NA", "GLUT", 20)]
+    assert len(row.replicas) == 6 and math.isnan(row.replicas[2])
+    p.write_text("resname,resid,prot_avg,prot_se,replica_1,replica_2,replica_3\n"
+                 "GLUT,20,0.5,0.1,0.4,undefined,0.6\n")
+    with pytest.raises(OutputFormatError):
+        read_fractions(p)                                  # a non-numeric cell is named
+    p.write_text("resname,resid,prot_avg\nHSPT,30,0.5\nHSPT,30,0.6\nHSPT,31,0.2\n")
+    assert count_rows(p, "HSPT", 30) == 2 and count_rows(p, "HSPT", 99) == 0
 
     s = tmp_path / "ts.csv"
     s.write_text("resname,resid,frame,prot_fraction\n"

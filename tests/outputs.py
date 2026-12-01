@@ -19,7 +19,8 @@ import pandas as pd
 
 Key = Tuple[Optional[str], str, int]           # (chain or None, resname, resid)
 
-_NA = dict(keep_default_na=False, na_values=["", "nan", "NaN"])
+#: Cells read as "undefined" (NaN) in value columns (never in the chain column).
+_NA_VALUES = ["", "nan", "NaN", "NA", "N/A", "<NA>"]
 
 
 class OutputFormatError(Exception):
@@ -35,7 +36,10 @@ class FractionRow:
 
 
 def _read(csv_path) -> Tuple[pd.DataFrame, bool]:
-    df = pd.read_csv(csv_path, dtype={"chain": str}, **_NA)
+    columns = pd.read_csv(csv_path, nrows=0).columns
+    # NA markers apply to the value columns only: a chain may be called 'NA'
+    na = {c: (_NA_VALUES if c != "chain" else [""]) for c in columns}
+    df = pd.read_csv(csv_path, dtype={"chain": str}, keep_default_na=False, na_values=na)
     has_chain = "chain" in df.columns
     if has_chain:
         df["chain"] = df["chain"].fillna("")        # blank chain ids stay ''
@@ -52,17 +56,20 @@ def read_fractions(csv_path, labels: Sequence[str] = ()) -> Dict[Key, FractionRo
     protonation_fractions.csv -> {(chain|None, resname, resid): FractionRow}.
 
     Per-replica columns are 'replica_1', 'replica_2', ... (current schema) or
-    the replica labels given in ``labels`` (planned schema); every label must
-    then have a column.
+    named after the replica labels given in ``labels`` (planned schema): a
+    column '<label>' or, for per-(replica, chain) values, '<label>_<chain>'.
+    Every label must then have at least one column.
     """
     df, has_chain = _read(csv_path)
     rep_cols = sorted((c for c in df.columns if re.fullmatch(r"replica_\d+", c)),
                       key=lambda c: int(c.split("_")[1]))
     if not rep_cols and labels:
-        missing = [c for c in labels if c not in df.columns]
+        by_label = {lab: [c for c in df.columns if re.fullmatch(rf"{re.escape(lab)}(_.+)?", c)]
+                    for lab in labels}
+        missing = [lab for lab, cols in by_label.items() if not cols]
         if missing:
             raise OutputFormatError(f"{csv_path}: no column for replicas {missing}")
-        rep_cols = list(labels)
+        rep_cols = [c for lab in labels for c in by_label[lab]]
     if not rep_cols:
         raise OutputFormatError(f"{csv_path}: no per-replica columns (pass labels=)")
     out = {}
@@ -71,9 +78,28 @@ def read_fractions(csv_path, labels: Sequence[str] = ()) -> Dict[Key, FractionRo
         if key in out:
             raise OutputFormatError(f"{csv_path}: two rows for {key}")
         n = None if "n" not in df.columns or pd.isna(row["n"]) else int(row["n"])
-        out[key] = FractionRow(avg=float(row["prot_avg"]), se=float(row["prot_se"]),
-                               replicas=[float(row[c]) for c in rep_cols], n=n)
+        out[key] = FractionRow(avg=_number(row, "prot_avg", csv_path),
+                               se=_number(row, "prot_se", csv_path),
+                               replicas=[_number(row, c, csv_path) for c in rep_cols], n=n)
     return out
+
+
+def _number(row, col, csv_path) -> float:
+    try:
+        return float(row[col])
+    except (TypeError, ValueError):
+        raise OutputFormatError(f"{csv_path}: column {col!r} holds {row[col]!r}, not a number") from None
+
+
+def columns(csv_path) -> List[str]:
+    """The column names of a CSV (read without parsing any row)."""
+    return list(pd.read_csv(csv_path, nrows=0).columns)
+
+
+def count_rows(csv_path, resname: str, resid: int) -> int:
+    """How many rows of a CSV describe residue (resname, resid), duplicates included."""
+    df, _ = _read(csv_path)
+    return int(((df["resname"] == resname) & (df["resid"] == resid)).sum())
 
 
 def find(rows: Dict[Key, object], resname: str, resid: int, chain: Optional[str] = None):

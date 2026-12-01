@@ -155,8 +155,12 @@ this file. Both the current format and the planned one (a `chain` column,
 replica columns named after the replicas, an `n` column) are accepted.
 
 - `read_fractions` reads `protonation_fractions.csv` into
-  `{(chain|None, resname, resid): FractionRow(avg, se, replicas, n)}`.
+  `{(chain|None, resname, resid): FractionRow(avg, se, replicas, n)}`. Per-replica
+  columns are `replica_<k>`, `<label>` or `<label>_<chain>`; `NA`, `N/A`, `<NA>` and
+  empty cells are undefined (NaN), and any other non-numeric cell raises.
 - `find` looks a residue up with or without a chain column, and raises if the lookup is ambiguous.
+- `count_rows` and `columns` inspect a CSV without interpreting it (e.g. to
+  count duplicated rows, which `read_fractions` would reject).
 - `read_series` reads the time-series and convergence CSVs. Identical repeated
   blocks (the current code writes each histidine three times) are collapsed;
   conflicting values for the same residue and frame raise.
@@ -192,7 +196,8 @@ can be inspected afterwards:
 - `assert_user_error(res, match=...)`: the run must be rejected *cleanly*, with a
   `ValueError`, `FileNotFoundError` or non-zero `SystemExit` rather than a raw
   `KeyError`, `IndexError`, … crash. `match` (a regex) must appear in the
-  message, so only the tool's own explanation counts.
+  message, so only the tool's own explanation counts. Any dedicated error class
+  the tool introduces for bad input must therefore subclass `ValueError`.
 - `cli_args(fx, ...)`: the standard argument list for a synthetic system. It
   uses small grids to keep runs fast, plus `--csv-output` and 2 threads.
 - `make_run(name, build)` (session fixture): caches a CLI run so that several
@@ -208,6 +213,8 @@ can be inspected afterwards:
 | [`test_audit_cli.py`](test_audit_cli.py) | 8 | **End to end on synthetic systems**: see below. |
 | [`test_audit_golden.py`](test_audit_golden.py) (`slow`) | 5 | **The reference system** `reference_data/GTR1I_IF_cph6/` (GTR1/NPF2.10 at pH 6: 85 coordinates, 77 sites, three replicas of ~564, ~404 and ~512 ns every 100 ps; see [`reference_data/README.md`](reference_data/README.md)): see below. |
 | [`test_findings_loading.py`](test_findings_loading.py) | 8 | **Known bugs** in reading the inputs (F02–F07, F53), as `known_bug` specs: see [Known bugs](#known-bugs). |
+| [`test_findings_multichain.py`](test_findings_multichain.py) | 12 | **Known bugs** of multi-chain systems (F09–F16, F20, F32, C01). |
+| [`test_findings_histidine_stats.py`](test_findings_histidine_stats.py) | 5 | **Known bugs** in histidine handling and replica statistics (F17–F19, F25). |
 
 **`test_harness.py`** checks that:
 - the reference implementation reproduces the synthetic truth exactly
@@ -288,6 +295,29 @@ code with the fix it must pass.
 | | F05 | blank XVG lines are skipped; a malformed line gives an error naming the file |
 | | F06 | a table with trailing blank lines is read correctly |
 | | F07 | numeric chain identifiers are accepted |
+| `test_findings_multichain.py` | F09 | a histidine present in one chain only is analysed from that chain |
+| | F10 | `--chains A B C` uses all three chains |
+| | F11 | an invalid `--chains` list (one chain, unknown chain) is rejected with a clear message |
+| | F12 | chains of the table that are not listed in `--chains` do not scramble the listed chains' outputs |
+| | F13 | `--chains` works whichever chain comes first |
+| | F14 | a residue present only in the second chain is kept |
+| | F15 | chains are paired by residue identity, not by position (a gap in the middle is fine) |
+| | F16 | the second chain's time series carry that chain's residues and data |
+| | F32 | the second chain's figures have no empty panels |
+| | F20 | without `--chains`, same-numbered histidines of different chains are both analysed |
+| | C01 | outputs identify the chain of every residue (CSV `chain` column, distinct NPZ files) |
+| `test_findings_histidine_stats.py` | F17 | Amber `HIPT` histidines are one multistate residue |
+| | F18 | each histidine appears once in time-series and convergence outputs |
+| | F19 | `--res-ids` on a histidine plots its protonated fraction (blocked by F01 first) |
+| | F25 | a fraction without any assigned frame is NaN, and such a replica is left out of mean and SE |
+
+Output contract assumed by these specs: with `--chains`, a residue paired across
+chains is reported in **one** (pooled) row; λ histograms stay one panel per λ
+coordinate, while time series, convergence and fractions are one per residue.
+Multi-chain statistics follow the current tool (every chain of every replica is
+one sample); the choice of estimator is deliberately not pinned (findings F23 and F24
+wait for that decision). F37 (Publication mode with a single replica) is not pinned,
+because every test uses three replicas.
 
 ## Writing new tests
 
