@@ -49,8 +49,8 @@ All plots support both a `Debug` mode (coordinate IDs in titles) and a `Publicat
 
 ```
 constant-ph-utils/
-├── plots/                       # Test plotting
-├── test/                        # Test input file
+├── example/                     # Example input data: lambdareference.dat + two replicas
+├── plots/                       # Plots generated from example/
 ├── analyses.py                  # Data loading, statistics, time series
 ├── CITATION.cff
 ├── environment.yml              # Conda environment
@@ -105,8 +105,8 @@ Run it from the repo folder or from the workspace:
 ```bash
 # from inside the repo
 python run_analysis.py \
-  --lambdaref-path test/ \
-  --paths-md test/MD1/analysis test/MD2/analysis \
+  --lambdaref-path example/ \
+  --paths-md example/MD1/analysis example/MD2/analysis \
   --dir-plot plots/
 
 # from anywhere, calling the script by its path
@@ -149,7 +149,7 @@ and get a list of all available flags.
 The toolkit expects the following directory layout:
 
 ```
-test/
+example/
 ├── lambdareference.dat                # Lambda reference table
 ├── MD1/
 │   └── analysis/
@@ -184,8 +184,8 @@ Minimal invocation with two replicas:
 
 ```bash
 python run_analysis.py \
-  --lambdaref-path test/ \
-  --paths-md test/MD1/analysis test/MD2/analysis \
+  --lambdaref-path example/ \
+  --paths-md example/MD1/analysis example/MD2/analysis \
   --dir-plot plots/
 ```
 
@@ -238,8 +238,8 @@ usage: run_analysis.py [-h]
 
 ```bash
 python run_analysis.py \
-  --lambdaref-path test/ \
-  --paths-md test/MD1/analysis \
+  --lambdaref-path example/ \
+  --paths-md example/MD1/analysis \
   --dir-plot plots/ \
   --run-type Debug \
   --plot-type Debug
@@ -249,8 +249,8 @@ python run_analysis.py \
 
 ```bash
 python run_analysis.py \
-  --lambdaref-path test/ \
-  --paths-md test/MD1/analysis test/MD2/analysis \
+  --lambdaref-path example/ \
+  --paths-md example/MD1/analysis example/MD2/analysis \
   --dir-plot plots/ \
   --run-type Publication \
   --plot-type Publication \
@@ -262,8 +262,8 @@ python run_analysis.py \
 
 ```bash
 python run_analysis.py \
-  --lambdaref-path test/ \
-  --paths-md test/MD1/analysis test/MD2/analysis \
+  --lambdaref-path example/ \
+  --paths-md example/MD1/analysis example/MD2/analysis \
   --dir-plot plots/ \
   --no-single-letter \
   --plot-rows 15 --plot-cols 4
@@ -273,8 +273,8 @@ python run_analysis.py \
 
 ```bash
 python run_analysis.py \
-  --lambdaref-path test/ \
-  --paths-md test/MD1/analysis test/MD2/analysis \
+  --lambdaref-path example/ \
+  --paths-md example/MD1/analysis example/MD2/analysis \
   --dir-plot plots/ \
   --chains A B
 ```
@@ -374,8 +374,8 @@ For homomeric multimers (e.g. a homodimer), the same titratable residue appears 
 
 ```bash
 python run_analysis.py \
-  --lambdaref-path test/ \
-  --paths-md test/MD1/analysis test/MD2/analysis \
+  --lambdaref-path example/ \
+  --paths-md example/MD1/analysis example/MD2/analysis \
   --dir-plot plots/ \
   --chains A B
 ```
@@ -390,8 +390,8 @@ To identify performance bottlenecks (useful for large systems or long trajectori
 
 ```bash
 python run_analysis.py \
-  --lambdaref-path test/ \
-  --paths-md test/MD1/analysis \
+  --lambdaref-path example/ \
+  --paths-md example/MD1/analysis \
   --dir-plot plots/ \
   --run-type Debug \
   --profile

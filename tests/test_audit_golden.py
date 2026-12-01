@@ -1,5 +1,5 @@
 """
-Golden audit on the bundled test data (test/: 86 lambda coordinates, 78 sites,
+Golden audit on the bundled example data (example/: 86 lambda coordinates, 78 sites,
 two replicas of ~159 and ~176 ns): every number the CLI writes must equal the
 independent reference implementation computed from the raw XVG files.
 """
@@ -8,17 +8,17 @@ import numpy as np
 import pytest
 
 from tests import reference as ref
-from tests.conftest import TEST_DATA
+from tests.conftest import EXAMPLE_DATA
 from tests.outputs import find, read_fractions, read_series
 
 pytestmark = pytest.mark.slow
 
 RTOL = 1e-12
-REPLICAS = {"MD1": TEST_DATA / "MD1" / "analysis", "MD2": TEST_DATA / "MD2" / "analysis"}
+REPLICAS = {"MD1": EXAMPLE_DATA / "MD1" / "analysis", "MD2": EXAMPLE_DATA / "MD2" / "analysis"}
 
 
 def build_golden(base):
-    args = ["--lambdaref-path", TEST_DATA, "--paths-md", *REPLICAS.values(),
+    args = ["--lambdaref-path", EXAMPLE_DATA, "--paths-md", *REPLICAS.values(),
             "--dir-plot", "out", "--csv-output", "out/csv", "--run-type", "Publication",
             "--threads", 8]
     return None, args
@@ -33,7 +33,7 @@ def golden(make_run):
 
 @pytest.fixture(scope="module")
 def oracle():
-    return ref.analyse(TEST_DATA / "lambdareference.dat", REPLICAS)
+    return ref.analyse(EXAMPLE_DATA / "lambdareference.dat", REPLICAS)
 
 
 def test_every_site_matches_the_reference(golden, oracle):
