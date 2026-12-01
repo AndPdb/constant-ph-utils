@@ -13,7 +13,7 @@ import pytest
 
 from tests import reference as ref
 from tests.conftest import REFERENCE_DATA, assert_user_error, cli_args, run_cli
-from tests.outputs import OutputFormatError, count_rows, find, read_fractions, read_series
+from tests.outputs import OutputFormatError, count_rows, find, read_fractions, read_series, tick_time_ns
 from tests.synth import basic_rows, generate, make_fixture, table_rows
 
 
@@ -188,6 +188,8 @@ if mode == "exit3": sys.exit(3)
 if mode == "keyerror": {}[1]
 if mode == "valueerror": raise ValueError("bad input: cphmd-coord-2.xvg")
 if mode == "badformat": plt.savefig("fig.xyz")
+if mode == "logging":
+    import logging; logging.warning("logged warning")
 """
 
 
@@ -208,6 +210,32 @@ def test_harness_records_outputs_warnings_and_figures(tmp_path, script):
     assert "fig.png" in res.figures and res.figures["fig.png"].axes
     quick = run_cli(["ok"], cwd=tmp_path, script=script, render=False).check()
     assert (tmp_path / "fig.png").stat().st_size == 0 and "fig.png" in quick.figures
+
+
+def test_harness_captures_logging(tmp_path, script):
+    res = run_cli(["logging"], cwd=tmp_path, script=script).check()
+    assert "logged warning" in res.stderr
+
+
+def test_tick_time_reads_shared_and_plain_axes():
+    import matplotlib.pyplot as plt
+    fig, (top, bottom) = plt.subplots(2, 1, sharex=True)
+    for ax in (top, bottom):
+        ax.plot([0, 6000, 12000], [0, 1, 2])
+    ax_ns = fig.add_subplot(3, 3, 9)
+    ax_ns.plot([0, 6, 12], [0, 1, 2])
+    ax_ns.set_xticks([0, 5, 10], ["0 ns", "5 ns", "10 ns"])
+    fig.canvas.draw()
+    top.set_xticks([0, 5000, 10000], ["0", "5", "10"]); top.tick_params(labelbottom=False)
+    bottom.set_xticks([0, 5000, 10000], ["0", "5", "10"])
+    assert tick_time_ns(top, 12000) == pytest.approx(12.0)     # labels hidden by sharex
+    assert tick_time_ns(ax_ns, 12) == pytest.approx(12.0)      # "5 ns" style labels
+    fig2, ax2 = plt.subplots()
+    ax2.plot([1e6, 1e6 + 10], [0, 1])                          # ScalarFormatter offset
+    fig2.canvas.draw()
+    with pytest.raises(OutputFormatError):
+        tick_time_ns(ax2, 1e6 + 10)
+    plt.close("all")
 
 
 def test_harness_error_contract(tmp_path, script):

@@ -166,7 +166,9 @@ replica columns named after the replicas, an `n` column) are accepted.
   conflicting values for the same residue and frame raise.
 - `tick_time_ns` returns the time (ns) that a figure's x-axis labels assign to
   a data point, by fitting tick labels against tick positions. It is used to
-  check time axes.
+  check time axes. A panel whose labels are hidden by `sharex` is read through a
+  visible panel sharing its axis; labels like `5 ns` are accepted, and labels
+  relative to an offset (`+1e3`) are refused rather than misread.
 - Every reader error is an `OutputFormatError`, deliberately **not** an
   `AssertionError`, so a broken reader can never pass for the expected failure
   of a known-bug test.
@@ -184,7 +186,8 @@ can be inspected afterwards:
   writes an empty file, for large runs where only the numbers matter.
 - **Output and warnings:** stdout and stderr are captured. Python warnings are
   captured in an isolated context, so the tool behaves like a fresh process and
-  pytest's own `-W` options cannot change its behaviour.
+  pytest's own `-W` options cannot change its behaviour. `logging` records also
+  end up in `res.stderr`.
 - **Exceptions:** any exception, or a non-zero `SystemExit`, is recorded rather
   than raised. `--help` / `--version` count as success.
 - **Result:** a `Result` with `exc`, `tb`, `stdout`, `stderr`, `figures` and
@@ -210,11 +213,12 @@ can be inspected afterwards:
 |---|---|---|
 | [`test_harness.py`](test_harness.py) | 18 | **The tooling itself**, before anything is judged against it: see below. |
 | [`test_audit_units.py`](test_audit_units.py) | 19 | **The science at function level**, on in-memory data: see below. |
-| [`test_audit_cli.py`](test_audit_cli.py) | 8 | **End to end on synthetic systems**: see below. |
+| [`test_audit_cli.py`](test_audit_cli.py) | 9 | **End to end on synthetic systems**: see below. |
 | [`test_audit_golden.py`](test_audit_golden.py) (`slow`) | 5 | **The reference system** `reference_data/GTR1I_IF_cph6/` (GTR1/NPF2.10 at pH 6: 85 coordinates, 77 sites, three replicas of ~564, ~404 and ~512 ns every 100 ps; see [`reference_data/README.md`](reference_data/README.md)): see below. |
 | [`test_findings_loading.py`](test_findings_loading.py) | 8 | **Known bugs** in reading the inputs (F02–F07, F53), as `known_bug` specs: see [Known bugs](#known-bugs). |
 | [`test_findings_multichain.py`](test_findings_multichain.py) | 12 | **Known bugs** of multi-chain systems (F09–F16, F20, F32, C01). |
 | [`test_findings_histidine_stats.py`](test_findings_histidine_stats.py) | 5 | **Known bugs** in histidine handling and replica statistics (F17–F19, F25). |
+| [`test_findings_cli_plots.py`](test_findings_cli_plots.py) | 15 | **Known bugs** of the command line and the plots (F01, F28–F31, F34–F38, C03, C04). |
 
 **`test_harness.py`** checks that:
 - the reference implementation reproduces the synthetic truth exactly
@@ -245,6 +249,7 @@ can be inspected afterwards:
   to the truth and the reference (rtol 1e-12);
 - time-series and convergence CSVs equal the reference;
 - every frame appears in the λ histograms;
+- the time axes are labelled in ns of simulated time at 1 ps output spacing;
 - Debug mode makes only the per-replica plots;
 - a `--chains A B` dimer pools every chain of every replica (mean, SE and the
   3 × 2 per-replica values), as the current tool does.
@@ -310,19 +315,32 @@ code with the fix it must pass.
 | | F18 | each histidine appears once in time-series and convergence outputs |
 | | F19 | `--res-ids` on a histidine plots its protonated fraction (blocked by F01 first) |
 | | F25 | a fraction without any assigned frame is NaN, and such a replica is left out of mean and SE |
+| `test_findings_cli_plots.py` | F01 | `--res-ids` produces the single-residue plot instead of crashing |
+| | F28 | time axes are in ns of simulated time at any output spacing (checked at 2 ps) |
+| | F29 | runs of 5 ns or less are analysed |
+| | F30 | every λ coordinate gets a histogram, whatever `--plot-rows`/`--plot-cols` |
+| | F31 | single-row and single-column grids work |
+| | F34 | `--plot-type`, `--plot-cols` and `--no-single-letter` reach every grid |
+| | F35 | replica folders without a parent work, and siblings in one parent get distinct outputs |
+| | F36 | every NPZ file is written inside `--dir-plot`, never in the working directory or the input folders |
+| | F38 | a missing `--dir-plot` folder, including missing parents, is created |
+| | C03 | cysteine and tyrosine get their one-letter codes |
+| | C04 | more than 75 residues of one type keep readable bar-chart rows (`slow`) |
+| | F37 | Publication mode with a single replica warns that the SE is undefined |
 
 Output contract assumed by these specs: with `--chains`, a residue paired across
 chains is reported in **one** (pooled) row; λ histograms stay one panel per λ
 coordinate, while time series, convergence and fractions are one per residue.
 Multi-chain statistics follow the current tool (every chain of every replica is
 one sample); the choice of estimator is deliberately not pinned (findings F23 and F24
-wait for that decision). F37 (Publication mode with a single replica) is not pinned,
-because every test uses three replicas.
+wait for that decision). F37 needs a single replica, so its test is the one deliberate exception to the
+three-replica rule.
 
 ## Writing new tests
 
 - **Always use three replicas** (the default of `synth.generate`), also in
-  hand-worked examples, like the reference systems in `reference_data/`.
+  hand-worked examples, like the reference systems in `reference_data/`. The only
+  exception is the F37 spec, which is about a single replica.
 - **Choose the data source.**
   - Prefer in-memory data (`synth.generate`) for function-level tests.
   - Write files (`synth.make_fixture` under `tmp_path`) only when the CLI or a parser must read them.

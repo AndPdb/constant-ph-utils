@@ -129,24 +129,44 @@ def read_series(csv_path) -> Dict[Key, pd.DataFrame]:
     return out
 
 
-def tick_time_ns(ax, x: float) -> float:
-    """
-    Time (ns) that the x-axis tick labels assign to data coordinate ``x``,
-    by a linear fit of the numeric tick labels against their positions.
-    """
+_TICK = re.compile(r"\s*([\u2212-]?\d+(?:\.\d*)?)\s*(?:ns)?\s*")
+
+
+def _numeric_ticks(ax):
+    """(positions, values) of an axis' numeric x tick labels; draws once if needed."""
     labels = [t.get_text() for t in ax.get_xticklabels()]
     if not any(labels):
         ax.figure.canvas.draw()
         labels = [t.get_text() for t in ax.get_xticklabels()]
     pos, val = [], []
     for p, text in zip(ax.get_xticks(), labels):
-        try:
-            val.append(float(text.replace("−", "-")))
+        m = _TICK.fullmatch(text)
+        if m:
             pos.append(p)
-        except ValueError:
-            continue
-    pos, val = np.array(pos), np.array(val)
-    if len(np.unique(pos)) < 2:
-        raise OutputFormatError(f"not enough numeric tick labels: {labels}")
-    slope, intercept = np.polyfit(pos, val, 1)
-    return float(slope * x + intercept)
+            val.append(float(m.group(1).replace("\u2212", "-")))
+    return np.array(pos), np.array(val), labels
+
+
+def tick_time_ns(ax, x: float) -> float:
+    """
+    Time (ns) that the x-axis tick labels assign to data coordinate ``x``,
+    by a linear fit of the numeric tick labels against their positions.
+
+    If the panel's own labels are hidden (e.g. a grid built with sharex=True,
+    where only the bottom panel of a column shows them), a visible panel
+    sharing the x axis is used. Labels such as "5 ns" are accepted. Labels
+    relative to an offset ("+1e3") are refused rather than misread.
+    """
+    siblings = [a for a in ax.get_shared_x_axes().get_siblings(ax)
+                if a is not ax and a.get_visible() and a in ax.figure.axes]
+    tried = []
+    for cand in [ax] + siblings:
+        pos, val, labels = _numeric_ticks(cand)
+        tried.append(labels)
+        if len(np.unique(pos)) >= 2:
+            offset = getattr(cand.xaxis.get_major_formatter(), "get_offset", lambda: "")()
+            if offset:
+                raise OutputFormatError(f"tick labels are relative to an offset {offset!r}")
+            slope, intercept = np.polyfit(pos, val, 1)
+            return float(slope * x + intercept)
+    raise OutputFormatError(f"not enough numeric tick labels: {tried}")

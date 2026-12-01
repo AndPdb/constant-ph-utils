@@ -14,6 +14,7 @@ parser; nothing is ever written inside the repository.
 
 import contextlib
 import io
+import logging
 import os
 import re
 import runpy
@@ -100,6 +101,7 @@ class Result:
 def run_cli(args, cwd, render: bool = True, script: Optional[Path] = None) -> Result:
     """
     Run ``python run_analysis.py *args`` in-process from directory ``cwd``.
+    Python warnings and ``logging`` records end up in the result's stderr.
 
     Every saved figure is recorded by file name. With ``render=False`` the
     figure is not drawn: the requested format is validated and an empty file
@@ -128,6 +130,10 @@ def run_cli(args, cwd, render: bool = True, script: Optional[Path] = None) -> Re
         mp.setattr(matplotlib.figure.Figure, "savefig", record_savefig)
         mp.chdir(cwd)
         mp.setattr(sys, "argv", ["run_analysis.py", *map(str, args)])
+        # logging records reach the captured stderr, as they would on a terminal
+        log_handler = logging.StreamHandler(err)
+        log_handler.setFormatter(logging.Formatter("%(levelname)s:%(name)s:%(message)s"))
+        logging.getLogger().addHandler(log_handler)
         with contextlib.redirect_stdout(out), contextlib.redirect_stderr(err):
             try:
                 runpy.run_path(str(script), run_name="__main__")
@@ -136,6 +142,7 @@ def run_cli(args, cwd, render: bool = True, script: Optional[Path] = None) -> Re
                     exc, tb = e, traceback.format_exc()
             except Exception as e:          # noqa: BLE001 - recorded for the test to judge
                 exc, tb = e, traceback.format_exc()
+    logging.getLogger().removeHandler(log_handler)
     for w in caught:
         err.write(warnings.formatwarning(w.message, w.category, w.filename, w.lineno, w.line))
     plt.close("all")

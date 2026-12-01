@@ -11,7 +11,7 @@ import pytest
 
 from tests import reference as ref
 from tests.conftest import cli_args
-from tests.outputs import find, read_fractions, read_series
+from tests.outputs import find, read_fractions, read_series, tick_time_ns
 from tests.synth import basic_rows, make_fixture
 
 RTOL = 1e-12
@@ -96,6 +96,28 @@ def test_convergence_equals_reference(single, oracle):
         assert both.mean() > 0.99
         np.testing.assert_allclose(df["prot_mean"][both], mean[frames][both], rtol=RTOL)
         np.testing.assert_allclose(df["prot_se"][both], se[frames][both], rtol=RTOL, atol=1e-15)
+
+
+def test_time_axes_at_1_ps_spacing(single):
+    """
+    With lambda written every 1 ps (phbuilder's default), the last point of
+    each time-series and convergence panel is labelled at the run's end time.
+    (The 2 ps case is the known bug F28.)
+    """
+    fx, res = single
+    ends = {rep: fx.time[rep][-1] / 1000 for rep in fx.replicas}
+    expected = {f"{rep}_timeseries.png": ends[rep] for rep in fx.replicas}
+    expected[f"{'-'.join(fx.replicas)}_convergence.png"] = min(ends.values())
+    for name, t_end in expected.items():
+        checked = 0
+        for ax in res.figures[name].axes:
+            xs = [l.get_xdata()[-1] for l in ax.lines if len(l.get_xdata()) > 2]
+            xs += [max(c.get_offsets()[:, 0]) for c in ax.collections if len(c.get_offsets()) > 2]
+            if ax.get_visible() and xs:          # a panel with data (lines or points)
+                t = tick_time_ns(ax, max(xs))
+                assert 0.95 * t_end <= t <= 1.01 * t_end, (name, t, t_end)
+                checked += 1
+        assert checked, f"{name}: no panel with data"
 
 
 def test_histograms_contain_every_frame(single):
