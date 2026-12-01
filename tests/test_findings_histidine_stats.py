@@ -80,7 +80,7 @@ def build_res_ids_his(base):
     return fx, cli_args(fx, extra=["--res-ids", 30])
 
 
-@known_bug("F19", "--res-ids on a histidine plots its protonated fraction (blocked by F01 first)")
+@known_bug("F19", "--res-ids on a histidine plots its protonated fraction")
 def test_single_residue_plot_of_a_histidine(make_run):
     """
     The single-residue convergence plot of His 30 must end at the replica mean

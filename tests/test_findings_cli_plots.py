@@ -57,9 +57,10 @@ def run(tmp_path, fx, **kw):
 
 # ---------------------------------------------------------------- --res-ids ---
 
-@known_bug("F01", "--res-ids produces the single-residue convergence plot instead of crashing")
 def test_res_ids_produces_the_plot(tmp_path):
     """
+    F01, fixed: kept as a regression test.
+
     Every Publication run with --res-ids crashed after the other figures were
     written. The plot is documented as Res_<resid>.png and must hold data.
     """

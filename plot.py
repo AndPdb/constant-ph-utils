@@ -587,7 +587,12 @@ def single_residue_convergence(coordid, xvg_data_list: List[XVGData], time, lamb
         res_fractions.append(get_protonation_timeseries(
             coordid, xvg_data, chain_mapping=chain_mapping))
 
-    list_residues = [r for r in list_residues if len(r) > 0]
+    # Drop chains/replicas with no data for this coordinate
+    res_fractions = [r for r in res_fractions if len(r) > 0]
+    if not res_fractions:
+        raise ValueError(
+            f"No data for residue {display_name}{display_id} (coord {coordid}) "
+            f"in any replica or chain.")
     min_length = min(map(len, res_fractions))
 
     total_protarray = np.vstack(
