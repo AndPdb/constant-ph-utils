@@ -42,17 +42,13 @@ def main(args):
 
     # Derive convergence prefix from MD paths
     CONVERG_PREFIX = "-".join([x.rstrip("/").split("/")[-2] for x in PATHS_MD])
-    # Load lambda reference data
-    lambda_ref = pd.read_csv(os.path.join(
-        LAMBDAREF_PATH, 'lambdareference.dat'), sep=r'\s+', engine='python')
-
-    if lambda_ref['chain'][0].endswith("xvg"):
-        lambda_ref = lambda_ref.rename(
-            columns={"chain": "coordinateFile", "coordinateFile": "chain"})
-
-    # Create a mapping from coordinate IDs to lambda values
-    coord2lambda_dict = parse_lambda_reference(
+    # Load the lambda reference table once and group its rows into sites
+    lambda_ref = read_lambda_reference(
         os.path.join(LAMBDAREF_PATH, 'lambdareference.dat'))
+    sites = build_sites(lambda_ref)
+
+    # Map coordinate IDs to site ('lambda') numbers, used in Debug titles
+    coord2lambda_dict = lambda_ids(sites)
 
     # Get the list of coordinate IDs
     coordids = list(coord2lambda_dict.keys())

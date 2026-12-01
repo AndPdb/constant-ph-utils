@@ -215,7 +215,7 @@ can be inspected afterwards:
 | [`test_audit_units.py`](test_audit_units.py) | 19 | **The science at function level**, on in-memory data: see below. |
 | [`test_audit_cli.py`](test_audit_cli.py) | 9 | **End to end on synthetic systems**: see below. |
 | [`test_audit_golden.py`](test_audit_golden.py) (`slow`) | 5 | **The reference system** `reference_data/GTR1I_IF_cph6/` (GTR1/NPF2.10 at pH 6: 85 coordinates, 77 sites, three replicas of ~564, ~404 and ~512 ns every 100 ps; see [`reference_data/README.md`](reference_data/README.md)): see below. |
-| [`test_findings_loading.py`](test_findings_loading.py) | 8 | **Known bugs** in reading the inputs (F02–F07, F53), as `known_bug` specs: see [Known bugs](#known-bugs). |
+| [`test_findings_loading.py`](test_findings_loading.py) | 8 | **Regression tests** for the input-reading bugs F02–F07 and F53, all fixed (they started as `known_bug` specs: see [Known bugs](#known-bugs)). |
 | [`test_findings_multichain.py`](test_findings_multichain.py) | 12 | **Known bugs** of multi-chain systems (F09–F16, F20, F32, C01). |
 | [`test_findings_histidine_stats.py`](test_findings_histidine_stats.py) | 5 | **Known bugs** in histidine handling and replica statistics (F17–F19, F25). |
 | [`test_findings_cli_plots.py`](test_findings_cli_plots.py) | 15 | **Known bugs** of the command line and the plots (F01, F28–F31, F34–F38, C03, C04). |
@@ -283,7 +283,7 @@ So `pytest -ra` lists the open bugs, with their finding IDs, as `XFAIL` lines.
 When a bug is fixed, its marker is removed in the fixing commit and the test stays
 as a regression test; the table below lists the bugs that are still open.
 
-Fixed so far: F01, F02, F03, F04, F05, F53.
+Fixed so far: F01, F02, F03, F04, F05, F06, F07, F53.
 
 When the bug's symptom is itself an exception (e.g. a `TypeError` from a
 function call), wrap the call in `no_crash(TypeError, fn, ...)`. That exact
@@ -297,8 +297,6 @@ code with the fix it must pass.
 
 | File | Findings | Expected behaviour |
 |---|---|---|
-| `test_findings_loading.py` | F06 | a table with trailing blank lines is read correctly |
-| | F07 | numeric chain identifiers are accepted |
 | `test_findings_multichain.py` | F09 | a histidine present in one chain only is analysed from that chain |
 | | F10 | `--chains A B C` uses all three chains |
 | | F11 | an invalid `--chains` list (one chain, unknown chain) is rejected with a clear message |

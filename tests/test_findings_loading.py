@@ -2,14 +2,14 @@
 Known bugs in loading and parsing the inputs (lambdareference.dat and the
 cphmd-coord-N.xvg files), pinned as executable specifications.
 
-Each test asserts the CORRECT behaviour and is marked ``known_bug``: it is
-expected to fail until the bug is fixed (see tests/README.md, "Known bugs").
+Each test asserts the CORRECT behaviour. All these bugs are fixed now, so the
+known_bug markers are gone and the tests guard against regressions.
 """
 
 import numpy as np
 
 import analyses
-from tests.conftest import assert_user_error, cli_args, known_bug, no_crash, run_cli
+from tests.conftest import assert_user_error, cli_args, no_crash, run_cli
 from tests.outputs import find, read_fractions
 from tests.synth import basic_rows, make_fixture
 
@@ -100,14 +100,14 @@ def test_malformed_xvg_line_names_the_file(tmp_path):
 
 # --------------------------------------------------- lambdareference.dat ---
 
-@known_bug("F06", "lambdareference.dat with trailing blank lines is read correctly")
+# F06, fixed: kept as a regression test.
 def test_reference_table_with_trailing_blank_lines(tmp_path):
     """The table parser read raw characters (line[5]) and crashed on blank lines."""
     fx = make_fixture(tmp_path / "data", basic_rows(), table_tail="\n\n")
     assert_fractions_equal_truth(fx, run(tmp_path, fx))
 
 
-@known_bug("F07", "numeric chain identifiers are accepted")
+# F07, fixed: kept as a regression test.
 def test_numeric_chain_identifiers(tmp_path):
     """A table whose chain column is numeric (e.g. '1') must work like any other."""
     fx = make_fixture(tmp_path / "data", basic_rows(chain="1"))

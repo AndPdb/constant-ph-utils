@@ -177,6 +177,7 @@ tests/reference_data/GTR1I_IF_cph6/
 | Column           | Description                            |
 |------------------|----------------------------------------|
 | `resname`        | Residue name (e.g. `GLUT`, `HSPT`)    |
+| `coord#` / `state#` | 2nd column: state number (1–3 for the three coordinates of a multistate histidine, 1 otherwise) |
 | `resid`          | Residue number                         |
 | `chain`          | Chain identifier                       |
 | `coordinateFile` | Corresponding `cphmd-coord-*.xvg` file |
@@ -342,7 +343,9 @@ Where `{prefix}` is automatically derived by joining the parent directory names 
 
 | Function | Description |
 |---|---|
-| `parse_lambda_reference(path)` | Parses `lambdareference.dat` into a `{coord_id: lambda_id}` mapping. |
+| `read_lambda_reference(path)` | Reads `lambdareference.dat` once (row *i* = coordinate *i*); repairs rows written with an empty chain and drops trailing charge-buffer (`BUF`) rows. |
+| `build_sites(lambda_ref)` | Groups the rows into titratable `Site`s (chain, resid, resname, coordinates of states 1..k); validates multistate groups. |
+| `lambda_ids(sites)` | Maps each coordinate ID to its site number (used in Debug titles). |
 | `resid2coordid(resid, lambda_ref)` | Converts a residue number to its coordinate ID using the lambda reference DataFrame. |
 
 ### plot.py

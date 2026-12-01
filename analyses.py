@@ -350,29 +350,155 @@ def get_histidine_protonation_timeseries(coord_ids: List[int], xvg_data: XVGData
     return protonation_timeseries
 
 
-def parse_lambda_reference(lambda_reference_path: str) -> Dict[int, int]:
+#: Multistate (three-coordinate) histidine group names written by phbuilder:
+#: CHARMM36 (HSPT) and Amber ff14SB (HIPT).
+HISTIDINE_GROUPS = ("HSPT", "HIPT")
+#: Charge-buffer group name (phbuilder >= 1.5 lists it as the last row).
+BUFFER_GROUP = "BUF"
+
+
+def read_lambda_reference(path: str) -> pd.DataFrame:
     """
-    Parses the lambda reference file and returns a dictionary mapping coord_id to lambda_id.
+    Read ``lambdareference.dat`` (written by phbuilder), once, into a table.
+
+    One row per lambda coordinate. Row i (1-based) is coordinate i, i.e. the
+    file ``cphmd-coord-i.xvg``. Returned columns:
+
+    - resname, resid (int), chain (str), coordinateFile;
+    - state: the 2nd column (headed 'coord#' or 'state#' depending on the
+      phbuilder version), i.e. the state number 1..k of a multistate residue;
+    - coord: the coordinate id (row number, 1-based).
+
+    Old phbuilder versions write nothing for an empty chain identifier, which
+    shifts the coordinate file into the 'chain' column; such rows are repaired
+    (chain = ''). Trailing charge-buffer rows (resname BUF, phbuilder >= 1.5)
+    are not titratable sites and are dropped with a note.
+
+    Raises:
+        ValueError: on missing columns, non-integer state or resid values, or a
+            coordinateFile whose number does not match its row.
     """
-    # Initialize a dictionary to store the mapping
-    coord_to_lambda = {}
-    # Read the lambda reference file
-    with open(lambda_reference_path, "r") as file:
-        coord_id = 0
-        lambda_id = 0
-        for line in file:
-            # Skip header lines
-            if line.startswith("resname"):
-                continue
-            # Increment coord_id and lambda_id. Count HIS states only once.
-            if line[5] != "1":
-                coord_id += 1
-            else:
-                lambda_id += 1
-                coord_id += 1
-            # Add the mapping to the dictionary
-            coord_to_lambda[coord_id] = lambda_id
-    return coord_to_lambda
+    ref = pd.read_csv(path, sep=r"\s+", dtype=str, keep_default_na=False)
+    if (len(ref.columns) < 5 or
+            not {"resname", "resid", "chain", "coordinateFile"} <= set(ref.columns)):
+        raise ValueError(
+            f"{path}: expected the columns 'resname coord#|state# resid chain "
+            f"coordinateFile', found {list(ref.columns)}.")
+    ref = ref.rename(columns={ref.columns[1]: "state"})
+
+    # Rows written with an empty chain: the file name landed in 'chain'.
+    shifted = ref["chain"].str.endswith(".xvg") & (ref["coordinateFile"] == "")
+    ref.loc[shifted, "coordinateFile"] = ref.loc[shifted, "chain"]
+    ref.loc[shifted, "chain"] = ""
+
+    ref["coord"] = np.arange(1, len(ref) + 1)
+    file_num = pd.to_numeric(
+        ref["coordinateFile"].str.extract(r"-(\d+)\.xvg$")[0], errors="coerce")
+    bad = file_num.ne(ref["coord"])
+    if bad.any():
+        rows = ", ".join(f"row {c}: {f!r}" for c, f in
+                         zip(ref.loc[bad, "coord"][:5], ref.loc[bad, "coordinateFile"][:5]))
+        raise ValueError(
+            f"{path}: the coordinate file of row i must be '...-i.xvg' ({rows}).")
+
+    # Charge-buffer coordinates (phbuilder >= 1.5) are not titratable sites.
+    is_buf = ref["resname"] == BUFFER_GROUP
+    if is_buf.any():
+        n_sites = len(ref) - int(is_buf.sum())
+        if is_buf.iloc[:n_sites].any():
+            raise ValueError(
+                f"{path}: charge-buffer (BUF) rows must come after every "
+                f"titratable residue.")
+        print(f"Note: ignoring charge-buffer coordinate(s) "
+              f"{', '.join(map(str, ref.loc[is_buf, 'coord']))} (BUF) "
+              f"listed in {path}.", flush=True)
+        ref = ref.loc[~is_buf].reset_index(drop=True)
+
+    for col in ("state", "resid"):
+        not_int = ~ref[col].str.fullmatch(r"-?\d+")
+        if not_int.any():
+            examples = ", ".join(f"row {c}: {v!r}" for c, v in
+                                 zip(ref.loc[not_int, "coord"][:5], ref.loc[not_int, col][:5]))
+            raise ValueError(
+                f"{path}: column '{col}' must hold integers ({examples}). "
+                f"Residue numbers with insertion codes are not supported.")
+        ref[col] = ref[col].astype(np.int64)
+    return ref
+
+
+@dataclass(frozen=True)
+class Site:
+    """
+    One titratable site: a residue and its lambda coordinate(s).
+
+    Attributes:
+        index: 0-based position of the site in the table.
+        chain, resid, resname: identity of the residue.
+        coords: coordinate ids of states 1..k, in state order. Single-site
+            groups have one coordinate (lambda = 0 protonated, 1 deprotonated);
+            a multistate histidine has three, one per state, and state 1 is
+            the doubly protonated form.
+    """
+    index: int
+    chain: str
+    resid: int
+    resname: str
+    coords: Tuple[int, ...]
+
+    @property
+    def multistate(self) -> bool:
+        return len(self.coords) > 1
+
+
+def build_sites(ref: pd.DataFrame) -> List[Site]:
+    """
+    Group the rows of a lambda-reference table into titratable sites.
+
+    A site starts at every row with state 1; the following rows with states
+    2..k of the same residue (same chain, resid and resname) are its other
+    multistate coordinates.
+
+    Raises:
+        ValueError: if states are not consecutive 1..k rows of one residue, if a
+            multistate group is not a histidine (HSPT/HIPT), or if the same
+            residue appears twice (e.g. several chains written with an empty
+            chain identifier).
+    """
+    groups = []          # [(chain, resid, resname), [coords]]
+    for row in ref.itertuples(index=False):
+        key = (row.chain, int(row.resid), row.resname)
+        if row.state == 1:
+            groups.append((key, [int(row.coord)]))
+        elif groups and groups[-1][0] == key and row.state == len(groups[-1][1]) + 1:
+            groups[-1][1].append(int(row.coord))
+        else:
+            raise ValueError(
+                f"lambdareference.dat row {row.coord}: {row.resname} {row.resid} "
+                f"(chain {row.chain!r}) has state {row.state}, which does not "
+                f"continue the preceding residue. The states of a multistate "
+                f"residue must be consecutive rows numbered 1..k.")
+
+    sites, seen = [], {}
+    for index, ((chain, resid, resname), coords) in enumerate(groups):
+        if len(coords) > 1 and resname not in HISTIDINE_GROUPS:
+            raise ValueError(
+                f"{resname} {resid} (chain {chain!r}) has {len(coords)} states; "
+                f"only histidine ({'/'.join(HISTIDINE_GROUPS)}) multistate groups "
+                f"are supported.")
+        if (chain, resid, resname) in seen:
+            raise ValueError(
+                f"{resname} {resid} (chain {chain!r}) appears twice in the "
+                f"lambda-reference table (coordinates {seen[(chain, resid, resname)]} "
+                f"and {coords[0]}). If the system has several chains, the table "
+                f"needs distinct chain identifiers.")
+        seen[(chain, resid, resname)] = coords[0]
+        sites.append(Site(index, chain, resid, resname, tuple(coords)))
+    return sites
+
+
+def lambda_ids(sites: List[Site]) -> Dict[int, int]:
+    """Map each coordinate id to its 1-based site ('lambda') number."""
+    return {coord: site.index + 1 for site in sites for coord in site.coords}
 
 
 def resid2coordid(resid: int, lambda_ref: pd.DataFrame) -> int:
