@@ -25,7 +25,7 @@ def _same(a, b):
 
 @pytest.mark.parametrize("variant", [
     dict(),
-    dict(lengths=[5000, 6500], dt=2.0),                      # unequal replicas, 2 ps output
+    dict(lengths=[5000, 6500, 5800], dt=2.0),                # unequal replicas, 2 ps output
     dict(replicas=["r1", "r2", "r3"],                         # one replica with no assigned frame
          frac=lambda s, ch, r: None if r == 2 else 0.25 + 0.25 * r),
     dict(unassigned=0.0),
@@ -93,30 +93,35 @@ def test_oracle_definitions_by_hand():
     lam = {1: np.array([-0.7]), 2: np.array([0.85]), 3: np.array([0.85])}
     assert ref.counts(his, lam) == (0, 2) and ref.cumulative(his, lam)[-1] == 0.0
     assert math.isnan(ref.fraction(0, 0)), "NaN when nothing is assigned"
-    # replica statistics
-    assert ref.mean_se([0.2, 0.4]) == pytest.approx((0.3, 0.1), abs=1e-15)
+    # replica statistics: SE = std(ddof=1) / sqrt(n) = 0.2 / sqrt(3)
+    assert ref.mean_se([0.2, 0.4, 0.6]) == pytest.approx((0.4, 0.2 / math.sqrt(3)), abs=1e-15)
     assert math.isnan(ref.mean_se([0.7])[1])
 
 
-def test_nested_estimator_skips_undefined_values():
-    mean, se, n = ref.nested({"MD1": {"A": 0.2, "B": 0.4, "C": 0.6},
-                              "MD2": {"A": 0.6, "B": 0.8, "C": 1.0}})
-    assert (n, mean, se) == (2, pytest.approx(0.6), pytest.approx(0.2))
+def test_pooled_chain_estimator():
+    # as the current tool: each (replica, chain) value is one sample
+    mean, se, n = ref.pooled({"MD1": {"A": 0.2, "B": 0.4},
+                              "MD2": {"A": 0.6, "B": 0.8},
+                              "MD3": {"A": 0.3, "B": 0.5}})
+    # 6 values: mean 2.8/6, std(ddof=1) = sqrt(0.23333/5), SE = std / sqrt(6)
+    assert (n, mean, se) == (6, pytest.approx(2.8 / 6), pytest.approx(0.0881917, rel=1e-6))
     nan = float("nan")
-    mean, se, n = ref.nested({"MD1": {"A": 0.2, "B": nan},     # chain B undefined
-                              "MD2": {"A": nan, "B": nan},     # replica undefined
+    mean, se, n = ref.pooled({"MD1": {"A": 0.2, "B": nan},     # undefined values are skipped
+                              "MD2": {"A": nan, "B": nan},
                               "MD3": {"A": 0.4, "B": 0.6}})
-    assert (n, mean, se) == (2, pytest.approx(0.35), pytest.approx(0.15))
+    assert (n, mean, se) == (3, pytest.approx(0.4), pytest.approx(0.2 / math.sqrt(3)))
 
 
 def test_convergence_oracle():
     nan = float("nan")
     mean, se, n = ref.convergence([np.array([nan, nan, 0.5, 0.5, 0.9]),
-                                   np.array([1.0, 1.0, 1.0, 0.5])])
+                                   np.array([1.0, 1.0, 1.0, 0.5]),
+                                   np.array([nan, 0.5, 0.5, 0.5, 0.5])])
     assert len(mean) == 4, "cut to the shortest replica"
-    assert list(n) == [1, 1, 2, 2]
+    assert list(n) == [1, 2, 3, 3], "replicas not yet defined are skipped"
     assert mean[0] == 1.0 and math.isnan(se[0]), "one defined replica: no SE"
-    assert mean[2] == pytest.approx(0.75) and se[2] == pytest.approx(0.25)    # ddof=1
+    assert mean[1] == pytest.approx(0.75) and se[1] == pytest.approx(0.25)     # ddof=1
+    assert mean[2] == pytest.approx(2 / 3) and se[2] == pytest.approx(1 / 6)
     assert se[3] == 0.0
     # on equal-length replicas the last point equals the per-site mean
     data = generate(basic_rows(), seed=6)
@@ -131,19 +136,20 @@ def test_convergence_oracle():
 
 def test_csv_readers_never_hide_data(tmp_path):
     p = tmp_path / "fr.csv"
-    p.write_text("resname,resid,prot_avg,prot_se,replica_1,replica_2\n"
-                 "GLUT,20,0.5,0.1,0.4,0.6\nGLUT,20,0.7,0.1,0.6,0.8\n")
+    p.write_text("resname,resid,prot_avg,prot_se,replica_1,replica_2,replica_3\n"
+                 "GLUT,20,0.5,0.1,0.4,0.6,0.5\nGLUT,20,0.7,0.1,0.6,0.8,0.7\n")
     with pytest.raises(OutputFormatError):
         read_fractions(p)                                  # two rows for one residue
-    p.write_text("chain,resname,resid,prot_avg,prot_se,n,MD1,MD2\n"
-                 ",GLUT,20,0.5,0.1,2,0.4,0.6\nA,GLUT,20,0.7,,1,0.7,\n")
-    rows = read_fractions(p, labels=["MD1", "MD2"])
+    p.write_text("chain,resname,resid,prot_avg,prot_se,n,MD1,MD2,MD3\n"
+                 ",GLUT,20,0.5,0.1,3,0.4,0.6,0.5\nA,GLUT,20,0.7,,1,0.7,,\n")
+    rows = read_fractions(p, labels=["MD1", "MD2", "MD3"])
     assert set(rows) == {("", "GLUT", 20), ("A", "GLUT", 20)}, "blank chain ids are kept"
     assert rows[("A", "GLUT", 20)].n == 1 and math.isnan(rows[("A", "GLUT", 20)].se)
+    assert len(rows[("", "GLUT", 20)].replicas) == 3
     with pytest.raises(OutputFormatError):
         read_fractions(p)                                  # replica columns not identified
     with pytest.raises(OutputFormatError):
-        read_fractions(p, labels=["MD1", "MD3"])           # a replica column is missing
+        read_fractions(p, labels=["MD1", "MD2", "MD4"])    # a replica column is missing
     with pytest.raises(OutputFormatError):
         find(rows, "GLUT", 20)                             # ambiguous without a chain
     assert find(rows, "GLUT", 20, chain="A").avg == 0.7
@@ -224,9 +230,10 @@ def test_make_run_refuses_name_reuse(make_run):
 
 
 def test_cli_harness_runs_the_real_program(tmp_path):
-    fx = make_fixture(tmp_path / "data", basic_rows(), replicas=["MD1"])
+    fx = make_fixture(tmp_path / "data", basic_rows())
     (tmp_path / "out").mkdir()
     res = run_cli(cli_args(fx, run_type="Debug"), cwd=tmp_path).check()
-    assert {"MD1_histograms.png", "MD1_timeseries.png"} <= set(res.figures)
-    assert (tmp_path / "out" / "MD1_histograms.png").stat().st_size > 0
+    for rep in ("MD1", "MD2", "MD3"):
+        assert {f"{rep}_histograms.png", f"{rep}_timeseries.png"} <= set(res.figures)
+        assert (tmp_path / "out" / f"{rep}_histograms.png").stat().st_size > 0
     assert "Done" in res.stdout

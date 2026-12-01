@@ -23,7 +23,7 @@ def build_single(base):
 
 
 def build_debug(base):
-    fx = make_fixture(base / "data", basic_rows(), replicas=["MD1"], seed=12)
+    fx = make_fixture(base / "data", basic_rows(), seed=12)
     return fx, cli_args(fx, run_type="Debug")
 
 
@@ -50,12 +50,13 @@ def oracle(single):
 def test_publication_run_writes_all_outputs(single):
     fx, res = single
     out = res.cwd / "out"
-    for name in ("MD1_histograms.png", "MD2_histograms.png", "MD1_timeseries.png",
-                 "MD2_timeseries.png", "MD1-MD2_convergence.png"):
+    prefix = "-".join(fx.replicas)                    # MD1-MD2-MD3
+    pngs = [f"{r}_{kind}.png" for r in fx.replicas for kind in ("histograms", "timeseries")]
+    for name in pngs + [f"{prefix}_convergence.png"]:
         assert (out / name).stat().st_size > 0, name
-    assert any(n.startswith("MD1-MD2_protonfraction") for n in res.figures)
-    for name in ("MD1_protonation_timeseries.csv", "MD2_protonation_timeseries.csv",
-                 "protonation_convergence.csv", "protonation_fractions.csv"):
+    assert any(n.startswith(f"{prefix}_protonfraction") for n in res.figures)
+    csvs = [f"{r}_protonation_timeseries.csv" for r in fx.replicas]
+    for name in csvs + ["protonation_convergence.csv", "protonation_fractions.csv"]:
         assert (out / "csv" / name).exists(), name
 
 
@@ -73,7 +74,7 @@ def test_fractions_equal_exact_truth_and_reference(single, oracle):
         assert (row.avg, row.se) == pytest.approx(ref.mean_se(truth), rel=RTOL)
 
 
-@pytest.mark.parametrize("rep", ["MD1", "MD2"])
+@pytest.mark.parametrize("rep", ["MD1", "MD2", "MD3"])
 def test_timeseries_equal_reference(single, oracle, rep):
     fx, res = single
     series = read_series(res.cwd / f"out/csv/{rep}_protonation_timeseries.csv")
@@ -109,22 +110,34 @@ def test_histograms_contain_every_frame(single):
 
 # ------------------------------------------------------------------ modes ---
 
-def test_debug_mode_with_one_replica(make_run):
+def test_debug_mode_makes_only_per_replica_plots(make_run):
     fx, res = make_run("audit_debug", build_debug)
     res.check()
-    assert {"MD1_histograms.png", "MD1_timeseries.png"} <= set(res.figures)
+    for rep in fx.replicas:
+        assert {f"{rep}_histograms.png", f"{rep}_timeseries.png"} <= set(res.figures)
+        assert (res.cwd / f"out/csv/{rep}_protonation_timeseries.csv").exists()
     assert not any("convergence" in n or "protonfraction" in n for n in res.figures)
-    assert (res.cwd / "out/csv/MD1_protonation_timeseries.csv").exists()
     assert not (res.cwd / "out/csv/protonation_fractions.csv").exists()
 
 
-def test_dimer_mean_averages_both_chains(make_run):
-    """Balanced homodimer: nested and pooled estimators share the same mean."""
+def test_dimer_pools_every_chain_of_every_replica(make_run):
+    """
+    --chains A B, as the current tool does it: every chain of every replica is
+    one sample, so mean and SE are taken over replicas x chains values. (How
+    chains should enter the STD/SE is still open and will be revisited.)
+    """
     fx, res = make_run("audit_dimer", build_dimer)
     res.check()
     rows = read_fractions(res.cwd / "out/csv/protonation_fractions.csv", labels=fx.replicas)
+    assert len(rows) == len(basic_rows("A")), "one row per residue of the homodimer"
     for resname, resid, _, _ in basic_rows("A"):
         values = {rep: {ch: fx.true_fraction(resname, resid, ch, rep) for ch in ("A", "B")}
                   for rep in fx.replicas}
-        mean, _, _ = ref.nested(values)
-        assert find(rows, resname, resid).avg == pytest.approx(mean, rel=RTOL)
+        mean, se, n = ref.pooled(values)
+        row = find(rows, resname, resid)
+        assert n == 6 and len(row.replicas) == 6, "3 replicas x 2 chains"
+        np.testing.assert_allclose(sorted(row.replicas),
+                                   sorted(v for by_chain in values.values() for v in by_chain.values()),
+                                   rtol=RTOL)
+        assert row.avg == pytest.approx(mean, rel=RTOL)
+        assert row.se == pytest.approx(se, rel=RTOL)

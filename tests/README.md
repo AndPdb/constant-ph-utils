@@ -91,7 +91,8 @@ right fraction is already known.
 - `generate(rows, ...)` builds a system **in memory** and returns a `SynthData`:
   `rows`, `time`, `lam[replica][coord]` and `truth[(site, chain, replica)]`.
   - The truth is NaN for a replica with no assigned frame (`frac` returning `None`).
-  - Generation options: replicas, `n_frames` / `lengths`, `dt`, `frac`, `unassigned`, `seed`.
+  - Generation options: replicas (three by default, see [Writing new tests](#writing-new-tests)),
+    `n_frames` / `lengths`, `dt`, `frac`, `unassigned`, `seed`.
 - `write(data, root, ...)` writes a system in the layout produced by phbuilder
   plus `gmx cphmd -numplot 1`: `lambdareference.dat` and
   `<root>/<replica>/analysis/cphmd-coord-N.xvg`. Format options:
@@ -123,7 +124,10 @@ nothing from the tool. Its docstring states where each rule comes from:
 - **Project conventions:**
   - SE = std(ddof=1)/√n;
   - a replica without any assigned frame is skipped, and `n` is reported;
-  - nested chain-then-replica averaging for homomers;
+  - homomers analysed with `--chains`: every chain of every replica is one sample
+    (pooled mean and SE over replicas × chains), as the current tool does. How
+    chains should enter the STD/SE is still open and will be revisited together
+    with the code;
   - convergence is cut to the shortest replica.
 
 **Functions:**
@@ -137,7 +141,7 @@ nothing from the tool. Its docstring states where each rule comes from:
   time series always equals the bar value. `fraction` is NaN when nothing is assigned.
 - **Statistics:**
   - `mean_se` computes the mean ± std(ddof=1)/√n by hand.
-  - `nested` averages the chains within each replica (skipping NaN), then takes mean ± SE over replicas.
+  - `pooled` takes mean ± SE over all (replica, chain) values, skipping NaN.
   - `convergence` gives the mean and SE across replicas frame by frame, skipping
     replicas that are not yet defined, and also returns `n` per frame.
 - **Whole system:** `analyse_arrays` (in memory) and `analyse` (from files) give, per
@@ -211,7 +215,7 @@ can be inspected afterwards:
 - the synthetic λ stay far from the thresholds, include values beyond [0, 1],
   and histidine λ sum to 1;
 - the reference's XVG reader equals `np.loadtxt`;
-- hand-computed cases of the thresholds, eq 19, mean ± SE, the nested
+- hand-computed cases of the thresholds, eq 19, mean ± SE, the pooled chain
   estimator and convergence come out right;
 - the CSV readers never hide data;
 - the harness captures output, warnings and figures (also under `pytest -W error`),
@@ -232,8 +236,9 @@ can be inspected afterwards:
   to the truth and the reference (rtol 1e-12);
 - time-series and convergence CSVs equal the reference;
 - every frame appears in the λ histograms;
-- Debug mode works with one replica;
-- the mean of a `--chains A B` dimer averages both chains.
+- Debug mode makes only the per-replica plots;
+- a `--chains A B` dimer pools every chain of every replica (mean, SE and the
+  3 × 2 per-replica values), as the current tool does.
 
 **`test_audit_golden.py`** runs the CLI on the example data and checks that
 fractions, SE, time series and convergence equal the reference computed from
@@ -263,6 +268,9 @@ So `pytest -ra` lists the open bugs, with their finding IDs, as `XFAIL` lines.
 
 ## Writing new tests
 
+- **Always use three replicas** (the default of `synth.generate`), also in
+  hand-worked examples. The only exception is the golden test: the example data
+  has two real replicas.
 - **Choose the data source.**
   - Prefer in-memory data (`synth.generate`) for function-level tests.
   - Write files (`synth.make_fixture` under `tmp_path`) only when the CLI or a parser must read them.

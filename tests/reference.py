@@ -22,8 +22,10 @@ Project conventions (not from a published source):
   * a replica (or chain) with no assigned frame has no defined fraction and is
     skipped, with the number of values used reported as n (the tutorial
     script would propagate NaN instead);
-  * multi-chain homomers: chains are averaged within each replica first, then
-    mean and SE are taken over replicas (``nested``);
+  * multi-chain homomers (--chains): every chain of every replica counts as
+    one sample, i.e. mean and SE over n = replicas x chains values
+    (``pooled``), as the current tool does. How chains should enter the
+    STD/SE is still open and will be revisited together with the code;
   * convergence: cumulative series cut to the shortest replica.
 """
 
@@ -137,20 +139,15 @@ def mean_se(values: Sequence[float]):
     return mean, math.sqrt(var) / math.sqrt(n)
 
 
-def nested(values: Dict[str, Dict[str, float]]):
+def pooled(values: Dict[str, Dict[str, float]]):
     """
-    Nested replica/chain estimate for homomeric multi-chain systems:
-    average the chains within each replica (skipping NaN), then mean and SE
-    over the replicas that have a value. ``values[replica][chain]``.
-    Returns (mean, se, n_replicas_used).
+    Multi-chain estimate of the current tool: every (replica, chain) value is
+    one sample; mean and SE over all defined values. ``values[replica][chain]``.
+    Returns (mean, se, n_values_used).
     """
-    per_replica = []
-    for by_chain in values.values():
-        v = [x for x in by_chain.values() if not math.isnan(x)]
-        if v:
-            per_replica.append(sum(v) / len(v))
-    mean, se = mean_se(per_replica)
-    return mean, se, len(per_replica)
+    v = [x for by_chain in values.values() for x in by_chain.values() if not math.isnan(x)]
+    mean, se = mean_se(v)
+    return mean, se, len(v)
 
 
 def convergence(series: Sequence[np.ndarray]):

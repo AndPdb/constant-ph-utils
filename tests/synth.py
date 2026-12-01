@@ -87,7 +87,7 @@ def table_rows(rows: Sequence[Row]) -> List[dict]:
     return out
 
 
-def generate(rows: Sequence[Row], replicas: Sequence[str] = ("MD1", "MD2"),
+def generate(rows: Sequence[Row], replicas: Sequence[str] = ("MD1", "MD2", "MD3"),
              n_frames: int = 6000, lengths: Optional[Sequence[int]] = None,
              dt: float = 1.0,
              frac: Optional[Callable[[int, str, int], Optional[float]]] = None,
@@ -97,7 +97,7 @@ def generate(rows: Sequence[Row], replicas: Sequence[str] = ("MD1", "MD2"),
 
     Args:
         rows: one (resname, resid, chain, nstates) per site, in table order.
-        replicas: replica labels.
+        replicas: replica labels. Tests always use three replicas (the default).
         n_frames / lengths: frames per replica (``lengths`` overrides per replica).
         dt: time between frames in ps.
         frac: frac(site_index, chain, replica_index) -> protonated fraction, or
