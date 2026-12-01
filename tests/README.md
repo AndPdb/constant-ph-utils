@@ -283,7 +283,7 @@ So `pytest -ra` lists the open bugs, with their finding IDs, as `XFAIL` lines.
 When a bug is fixed, its marker is removed in the fixing commit and the test stays
 as a regression test; the table below lists the bugs that are still open.
 
-Fixed so far: F01.
+Fixed so far: F01, F02, F03, F04, F05, F53.
 
 When the bug's symptom is itself an exception (e.g. a `TypeError` from a
 function call), wrap the call in `no_crash(TypeError, fn, ...)`. That exact
@@ -297,12 +297,7 @@ code with the fix it must pass.
 
 | File | Findings | Expected behaviour |
 |---|---|---|
-| `test_findings_loading.py` | F02 | `XVGData(dir, coordids)` works with its defaults and reads every frame |
-| | F53 | NumPy integer coordinate ids are accepted |
-| | F03 | a missing `cphmd-coord-N.xvg` is reported by name, not skipped |
-| | F04 | `--xvg-rows` warns when it truncates the trajectories |
-| | F05 | blank XVG lines are skipped; a malformed line gives an error naming the file |
-| | F06 | a table with trailing blank lines is read correctly |
+| `test_findings_loading.py` | F06 | a table with trailing blank lines is read correctly |
 | | F07 | numeric chain identifiers are accepted |
 | `test_findings_multichain.py` | F09 | a histidine present in one chain only is analysed from that chain |
 | | F10 | `--chains A B C` uses all three chains |

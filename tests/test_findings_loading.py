@@ -33,7 +33,7 @@ def assert_fractions_equal_truth(fx, res):
 
 # --------------------------------------------------------------- XVGData ---
 
-@known_bug("F02", "XVGData(dir, coordids) works with its default num_rows and num_threads")
+# F02, fixed: kept as a regression test.
 def test_xvgdata_works_with_its_defaults(tmp_path):
     """XVGData's defaults must be usable (they were non-callable default_factory ints)."""
     fx = make_fixture(tmp_path, [("GLUT", 20, "A", 1)])
@@ -41,7 +41,7 @@ def test_xvgdata_works_with_its_defaults(tmp_path):
     assert len(data[1]) == len(fx.time["MD1"]), "by default every frame is read"
 
 
-@known_bug("F53", "XVGData accepts numpy integer coordinate ids")
+# F53, fixed: kept as a regression test.
 def test_xvgdata_accepts_numpy_integers(tmp_path):
     """Coordinate ids often come out of numpy/pandas as np.int64."""
     fx = make_fixture(tmp_path, [("GLUT", 20, "A", 1)])
@@ -52,7 +52,7 @@ def test_xvgdata_accepts_numpy_integers(tmp_path):
 
 # ------------------------------------------------------------- XVG files ---
 
-@known_bug("F03", "a missing cphmd-coord-N.xvg is reported by name, not skipped")
+# F03, fixed: kept as a regression test.
 def test_missing_xvg_is_reported_by_name(tmp_path):
     """
     A missing coordinate file must stop the run with a clear error naming the
@@ -63,7 +63,7 @@ def test_missing_xvg_is_reported_by_name(tmp_path):
     assert_user_error(run(tmp_path, fx), match=r"cphmd-coord-2\.xvg")
 
 
-@known_bug("F04", "--xvg-rows warns when it truncates the trajectories")
+# F04, fixed: kept as a regression test.
 def test_row_cap_warns_when_it_truncates(tmp_path):
     """
     --xvg-rows cuts every trajectory; that changes the results, so it must not
@@ -75,7 +75,7 @@ def test_row_cap_warns_when_it_truncates(tmp_path):
     assert "truncat" in res.output.lower(), "no warning that the trajectories were cut"
 
 
-@known_bug("F05", "blank lines in an XVG file are skipped")
+# F05, fixed: kept as a regression test.
 def test_blank_lines_in_xvg_are_skipped(tmp_path):
     """Blank lines (e.g. a trailing empty line after editing) must not crash the reader."""
     fx = make_fixture(tmp_path / "data", basic_rows())
@@ -87,7 +87,7 @@ def test_blank_lines_in_xvg_are_skipped(tmp_path):
     assert_fractions_equal_truth(fx, run(tmp_path, fx))
 
 
-@known_bug("F05", "a malformed XVG line gives an error that names the file")
+# F05, fixed: kept as a regression test.
 def test_malformed_xvg_line_names_the_file(tmp_path):
     """With 86+ files per replica, a parse error is useless unless it names the file."""
     fx = make_fixture(tmp_path / "data", basic_rows())

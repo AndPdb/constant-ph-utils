@@ -22,88 +22,146 @@ __version__ = "0.1.0"
 from dataclasses import dataclass, field
 import numpy as np
 import pandas as pd
+import operator
 import os
-from typing import Dict, Tuple, List
+from typing import Dict, Tuple, List, Optional
 from concurrent.futures import ProcessPoolExecutor, as_completed
 
 
-def load_file_for_pool(filepath: str, coord_id: int, num_rows: int) -> Tuple[int, np.ndarray]:
-    data = np.empty((num_rows, 2), dtype=np.float64)
-    index = 0
-    with open(filepath, 'r') as f:
-        for line in f:
-            if line[0] in ('#', '@'):
-                continue
-            values = line.split()
-            data[index, 0] = float(values[0])
-            data[index, 1] = float(values[1])
-            index += 1
-            if index >= num_rows:
-                break
-    return (coord_id, data[:index, :])
+def load_xvg(filepath: str, max_rows: Optional[int] = None) -> Tuple[np.ndarray, bool]:
+    """
+    Read the time (ps) and lambda columns of a ``gmx cphmd`` XVG file.
+
+    Lines starting with '#' or '@' and blank lines are skipped. Any malformed
+    data line raises a ValueError that names the file.
+
+    Args:
+        filepath: Path to the XVG file.
+        max_rows: Optional cap on the number of data rows read. None reads the
+            whole file.
+
+    Returns:
+        (data, truncated): an (n, 2) float64 array of (time, lambda), and
+        whether the file had more than ``max_rows`` data rows.
+    """
+    try:
+        # Read one row beyond the cap so that truncation can be detected.
+        data = np.loadtxt(filepath, comments=('#', '@'), usecols=(0, 1), ndmin=2,
+                          max_rows=None if max_rows is None else max_rows + 1)
+    except ValueError as err:
+        raise ValueError(f"{filepath}: cannot parse XVG data ({err})") from err
+    truncated = max_rows is not None and len(data) > max_rows
+    if truncated:
+        data = data[:max_rows]
+    return data, truncated
+
+
+def _load_for_pool(filepath: str, coord_id: int,
+                   max_rows: Optional[int]) -> Tuple[int, np.ndarray, bool]:
+    """ProcessPoolExecutor worker: load one coordinate file."""
+    data, truncated = load_xvg(filepath, max_rows)
+    return coord_id, data, truncated
 
 
 @dataclass
 class XVGData:
     """
-    A class to handle the loading and processing of XVG data files.
+    Lambda-coordinate data of one MD directory (``cphmd-coord-N.xvg`` files),
+    loaded in parallel and indexed by coordinate id.
+
+    Args:
+        analysis_dir: Directory containing the ``cphmd-coord-N.xvg`` files.
+        coordids: Coordinate ids to load. Every file must exist.
+        num_rows: Optional cap on the data rows read per file (truncates the
+            trajectory; a warning is printed when it does). None reads all.
+        num_threads: Number of worker processes used for loading.
+        verbose: Print each file path as it is queued.
     """
 
-    analysis_dir: str = field(default_factory=str)
+    analysis_dir: str
     coordids: List[int] = field(default_factory=list)
-    num_rows: int = field(default_factory=2000000)
-    num_threads: int = field(default_factory=2)
+    num_rows: Optional[int] = None
+    num_threads: int = 2
     verbose: bool = False
-    data: Dict[int, np.ndarray] = field(default_factory=dict)
+    data: Dict[int, np.ndarray] = field(
+        default_factory=dict, init=False, repr=False)
 
     def __post_init__(self):
         # safe place to call the loader after the instance exists
         self.load_all_data()
 
+    def _path(self, coord_id: int) -> str:
+        return os.path.join(self.analysis_dir, f"cphmd-coord-{coord_id}.xvg")
+
     def load_all_data(self):
         """
-        Loads all XVG data from the specified directories into memory.
+        Load every requested coordinate file into memory.
+
+        Raises:
+            FileNotFoundError: if any requested file is missing.
+            ValueError: if a file cannot be parsed, or if the coordinates of
+                this directory do not share the same time column.
         """
+        missing = [self._path(cid) for cid in self.coordids
+                   if not os.path.exists(self._path(cid))]
+        if missing:
+            shown = "\n  ".join(missing[:10])
+            more = f"\n  ... and {len(missing) - 10} more" if len(missing) > 10 else ""
+            raise FileNotFoundError(
+                f"{len(missing)} lambda-coordinate file(s) missing in "
+                f"{self.analysis_dir}:\n  {shown}{more}\n"
+                f"(gmx cphmd writes one cphmd-coord-N.xvg per coordinate only "
+                f"with -numplot 1)")
+
+        truncated = []
         with ProcessPoolExecutor(max_workers=self.num_threads) as executor:
             futures_dict = {}
 
             for coord_id in self.coordids:
-                coord_xvg_name = f"cphmd-coord-{coord_id}.xvg"
-                coord_xvg_path = os.path.join(
-                    self.analysis_dir, coord_xvg_name)
+                coord_xvg_path = self._path(coord_id)
                 if self.verbose:
                     print(coord_xvg_path, flush=True)
-
-                if os.path.exists(coord_xvg_path):
-                    future = executor.submit(
-                        load_file_for_pool, coord_xvg_path, coord_id, self.num_rows
-                    )
-                    futures_dict[future] = coord_id
+                future = executor.submit(
+                    _load_for_pool, coord_xvg_path, coord_id, self.num_rows)
+                futures_dict[future] = coord_id
 
             # Process results as they complete
             for future in as_completed(futures_dict):
-                coord_id, arr = future.result()
+                coord_id, arr, was_truncated = future.result()
                 self.data[coord_id] = arr
+                if was_truncated:
+                    truncated.append(coord_id)
 
-    def __getitem__(self, coord_id: int | slice | tuple):
+        if truncated:
+            t_last = self.data[truncated[0]][-1, 0]
+            print(f"Warning: --xvg-rows {self.num_rows} truncated "
+                  f"{len(truncated)} file(s) in {self.analysis_dir}; only "
+                  f"t <= {t_last:g} ps is analysed.", flush=True)
 
-        if isinstance(coord_id, tuple):
-            # coord_id = (row_index, col_id)
-            row_index, col_id = coord_id
-            column_data = self.data[col_id]
-            return column_data[row_index]
+        self._check_consistent()
 
-        elif isinstance(coord_id, slice):
-            # Handle slicing
-            start, stop, step = coord_id.indices(len(self.data))
-            return [self.data[i] for i in range(start, stop, step)]
+    def _check_consistent(self):
+        """All coordinates of one simulation must share the same time column."""
+        if not self.data:
+            return
 
-        elif isinstance(coord_id, int):
-            # Handle single integer index
-            return self.data[coord_id]
+        def span(t):
+            return f"t = {t[0]:g}..{t[-1]:g} ps" if len(t) else "no data"
 
-        else:
-            raise TypeError(f"Invalid argument type: {type(coord_id)}")
+        ref_id = min(self.data)
+        ref_time = self.data[ref_id][:, 0]
+        for coord_id, arr in self.data.items():
+            if len(arr) != len(ref_time) or not np.array_equal(arr[:, 0], ref_time):
+                raise ValueError(
+                    f"{self.analysis_dir}: cphmd-coord-{coord_id}.xvg has "
+                    f"{len(arr)} frames ({span(arr[:, 0])}) but "
+                    f"cphmd-coord-{ref_id}.xvg has {len(ref_time)} frames "
+                    f"({span(ref_time)}). All coordinates of one simulation "
+                    f"must share the same time column.")
+
+    def __getitem__(self, coord_id: int) -> np.ndarray:
+        """Return the (n, 2) array of (time, lambda) for a coordinate id."""
+        return self.data[operator.index(coord_id)]
 
     def __len__(self) -> int:
         """Returns the number of loaded coordinate files."""

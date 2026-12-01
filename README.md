@@ -68,7 +68,7 @@ constant-ph-utils/
 
 ## Requirements
 
-- **Python ≥ 3.10** (uses `int | slice | tuple` union syntax)
+- **Python ≥ 3.10**
 - **NumPy**
 - **pandas**
 - **matplotlib ≥ 3.4** (uses `GridSpec.subgridspec` and `bar_label`)
@@ -78,8 +78,9 @@ All other imports (`dataclasses`, `concurrent.futures`, `argparse`, `cProfile`, 
 
 **Memory:**
 - All λ data is held in RAM — roughly `16 × n_frames × n_coordinates × n_replicas`
-bytes (e.g. ~3.8 GB per replica for 120 coordinates × 2M frames). Reduce `--xvg-rows`
-to your actual frame count and lower `--threads` if you hit an OOM kill.
+bytes (e.g. ~3.8 GB per replica for 120 coordinates × 2M frames). Lower `--threads`
+if you hit an OOM kill. Do not use `--xvg-rows` to save memory: it truncates the
+trajectories and therefore changes the results (a warning is printed when it does).
 - The convergence and time-series grids subsample to `plot_points = 2000` vertices per
 panel before drawing (statistics are still computed at full resolution). Lower it in
 `plot.py` if a figure still exhausts memory; raise it for finer curves.
@@ -236,7 +237,7 @@ usage: run_analysis.py [-h]
 | `--no-replica-dots` | *(off)* | Hide the per-replica dots on the protonation fraction bars |
 | `--npz-output` | `False` | Save protonation data as `.npz` files |
 | `--threads` | `8` | Parallel worker processes for XVG loading |
-| `--xvg-rows` | `2000000` | Max rows to read per XVG file |
+| `--xvg-rows` | `None` | Read at most this many rows per XVG file (truncates the trajectories; for quick tests only) |
 | `--chains` | `None` | Chain identifiers for homomeric systems (e.g. `A B`) |
 | `--profile` | `False` | Enable cProfile profiling |
 | `--version` | | Print version number |
@@ -315,8 +316,8 @@ Where `{prefix}` is automatically derived by joining the parent directory names 
 
 | Class / Function | Description |
 |---|---|
-| `XVGData` | Dataclass that loads all `cphmd-coord-*.xvg` files from a directory in parallel using `ProcessPoolExecutor`. Supports indexing by coord ID, slicing, and membership tests. |
-| `load_file_for_pool` | Worker function for parallel XVG parsing. Reads time + λ columns, skips comment lines. |
+| `XVGData` | Dataclass that loads all `cphmd-coord-*.xvg` files from a directory in parallel using `ProcessPoolExecutor`. Indexed by coordinate ID; raises if a file is missing or if the coordinates do not share the same time column. |
+| `load_xvg(path, max_rows)` | Reads the time + λ columns of one XVG file, skipping `#`/`@` and blank lines; returns the array and whether it was truncated. |
 
 **Statistics:**
 

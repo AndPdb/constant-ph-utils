@@ -296,8 +296,11 @@ if __name__ == "__main__":
     # --- Performance ---
     parser.add_argument('--threads', type=int, default=8,
                         help="Number of threads for parallel XVG loading")
-    parser.add_argument('--xvg-rows', type=int, default=2000000,
-                        help="Maximum number of rows to read per XVG file")
+    parser.add_argument('--xvg-rows', type=int, default=None,
+                        help="Read at most this many data rows per XVG file. "
+                             "This truncates the trajectories (a warning is "
+                             "printed); use it only for quick tests. "
+                             "Default: read everything")
 
     # --- Multi-chain ---
     parser.add_argument('--chains', nargs='+', default=None,
