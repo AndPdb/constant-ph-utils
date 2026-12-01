@@ -27,6 +27,7 @@ Copyright © 2026 Andrea Pasquadibisceglie. Released under GPL-3.0-or-later.
 - [Notes on Histidine Handling](#notes-on-histidine-handling)
 - [Multi-Chain (Homomeric) Systems](#multi-chain-homomeric-systems)
 - [Profiling](#profiling)
+- [Running the Tests](#running-the-tests)
 
 ---
 
@@ -406,3 +407,29 @@ python run_analysis.py \
 ```
 
 This produces `profile_results.prof` (binary, loadable with `snakeviz` or `pstats`) and `profile_results.txt` (human-readable, sorted by cumulative time).
+
+---
+
+## Running the Tests
+
+The [`tests/`](tests/) folder holds an audit test suite. It runs the command line
+exactly as a user would, and compares every number it writes with an independent
+re-implementation of the published analysis (Aho et al., JCTC 2022, eqs 18–19) and
+with synthetic data whose protonation fractions are known exactly. A golden test also
+runs on the bundled reference system [`tests/reference_data/GTR1I_IF_cph6/`](tests/reference_data/README.md).
+
+```bash
+pip install -r requirements-dev.txt      # the requirements above + pytest
+pytest                                   # whole suite, about 5 minutes
+pytest -m "not slow"                     # skip the two slowest end-to-end runs, about 4 minutes
+```
+
+Run pytest from the repository root. All temporary files go to pytest's temporary
+folders; nothing is written inside the repository.
+
+Lines reported as `XFAIL` are **known bugs** found by the code review of December 2026.
+Each is pinned by a test that asserts the correct behaviour and is labelled with its
+finding ID (e.g. `F01`). These tests are expected to fail until the bug is fixed; a fix
+that makes one pass must also remove its marker, otherwise the suite reports it as
+`XPASS(strict)`. See [`tests/README.md`](tests/README.md) for how the suite works and
+how to add tests.

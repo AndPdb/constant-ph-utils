@@ -14,8 +14,8 @@ used here by the slow "golden" test.
 
 ```bash
 pip install -r requirements-dev.txt      # the tool's requirements + pytest
-pytest                                   # whole suite, about 1.5 min
-pytest -m "not slow"                     # skip the end-to-end run on the reference data, about 45 s
+pytest                                   # whole suite, about 5 min
+pytest -m "not slow"                     # skip the two slowest end-to-end runs, about 4 min
 pytest tests/test_audit_cli.py -v        # one file, verbose
 ```
 
