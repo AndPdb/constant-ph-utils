@@ -6,6 +6,7 @@ Every number the tool writes is compared with the exact truth and with the
 independent reference implementation (tests/reference.py).
 """
 
+import importlib
 import os
 import subprocess
 import sys
@@ -430,6 +431,19 @@ def test_entry_points_run_the_command_line(tmp_path, command):
                           capture_output=True, text=True, timeout=60)
     assert done.returncode == 0, done.stderr
     assert done.stdout.strip() == f"constant-ph-utils {cph.__version__}"
+
+
+def test_pyproject_command_and_version_resolve():
+    """
+    The cph-analysis entry point and the version that pyproject.toml declares
+    name real objects, so that an installed package has a working command.
+    """
+    tomllib = pytest.importorskip("tomllib")                  # Python >= 3.11
+    project = tomllib.loads((ROOT / "pyproject.toml").read_text())
+    module, _, func = project["project"]["scripts"]["cph-analysis"].partition(":")
+    assert callable(getattr(importlib.import_module(module), func))
+    module, _, name = project["tool"]["setuptools"]["dynamic"]["version"]["attr"].rpartition(".")
+    assert getattr(importlib.import_module(module), name) == cph.__version__
 
 
 def test_analysis_api_does_not_load_matplotlib():

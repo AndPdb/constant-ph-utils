@@ -31,7 +31,7 @@ Every audit test follows the same pattern:
 ```
 synth.py      makes input data whose correct answer is known exactly
    │
-   ├──► conftest.run_cli()   runs the real run_analysis.py on it
+   ├──► conftest.run_cli()   runs the real command line (cli.main) on it
    │          │
    │          ▼
    │     outputs.py          reads the CSVs / figures the tool wrote
@@ -185,12 +185,15 @@ an `n` column) are accepted.
 
 ### [`conftest.py`](conftest.py): running the real program
 
-**`run_cli(args, cwd)`** runs `run_analysis.py` exactly as
-`python run_analysis.py …` would, but inside the test process, so the figures
-can be inspected afterwards:
-- It uses `runpy.run_path(..., run_name="__main__")`, so the **real argparse** is used.
-- `sys.argv` is set to the arguments and the working directory to `cwd`; the
-  **real worker processes** load the XVGs.
+**`run_cli(args, cwd)`** runs the command line exactly as `cph-analysis …`
+would, but inside the test process, so the figures can be inspected afterwards:
+- It calls `constant_ph_utils.cli.main(argv)` with the arguments as strings, so
+  the **real argparse** is used (`sys.argv[0]` is `cph-analysis`, the program
+  name in its messages).
+- The working directory is `cwd`, and the **real worker processes** load the
+  XVGs. The other ways to start the program, `python -m constant_ph_utils` and
+  the checkout's `run_analysis.py`, are run as subprocesses by
+  `test_entry_points_run_the_command_line`.
 - **Figures:** every saved figure is recorded under its file name and really
   rendered. `render=False` skips drawing but still validates the format and
   writes an empty file, for large runs where only the numbers matter.
@@ -202,7 +205,7 @@ can be inspected afterwards:
   than raised. `--help` / `--version` count as success.
 - **Result:** a `Result` with `exc`, `tb`, `stdout`, `stderr`, `figures` and
   `warnings`. `res.check()` fails the test with the traceback if the run crashed.
-- `script=` replaces the program; it is used to test the harness itself.
+- `main=` replaces the program's `main(argv)`; it is used to test the harness itself.
 
 **Other helpers:**
 - `known_bug(finding, expected)` and `no_crash(...)`: see [Known bugs](#known-bugs).
@@ -223,7 +226,7 @@ can be inspected afterwards:
 |---|---|---|
 | [`test_harness.py`](test_harness.py) | 22 | **The tooling itself**, before anything is judged against it: see below. |
 | [`test_audit_units.py`](test_audit_units.py) | 59 | **The science at function level**, on in-memory data: see below. |
-| [`test_audit_cli.py`](test_audit_cli.py) | 23 | **End to end on synthetic systems**: see below. |
+| [`test_audit_cli.py`](test_audit_cli.py) | 24 | **End to end on synthetic systems**: see below. |
 | [`test_audit_golden.py`](test_audit_golden.py) (`slow`) | 5 | **The reference system** `reference_data/GTR1I_IF_cph6/` (GTR1/NPF2.10 at pH 6: 85 coordinates, 77 sites, three replicas of ~564, ~404 and ~512 ns every 100 ps; see [`reference_data/README.md`](reference_data/README.md)): see below. |
 | [`test_findings_loading.py`](test_findings_loading.py) | 8 | **Regression tests** for the input-reading bugs F02–F07 and F53, all fixed (they started as `known_bug` specs: see [Known bugs](#known-bugs)). |
 | [`test_findings_multichain.py`](test_findings_multichain.py) | 12 | **Regression tests** for the multi-chain bugs F09–F16, F20, F32 and C01, all fixed. |
@@ -296,7 +299,8 @@ can be inspected afterwards:
   `--threads 0`) stop the run before any data is loaded;
 - without `--plot-rows`, each grid has exactly the rows its panels need;
 - `python -m constant_ph_utils` and the checkout's `run_analysis.py` run the
-  command line, and the analysis API imports without loading matplotlib.
+  command line, the command and version that `pyproject.toml` declares name
+  real objects, and the analysis API imports without loading matplotlib.
 
 **`test_audit_golden.py`** runs the CLI on the reference system and checks that
 fractions, SE, time series and convergence equal the reference computed from

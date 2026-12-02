@@ -34,7 +34,7 @@ def report_statistics(groups, stats, replicas, labels):
     """Say how the replica statistics are made, and what to watch out for."""
     n_rep = len(replicas)
     pooled = any(len(g.sites) > 1 for g in groups)
-    print(f"Statistics: protonated fraction of each replica"
+    print("Statistics: protonated fraction of each replica"
           + (" (the mean of its chains)" if pooled else "")
           + f"; mean ± SE over the {n_rep} replicas, weighted equally, with n - 1 "
           f"degrees of freedom; 95 % intervals use Student's t.", flush=True)
@@ -114,7 +114,6 @@ def run(args):
     XVG_ROWS = args.xvg_rows
     CHAINS = args.chains
     CHAIN_PLOTS = args.chain_plots
-    LAMBDAREF_PATH = args.lambdaref_path
     PATHS_MD = args.paths_md
 
     VERBOSE = (RUN_TYPE == "Debug")
@@ -256,7 +255,7 @@ def run(args):
                             bbox_inches='tight', dpi=300)
                 plt.close(fig)
 
-        # ## Sigle residue protonation fraction time series
+        # ## Single-residue convergence
         if RES_IDS:
             print("Plotting single-residue convergence", flush=True)
 

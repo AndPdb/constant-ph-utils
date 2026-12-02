@@ -1,5 +1,5 @@
 """
-Readers for the CSV outputs of run_analysis.py (--csv-output).
+Readers for the CSV outputs of cph-analysis (--csv-output).
 
 They accept both origin/main's schema ('replica_<k>' columns, no chain) and the
 current one (a 'chain' column, per-replica columns named after the replica
