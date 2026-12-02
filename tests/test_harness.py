@@ -13,7 +13,8 @@ import pytest
 
 from tests import reference as ref
 from tests.conftest import REFERENCE_DATA, assert_user_error, cli_args, run_cli
-from tests.outputs import OutputFormatError, count_rows, find, read_fractions, read_series, tick_time_ns
+from tests.outputs import (OutputFormatError, count_rows, find, histogram_total, read_fractions,
+                           read_series, tick_time_ns)
 from tests.synth import basic_rows, generate, make_fixture, table_rows
 
 
@@ -236,6 +237,16 @@ def test_tick_time_reads_shared_and_plain_axes():
     with pytest.raises(OutputFormatError):
         tick_time_ns(ax2, 1e6 + 10)
     plt.close("all")
+
+
+def test_histogram_total_reads_bars_and_outlines():
+    import matplotlib.pyplot as plt
+    values = np.random.default_rng(0).normal(size=1234)
+    fig, (bars, outline) = plt.subplots(1, 2)
+    bars.hist(values, bins=50)
+    outline.stairs(*np.histogram(values, bins=50), fill=True)
+    assert histogram_total(bars) == histogram_total(outline) == 1234
+    plt.close(fig)
 
 
 def test_harness_error_contract(tmp_path, script):

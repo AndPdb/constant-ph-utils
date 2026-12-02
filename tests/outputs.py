@@ -129,6 +129,20 @@ def read_series(csv_path) -> Dict[Key, pd.DataFrame]:
     return out
 
 
+def histogram_total(ax) -> float:
+    """
+    Total count of the histogram drawn in a panel, whether its bins are
+    separate bars (ax.hist, ax.bar) or one step outline (ax.stairs).
+    """
+    total = 0.0
+    for p in ax.patches:
+        if hasattr(p, "get_data"):                  # StepPatch: one patch, all bins
+            total += float(np.sum(p.get_data().values))
+        else:                                       # one Rectangle per bin
+            total += p.get_height()
+    return total
+
+
 _TICK = re.compile(r"\s*([\u2212-]?\d+(?:\.\d*)?)\s*(?:ns)?\s*")
 
 

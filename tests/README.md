@@ -14,8 +14,8 @@ used here by the slow "golden" test.
 
 ```bash
 pip install -r requirements-dev.txt      # the tool's requirements + pytest
-pytest                                   # whole suite, about 5 min
-pytest -m "not slow"                     # skip the two slowest end-to-end runs, about 4 min
+pytest                                   # whole suite, about 2 min
+pytest -m "not slow"                     # skip the two slowest end-to-end runs, about 1 min
 pytest tests/test_audit_cli.py -v        # one file, verbose
 ```
 
@@ -166,6 +166,8 @@ replica columns named after the replicas, an `n` column) are accepted.
   check time axes. A panel whose labels are hidden by `sharex` is read through a
   visible panel sharing its axis; labels like `5 ns` are accepted, and labels
   relative to an offset (`+1e3`) are refused rather than misread.
+- `histogram_total` returns the total count of the histogram drawn in a panel,
+  whether its bins are separate bars or one step outline.
 - Every reader error is an `OutputFormatError`, deliberately **not** an
   `AssertionError`, so a broken reader can never pass for the expected failure
   of a known-bug test.
@@ -208,9 +210,9 @@ can be inspected afterwards:
 
 | File | Tests | What it checks |
 |---|---|---|
-| [`test_harness.py`](test_harness.py) | 18 | **The tooling itself**, before anything is judged against it: see below. |
+| [`test_harness.py`](test_harness.py) | 21 | **The tooling itself**, before anything is judged against it: see below. |
 | [`test_audit_units.py`](test_audit_units.py) | 19 | **The science at function level**, on in-memory data: see below. |
-| [`test_audit_cli.py`](test_audit_cli.py) | 9 | **End to end on synthetic systems**: see below. |
+| [`test_audit_cli.py`](test_audit_cli.py) | 10 | **End to end on synthetic systems**: see below. |
 | [`test_audit_golden.py`](test_audit_golden.py) (`slow`) | 5 | **The reference system** `reference_data/GTR1I_IF_cph6/` (GTR1/NPF2.10 at pH 6: 85 coordinates, 77 sites, three replicas of ~564, ~404 and ~512 ns every 100 ps; see [`reference_data/README.md`](reference_data/README.md)): see below. |
 | [`test_findings_loading.py`](test_findings_loading.py) | 8 | **Regression tests** for the input-reading bugs F02–F07 and F53, all fixed (they started as `known_bug` specs: see [Known bugs](#known-bugs)). |
 | [`test_findings_multichain.py`](test_findings_multichain.py) | 12 | **Known bugs** of multi-chain systems (F09–F11, F13–F15, F20, C01), and regression tests for the fixed F12, F16 and F32. |
@@ -227,7 +229,8 @@ can be inspected afterwards:
 - the reference's XVG reader equals `np.loadtxt`;
 - hand-computed cases of the thresholds, eq 19, mean ± SE, the pooled chain
   estimator and convergence come out right;
-- the CSV readers never hide data;
+- the CSV readers never hide data, and the figure readers (tick labels,
+  histogram totals) read every way the figures can be drawn;
 - the harness captures output, warnings and figures (also under `pytest -W error`),
   enforces the error contract and caches runs safely;
 - a real Debug run works.

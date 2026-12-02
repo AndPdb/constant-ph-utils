@@ -431,8 +431,8 @@ runs on the bundled reference system [`tests/reference_data/GTR1I_IF_cph6/`](tes
 
 ```bash
 pip install -r requirements-dev.txt      # the requirements above + pytest
-pytest                                   # whole suite, about 5 minutes
-pytest -m "not slow"                     # skip the two slowest end-to-end runs, about 4 minutes
+pytest                                   # whole suite, about 2 minutes
+pytest -m "not slow"                     # skip the two slowest end-to-end runs, about 1 minute
 ```
 
 Run pytest from the repository root. All temporary files go to pytest's temporary

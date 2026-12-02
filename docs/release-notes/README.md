@@ -20,6 +20,7 @@ None yet.
 
 - [Highlights](0.2/major/highlights.md)
 - [New and improved features](0.2/major/features.md)
+- [Performance improvements](0.2/major/performance.md)
 - [Changes to the Python API](0.2/major/api.md)
 - [Changes to run_analysis.py and its outputs](0.2/major/tools.md)
 - [Bugs fixed](0.2/major/bugs-fixed.md)
@@ -57,8 +58,8 @@ the order of the table.
 
 - **An entry** is a `##` title that says what changed, one or two short
   paragraphs on what it means for users (what was wrong or missing, what
-  happens now, whether numbers change), and a last line with the reference:
-  `Finding F28`, a pull request or a commit.
+  happens now, whether numbers change), and, when there is one, a last line
+  with the reference: `Finding F28`, a pull request or a commit.
 - **Compare with the previous release.** A bug introduced and fixed between two
   releases gets no entry. When a later commit changes the same behaviour again,
   edit the existing entry instead of adding a second one.

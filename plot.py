@@ -235,7 +235,10 @@ def plot_lambda_hist(xvg_data, sites: Sequence[Site], opts: PlotOptions = PlotOp
                       xvg_data.analysis_dir if opts.quality == "Debug" else "Lambda distributions")
     show_chain = _spans_chains(sites)
     for ax, (site, coord) in zip(axes, panels):
-        ax.hist(xvg_data[coord][:, 1], bins=500)
+        # One filled outline per panel: the same picture as ax.hist, which
+        # would draw each of the 500 bins as its own patch (about 7x slower).
+        counts, edges = np.histogram(xvg_data[coord][:, 1], bins=500)
+        ax.stairs(counts, edges, fill=True)
         ax.set_xlim(-0.125, 1.125)
         ax.set_title(_panel_title(site, opts, show_chain, coord))
     return _finish(fig, axes, opts.cols)

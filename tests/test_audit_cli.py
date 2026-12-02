@@ -11,7 +11,7 @@ import pytest
 
 from tests import reference as ref
 from tests.conftest import cli_args
-from tests.outputs import find, read_fractions, read_series, tick_time_ns
+from tests.outputs import find, histogram_total, read_fractions, read_series, tick_time_ns
 from tests.synth import basic_rows, make_fixture
 
 RTOL = 1e-12
@@ -127,7 +127,7 @@ def test_histograms_contain_every_frame(single):
         n_coords = sum(k for *_, k in fx.rows)
         assert len(panels) == n_coords, "one lambda histogram per coordinate"
         for ax in panels:
-            assert sum(p.get_height() for p in ax.patches) == len(fx.time[rep])
+            assert histogram_total(ax) == len(fx.time[rep])
 
 
 # ------------------------------------------------------------------ modes ---
