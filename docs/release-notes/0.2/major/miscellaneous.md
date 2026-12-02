@@ -39,7 +39,7 @@ Finding C03
 The documentation moved from the README into `docs/` and was extended:
 
 - a [user guide](../../../user-guide/README.md): the input files, every option
-  of `run_analysis.py` (including `--csv-output`), the checks and messages of a
+  of the command line (including `--csv-output`), the checks and messages of a
   run, every figure, CSV column and NPZ key, and homomers;
 - a [reference manual](../../../reference-manual/README.md): how frames are
   classified, and how the statistics over replicas, the chain-difference test

@@ -11,7 +11,7 @@ from typing import Dict, List, Optional, Sequence
 import matplotlib.pyplot as plt
 from matplotlib.gridspec import GridSpec
 from matplotlib.ticker import MaxNLocator
-from analyses import *
+from .analyses import *
 from collections import OrderedDict
 
 #: One-letter codes of the titratable residue types.

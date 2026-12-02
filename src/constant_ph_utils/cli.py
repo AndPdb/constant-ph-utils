@@ -1,0 +1,372 @@
+# PYTHON_ARGCOMPLETE_OK
+"""
+Command line of constant-ph-utils: ``cph-analysis``, ``python -m
+constant_ph_utils`` or ``python run_analysis.py`` from a checkout.
+
+Copyright (C) 2026  Andrea Pasquadibisceglie
+Licensed under GPL-3.0-or-later; see LICENSE for the full text.
+"""
+
+from .plotting import *
+from .analyses import *
+from . import __version__
+import cProfile
+import pstats
+import argparse
+try:
+    import argcomplete
+except ImportError:          # optional: only needed for shell tab-completion
+    argcomplete = None
+import pandas as pd
+import os
+
+
+def report_statistics(groups, stats, replicas, labels):
+    """Say how the replica statistics are made, and what to watch out for."""
+    n_rep = len(replicas)
+    pooled = any(len(g.sites) > 1 for g in groups)
+    print(f"Statistics: protonated fraction of each replica"
+          + (" (the mean of its chains)" if pooled else "")
+          + f"; mean ± SE over the {n_rep} replicas, weighted equally, with n - 1 "
+          f"degrees of freedom; 95 % intervals use Student's t.", flush=True)
+    if n_rep < 2:
+        print("Warning: with a single replica (n = 1) the standard errors are "
+              "undefined: error bars and convergence bands are left out. Run "
+              "independent replicas to estimate the uncertainty.", flush=True)
+
+    # Replicas of different lengths: equal weights, convergence to the shortest
+    spans = []
+    for rep in replicas:
+        t = rep[next(iter(rep.data))][:, 0] if rep.data else np.zeros(1)
+        spans.append(float(t[-1] - t[0]) if len(t) else 0.0)
+    if n_rep > 1 and max(spans) - min(spans) > 1e-6 * max(max(spans), 1.0):
+        lengths = ", ".join(f"{label} {span / 1000:g} ns" for label, span in zip(labels, spans))
+        print(f"Note: the replicas differ in length ({lengths}). Each replica "
+              f"counts once in the fractions, whatever its length; the "
+              f"convergence plots end at {min(spans) / 1000:g} ns, the end of the "
+              f"shortest.", flush=True)
+
+    # Chains that differ: paired test over replicas plus a practical threshold
+    flagged = [g for g in groups if stats[g].asymmetric]
+    if flagged:
+        details = "; ".join(
+            f"{g.resname} {g.resid}: " + ", ".join(
+                f"{ch} {m:.2f}" for ch, m in zip(g.chains, stats[g].chain_mean))
+            for g in flagged[:10])
+        more = f"; and {len(flagged) - 10} more" if len(flagged) > 10 else ""
+        print(f"Warning: {len(flagged)} residue(s) differ between chains (paired "
+              f"t test over replicas, and a difference above {CHAIN_DIFF_MIN} in "
+              f"fraction): {details}{more}. Their mean over the chains hides this; "
+              f"see the per-chain columns of protonation_fractions.csv.", flush=True)
+
+
+def check_inputs(args):
+    """
+    Check the command line before any data is read, so that a bad argument
+    stops the run at once with a clear message (ValueError or
+    FileNotFoundError) instead of after minutes of loading.
+
+    Returns:
+        The path of lambdareference.dat and the replica labels.
+    """
+    table = os.path.join(args.lambdaref_path, "lambdareference.dat")
+    if not os.path.isfile(table):
+        raise FileNotFoundError(
+            f"--lambdaref-path {args.lambdaref_path}: no lambdareference.dat in "
+            f"this folder (phbuilder writes it next to the topology).")
+    missing = [p for p in args.paths_md if not os.path.isdir(p)]
+    if missing:
+        raise FileNotFoundError(
+            "--paths-md: replica folder(s) not found: " + ", ".join(missing))
+    for name, value in (("--threads", args.threads), ("--xvg-rows", args.xvg_rows),
+                        ("--plot-rows", args.plot_rows), ("--plot-cols", args.plot_cols)):
+        if value is not None and value < 1:
+            raise ValueError(f"{name} must be at least 1 (got {value}).")
+    if args.res_ids and args.run_type != "Publication":
+        print("Note: --res-ids plots are made in Publication runs only "
+              "(--run-type Publication).", flush=True)
+    return table, replica_labels(args.paths_md)
+
+
+def run(args):
+    """Run the analysis for parsed command-line arguments (see build_parser)."""
+    # Unpack arguments into local variables
+    RUN_TYPE = args.run_type
+    PLOT_TYPE = args.plot_type
+    OUTPUT_DIR_PLOT = args.dir_plot
+    RES_IDS = args.res_ids
+    SINGLE_LETTER = args.single_letter
+    SHOW_REPLICAS = args.show_replicas
+    PLOT_ROWS = args.plot_rows
+    PLOT_COLS = args.plot_cols
+    NPZ_OUTPUT = args.npz_output
+    CSV_OUTPUT = args.csv_output
+    THREADS = args.threads
+    XVG_ROWS = args.xvg_rows
+    CHAINS = args.chains
+    CHAIN_PLOTS = args.chain_plots
+    LAMBDAREF_PATH = args.lambdaref_path
+    PATHS_MD = args.paths_md
+
+    VERBOSE = (RUN_TYPE == "Debug")
+
+    # Check the arguments; name each replica after its folder
+    table_path, labels = check_inputs(args)
+
+    # Layout and titles of the overview grids (histograms, time series, convergence)
+    opts = PlotOptions(rows=PLOT_ROWS, cols=PLOT_COLS, quality=PLOT_TYPE,
+                       single_letter=SINGLE_LETTER)
+
+    # Prefix of the figures that combine replicas
+    CONVERG_PREFIX = "-".join(labels)
+    # Load the lambda reference table once and group its rows into sites
+    lambda_ref = read_lambda_reference(table_path)
+    sites = build_sites(lambda_ref)
+    # XVG file of each coordinate, as named in the table
+    xvg_files = dict(zip(lambda_ref["coord"].astype(int), lambda_ref["coordinateFile"]))
+
+    # The residues reported in the results: with --chains, the equivalent
+    # sites of those chains are paired by residue identity and pooled
+    groups = build_groups(sites, CHAINS)
+    all_chains = list(dict.fromkeys(s.chain for s in sites))
+
+    # --res-ids: find each residue before any data is loaded
+    res_groups = []
+    for res_id in (RES_IDS or []):
+        matches = [g for g in groups if g.resid == res_id]
+        if not matches:
+            raise ValueError(
+                f"--res-ids {res_id}: no titratable residue numbered {res_id} in "
+                f"lambdareference.dat" + (f" (with --chains, use the numbering of "
+                                          f"chain {CHAINS[0]})" if CHAINS else "") + ".")
+        if len(matches) > 1:
+            print(f"Note: --res-ids {res_id} matches {len(matches)} residues ("
+                  + ", ".join(f"chain {'+'.join(g.chains)}" for g in matches)
+                  + f"); plotting chain {'+'.join(matches[0].chains)}.", flush=True)
+        res_groups.append((res_id, matches[0]))
+
+    # Figures per replica: all sites, or one figure per chain with --chains
+    # (the listed chains first, then any other chain of the table)
+    if CHAINS is None:
+        panels = [(None, sites)]
+    else:
+        order = [str(c) for c in CHAINS]
+        order += [c for c in all_chains if c not in order]
+        panels = [(c, [s for s in sites if s.chain == c]) for c in order]
+
+    # Every input checked: create the output folders (with their parents)
+    os.makedirs(OUTPUT_DIR_PLOT, exist_ok=True)
+    if CSV_OUTPUT:
+        os.makedirs(CSV_OUTPUT, exist_ok=True)
+
+    # Load the XVG data of each replica once, with every site; one figure
+    # entry per (replica, chain), with its output label, its data and its sites
+    print("Loading XVG data", flush=True)
+
+    replicas, runs = [], []
+    for path, title in zip(PATHS_MD, labels):
+        data = XVGData(path, coordids=[c for s in sites for c in s.coords],
+                       num_rows=XVG_ROWS, num_threads=THREADS, verbose=VERBOSE,
+                       filenames=xvg_files)
+        replicas.append(data)
+        for chain, panel_sites in panels:
+            label = title if chain is None else f"{title}_{chain}"
+            runs.append((label, data, panel_sites))
+
+    # Overview lambda distributions
+    print("Plotting lambda distributions", flush=True)
+
+    for label, data, run_sites in runs:
+        fig = plot_lambda_hist(data, run_sites, opts)
+        fig.savefig(os.path.join(OUTPUT_DIR_PLOT, f"{label}_histograms.png"))
+        plt.close(fig)
+
+    # Protonation fraction time series
+    print("Plotting protonation time series", flush=True)
+
+    for label, data, run_sites in runs:
+        csv_path = (os.path.join(CSV_OUTPUT, f"{label}_protonation_timeseries.csv")
+                    if CSV_OUTPUT else None)
+        fig = plot_protonation_timeseries(data, run_sites, opts, csv_path=csv_path)
+        fig.savefig(os.path.join(OUTPUT_DIR_PLOT, f"{label}_timeseries.png"))
+        plt.close(fig)
+
+    if RUN_TYPE == "Publication":     # In case we have replicas
+
+        # ## Statistics over replicas: the replica is the independent sample
+        stats = {g: group_stats(g, replicas) for g in groups}
+        report_statistics(groups, stats, replicas, labels)
+
+        # ## Averaged and/or per-chain figures (--chain-plots); the per-chain
+        # ones carry a _chains suffix. Without pooled chains there is only one view.
+        pooled = any(len(g.sites) > 1 for g in groups)
+        if CHAIN_PLOTS != "average" and not pooled:
+            print(f"Note: --chain-plots {CHAIN_PLOTS} needs chains pooled with "
+                  f"--chains; plotting the averaged figures only.", flush=True)
+        views = ({"average": [False], "separate": [True], "both": [False, True]}[CHAIN_PLOTS]
+                 if pooled else [False])
+
+        # ## Protonation convergence: one panel per residue group
+        print("Plotting protonation convergence", flush=True)
+
+        for per_chain in views:
+            suffix = "_chains" if per_chain else ""
+            fig = plot_protonation_convergence(
+                replicas, groups, opts, stats=stats, per_chain=per_chain,
+                csv_path=(os.path.join(CSV_OUTPUT, f"protonation_convergence{suffix}.csv")
+                          if CSV_OUTPUT else None))
+            fig.savefig(os.path.join(
+                OUTPUT_DIR_PLOT, f"{CONVERG_PREFIX}_convergence{suffix}.png"), dpi=300)
+            plt.close(fig)
+        if pooled and CSV_OUTPUT and True not in views:
+            # the CSV files always hold the per-chain values too
+            convergence_table(replicas, groups, per_chain=True,
+                              max_points=opts.max_points).to_csv(
+                os.path.join(CSV_OUTPUT, "protonation_convergence_chains.csv"), index=False)
+
+        # ## Protonation fraction
+        print("Plotting protonation fractions", flush=True)
+
+        for k, per_chain in enumerate(views):
+            first = k == 0                     # CSV and NPZ files are written once
+            figures = plot_protonation_fraction(
+                replicas, groups, stats=stats, labels=labels, per_chain=per_chain,
+                npz_dir=(os.path.join(OUTPUT_DIR_PLOT, "npz_protfrac")
+                         if NPZ_OUTPUT and first else None),
+                single_letter=SINGLE_LETTER, show_replicas=SHOW_REPLICAS,
+                csv_output=CSV_OUTPUT if first else None)
+            for i, fig in enumerate(figures):
+                suffix = ("_chains" if per_chain else "") + (f"_{i+1}" if len(figures) > 1 else "")
+                fig.savefig(os.path.join(OUTPUT_DIR_PLOT,
+                                         f"{CONVERG_PREFIX}_protonfraction{suffix}.png"),
+                            bbox_inches='tight', dpi=300)
+                plt.close(fig)
+
+        # ## Sigle residue protonation fraction time series
+        if RES_IDS:
+            print("Plotting single-residue convergence", flush=True)
+
+            for res_id, group in res_groups:
+                for per_chain in views:
+                    fig = single_residue_convergence(
+                        group, replicas, single_letter=SINGLE_LETTER, all_chains=all_chains,
+                        stats=stats[group], per_chain=per_chain)
+                    suffix = "_chains" if per_chain else ""
+                    fig.savefig(os.path.join(
+                        OUTPUT_DIR_PLOT, f"Res_{res_id}{suffix}.png"), dpi=300)
+                    plt.close(fig)
+
+    print("Done", flush=True)
+
+
+def build_parser() -> argparse.ArgumentParser:
+    """The command-line options of the analysis."""
+    parser = argparse.ArgumentParser(
+        description="Run constant-pH MD analysis and generate plots.",
+        formatter_class=argparse.ArgumentDefaultsHelpFormatter)
+
+    # --- Paths (required) ---
+    parser.add_argument('--lambdaref-path', type=str, required=True,
+                        help="Directory containing lambdareference.dat")
+    parser.add_argument('--paths-md', type=str, nargs='+', required=True,
+                        help="One folder per replica, holding its XVG files; "
+                             "outputs are named after the folders (MD1/analysis "
+                             "-> MD1)")
+    parser.add_argument('--dir-plot', type=str, required=True,
+                        help="Output folder for plots (created if missing)")
+    # --- Single-residue convergence ---
+    parser.add_argument('--res-ids', nargs='+', type=int, default=None,
+                        help="Residue IDs for single-residue convergence plots")
+
+    # --- Run / plot mode ---
+    parser.add_argument('--run-type', choices=['Debug', 'Publication'],
+                        default='Publication',
+                        help="Debug runs single-replica plots only; "
+                             "Publication adds convergence and fraction plots")
+    parser.add_argument('--plot-type', choices=['Debug', 'Publication'],
+                        default='Debug',
+                        help="Debug shows coordinate and site IDs in the "
+                             "panel titles; Publication shows residue names")
+
+    # --- Grid dimensions ---
+    parser.add_argument('--plot-rows', type=int, default=None,
+                        help="Number of rows in the overview plot grids; more "
+                             "are added when the panels do not fit. Default: "
+                             "as many as the panels need")
+    parser.add_argument('--plot-cols', type=int, default=5,
+                        help="Number of columns in the overview plot grids")
+
+    # --- Labels ---
+    parser.add_argument('--no-single-letter', dest='single_letter',
+                        action='store_false',
+                        help="Use three-letter amino acid codes instead of one-letter")
+    parser.set_defaults(single_letter=True)
+
+    # --- Output options ---
+    parser.add_argument('--no-replica-dots', dest='show_replicas',
+                        action='store_false',
+                        help="Hide the per-replica dots on the protonation "
+                             "fraction bars")
+    parser.set_defaults(show_replicas=True)
+
+    parser.add_argument('--npz-output', action='store_true', default=False,
+                        help="Save protonation data as .npz files")
+    parser.add_argument('--csv-output', type=str, default=None,
+                        help="Directory for CSV export of bar-chart means and "
+                             "convergence curves (omit to skip)")
+
+    # --- Performance ---
+    parser.add_argument('--threads', type=int, default=8,
+                        help="Number of threads for parallel XVG loading")
+    parser.add_argument('--xvg-rows', type=int, default=None,
+                        help="Read at most this many data rows per XVG file. "
+                             "This truncates the trajectories (a warning is "
+                             "printed); use it only for quick tests. "
+                             "Default: read everything")
+
+    # --- Multi-chain ---
+    parser.add_argument('--chain-plots', choices=['average', 'separate', 'both'],
+                        default='average',
+                        help="With --chains: plot the protonation fractions and "
+                             "convergence averaged over the chains, separately for "
+                             "each chain (files with a _chains suffix), or both")
+    parser.add_argument('--chains', nargs='+', default=None,
+                        help="Chains of a homomer to pool (e.g. A B): residues "
+                             "are paired by name and number, allowing for a "
+                             "constant numbering offset per chain")
+
+    # --- Profiling ---
+    parser.add_argument('--profile', action='store_true',
+                        help="Enable profiling with cProfile")
+
+    # --- Version ---
+    parser.add_argument('--version', action='version',
+                        version=f"constant-ph-utils {__version__}")
+
+    return parser
+
+
+def main(argv=None):
+    """
+    Entry point of ``cph-analysis``: parse ``argv`` (default: the command
+    line) and run the analysis, under cProfile with --profile.
+    """
+    parser = build_parser()
+    if argcomplete is not None:
+        argcomplete.autocomplete(parser)
+    args = parser.parse_args(argv)
+
+    if args.profile:
+        profiler = cProfile.Profile()
+        profiler.enable()
+        run(args)
+        profiler.disable()
+        profiler.dump_stats('profile_results.prof')
+
+        # Optionally, print the profiling results to a text file
+        with open('profile_results.txt', 'w') as f:
+            stats = pstats.Stats(profiler, stream=f)
+            stats.sort_stats('cumulative')
+            stats.print_stats()
+    else:
+        run(args)

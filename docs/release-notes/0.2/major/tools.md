@@ -2,7 +2,7 @@
      means for users, then the reference line (Finding Fxx, a pull request or a
      commit). See ../../README.md#writing-release-notes. -->
 
-# Changes to run_analysis.py and its outputs
+# Changes to the command line and its outputs
 
 ## Panel titles name the chain and the histidine state
 

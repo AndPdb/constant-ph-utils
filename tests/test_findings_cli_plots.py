@@ -12,7 +12,7 @@ import re
 import numpy as np
 import pytest
 
-import plot
+from constant_ph_utils import plotting
 from tests.conftest import cli_args, run_cli
 from tests.outputs import tick_time_ns
 from tests.synth import basic_rows, make_fixture
@@ -234,8 +234,8 @@ def test_missing_output_folder_is_created(tmp_path):
 # C03, fixed: kept as a regression test.
 @pytest.mark.parametrize("resname, one, three", [("CYST", "C", "Cys"), ("TYRT", "Y", "Tyr")])
 def test_cys_and_tyr_labels(resname, one, three):
-    assert plot._display_resname(resname, single_letter=False) == three
-    assert plot._display_resname(resname, single_letter=True) == one
+    assert plotting._display_resname(resname, single_letter=False) == three
+    assert plotting._display_resname(resname, single_letter=True) == one
 
 
 def build_many_lys(base):

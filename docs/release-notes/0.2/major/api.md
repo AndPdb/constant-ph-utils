@@ -4,6 +4,21 @@
 
 # Changes to the Python API
 
+## The modules are the `constant_ph_utils` package
+
+`analyses.py` and `plot.py` moved into the package `constant_ph_utils`, in
+`src/constant_ph_utils/`. Install it (`pip install .`, see the
+[README](../../../../README.md#installation)), then import the analysis from the
+package and the figures from `constant_ph_utils.plotting`:
+
+| 0.1 | 0.2 |
+|---|---|
+| `from analyses import build_sites` | `from constant_ph_utils import build_sites` |
+| `from plot import plot_protonation_fraction` | `from constant_ph_utils.plotting import plot_protonation_fraction` |
+
+Scripts no longer need the repository folder on `sys.path`, and
+`import constant_ph_utils` does not load matplotlib.
+
 ## Overview plots take sites and options, and return figures
 
 `plot_lambda_hist(xvg_data, sites, opts)` and
@@ -55,7 +70,7 @@ Student's t without SciPy. `group_fractions` returns a (replicas, chains)
 array. `plot_protonation_fraction` and the convergence plots accept these
 statistics as `stats`, and `plot_protonation_fraction` takes the replica
 `labels` (by default the names `replica_labels` gives the replicas' folders,
-as in `run_analysis.py`) and an `npz_dir` in place of its `npz_output` flag. With
+as on the command line) and an `npz_dir` in place of its `npz_output` flag. With
 `per_chain=True`, the fraction chart, the convergence grid and
 `single_residue_convergence` draw each chain separately, and
 `convergence_table(replicas, groups, per_chain)` returns the plotted

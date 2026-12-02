@@ -13,13 +13,14 @@ input data of the examples in the tool's README and [user guide](../docs/user-gu
 ## Running the tests
 
 ```bash
-pip install -r requirements-dev.txt      # the tool's requirements + pytest
+pip install -e ".[test]"                 # the package and pytest (or: pip install -r requirements-dev.txt)
 pytest                                   # whole suite, about 2 min
 pytest -m "not slow"                     # skip the two slowest end-to-end runs, about 1 min
 pytest tests/test_audit_cli.py -v        # one file, verbose
 ```
 
-Run pytest from the repository root. Nothing is written inside the repository.
+Run pytest from the repository root. It tests the package in `../src/`, whether
+it is installed or not. Nothing is written inside the repository.
 Synthetic inputs and the tool's outputs go to pytest's temporary directories
 (`/tmp/pytest-of-<user>/`), which pytest cleans up automatically.
 
@@ -53,13 +54,14 @@ coincidence of shared code.
 
 | File | Role |
 |---|---|
-| [`../pytest.ini`](../pytest.ini) | Configures pytest: see the options below. |
-| [`../requirements-dev.txt`](../requirements-dev.txt) | The runtime requirements plus `pytest>=8`. |
+| [`../pyproject.toml`](../pyproject.toml) | Configures pytest (`[tool.pytest.ini_options]`): see the options below; its `test` extra installs `pytest>=8`. |
+| [`../requirements-dev.txt`](../requirements-dev.txt) | The runtime requirements plus `pytest>=8`, without installing the package. |
 | [`__init__.py`](__init__.py) | Makes `tests` a package, so tests import helpers as `from tests.synth import …`. |
 
-The `pytest.ini` options:
-- `testpaths = tests` makes a plain `pytest` look only here.
-- `pythonpath = .` makes `analyses` and `plot` importable, as the CLI does.
+The pytest options:
+- `testpaths = ["tests"]` makes a plain `pytest` look only here.
+- `pythonpath = ["src", "."]` makes the package (`constant_ph_utils`) and the
+  test helpers (`tests.*`) importable without installing anything.
 - `xfail_strict = true` makes a test marked "expected to fail" that unexpectedly passes fail the suite (see [Known bugs](#known-bugs)).
 - `--strict-markers` turns a misspelt marker into an error.
 - The `slow` marker labels the end-to-end run on the bundled reference data.
@@ -221,7 +223,7 @@ can be inspected afterwards:
 |---|---|---|
 | [`test_harness.py`](test_harness.py) | 22 | **The tooling itself**, before anything is judged against it: see below. |
 | [`test_audit_units.py`](test_audit_units.py) | 58 | **The science at function level**, on in-memory data: see below. |
-| [`test_audit_cli.py`](test_audit_cli.py) | 19 | **End to end on synthetic systems**: see below. |
+| [`test_audit_cli.py`](test_audit_cli.py) | 22 | **End to end on synthetic systems**: see below. |
 | [`test_audit_golden.py`](test_audit_golden.py) (`slow`) | 5 | **The reference system** `reference_data/GTR1I_IF_cph6/` (GTR1/NPF2.10 at pH 6: 85 coordinates, 77 sites, three replicas of ~564, ~404 and ~512 ns every 100 ps; see [`reference_data/README.md`](reference_data/README.md)): see below. |
 | [`test_findings_loading.py`](test_findings_loading.py) | 8 | **Regression tests** for the input-reading bugs F02–F07 and F53, all fixed (they started as `known_bug` specs: see [Known bugs](#known-bugs)). |
 | [`test_findings_multichain.py`](test_findings_multichain.py) | 12 | **Regression tests** for the multi-chain bugs F09–F16, F20, F32 and C01, all fixed. |
@@ -288,7 +290,9 @@ can be inspected afterwards:
   gives the exact fractions;
 - bad inputs (missing replica folders or table, a replica given twice,
   `--threads 0`) stop the run before any data is loaded;
-- without `--plot-rows`, each grid has exactly the rows its panels need.
+- without `--plot-rows`, each grid has exactly the rows its panels need;
+- `python -m constant_ph_utils` and the checkout's `run_analysis.py` run the
+  command line, and the analysis API imports without loading matplotlib.
 
 **`test_audit_golden.py`** runs the CLI on the reference system and checks that
 fractions, SE, time series and convergence equal the reference computed from

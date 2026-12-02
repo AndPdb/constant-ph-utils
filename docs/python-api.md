@@ -1,10 +1,17 @@
 # Python API
 
-`run_analysis.py` is built on two modules that you can use in your own
-scripts: `analyses.py` reads the data and computes the statistics, and
-`plot.py` draws the figures. They are plain modules, not an installed
-package: run your script from the repository folder, or add that folder to
-`sys.path`.
+`cph-analysis` is built on the `constant_ph_utils` package, which you can use
+in your own scripts once it is installed (see the
+[README](../README.md#installation)). The analysis is imported from the
+package itself, and the figures from `constant_ph_utils.plotting`:
+
+```python
+from constant_ph_utils import XVGData, build_groups, group_stats
+from constant_ph_utils.plotting import PlotOptions, plot_protonation_fraction
+```
+
+`import constant_ph_utils` does not load matplotlib; only
+`constant_ph_utils.plotting` does.
 
 ## Example
 
@@ -12,13 +19,10 @@ The fractions of the bundled reference system, and the convergence of its
 histidines:
 
 ```python
-import sys
-sys.path.insert(0, "/path/to/constant-ph-utils")      # the repository folder
-
 import matplotlib.pyplot as plt
-from analyses import (XVGData, read_lambda_reference, build_sites, build_groups,
-                      group_stats, fraction_tables, replica_labels)
-from plot import PlotOptions, plot_protonation_convergence
+from constant_ph_utils import (XVGData, read_lambda_reference, build_sites, build_groups,
+                               group_stats, fraction_tables, replica_labels)
+from constant_ph_utils.plotting import PlotOptions, plot_protonation_convergence
 
 if __name__ == "__main__":          # XVGData loads with worker processes
     system = "tests/reference_data/GTR1I_IF_cph6"
@@ -69,7 +73,7 @@ creates it must guard its main code with `if __name__ == "__main__":`.
 How these are computed is described in the
 [reference manual](reference-manual/statistics.md).
 
-## `analyses.py`
+## Analysis: `constant_ph_utils`
 
 ### Input
 
@@ -112,13 +116,13 @@ The thresholds are the module constants `PROT_BELOW = 0.2` and
 ### Coordinate-based functions
 
 These functions of 0.1 still work, one coordinate (or one histidine's
-coordinates) at a time: `get_replica_fractions`, `get_statistics`,
-`get_protonation_timeseries`, `get_histidine_replica_fractions`,
-`get_histidine_statistics`, `get_histidine_protonation_timeseries`, and
-`resid2coordid(resid, table)`. New code should use the site and group
-functions above.
+coordinates) at a time, imported from `constant_ph_utils.analyses`:
+`get_replica_fractions`, `get_statistics`, `get_protonation_timeseries`,
+`get_histidine_replica_fractions`, `get_histidine_statistics`,
+`get_histidine_protonation_timeseries`, and `resid2coordid(resid, table)`. New
+code should use the site and group functions above.
 
-## `plot.py`
+## Figures: `constant_ph_utils.plotting`
 
 Every function returns its figures: save them with `fig.savefig(...)` and
 close them with `plt.close(fig)`.
@@ -130,7 +134,7 @@ close them with `plt.close(fig)`.
 | `plot_protonation_timeseries(xvg_data, sites, opts, csv_path=None, npz_dir=None)` | `Figure` | Running protonated fraction of each site of one replica against simulated time (ns). `csv_path` writes the plotted points; `npz_dir` saves each site's full series as `[<chain>_]<resname>_<resid>_protonation_timeseries.npz` (`time_ps`, `res_prot_ts`). |
 | `plot_protonation_convergence(replicas, groups, opts, stats=None, csv_path=None, per_chain=False)` | `Figure` | Mean ± SE over replicas of the running fraction of each group against elapsed time, with the full-run mean dashed; `per_chain=True` draws one curve per chain. |
 | `convergence_table(replicas, groups, per_chain=False, max_points=2000)` | `DataFrame` | The points of the convergence curves, as in `protonation_convergence.csv`. |
-| `plot_protonation_fraction(replicas, groups, stats=None, labels=None, npz_dir=None, single_letter=False, max_bars_per_subplot=25, show_replicas=True, csv_output=None, per_chain=False)` | `list` of `Figure` | The protonation-fraction pages. `csv_output` writes the two fraction CSV files to that folder, with `labels` as the replica columns (default: the replicas' folders named by `replica_labels`, as in `run_analysis.py`); `npz_dir` saves the NPZ files. |
+| `plot_protonation_fraction(replicas, groups, stats=None, labels=None, npz_dir=None, single_letter=False, max_bars_per_subplot=25, show_replicas=True, csv_output=None, per_chain=False)` | `list` of `Figure` | The protonation-fraction pages. `csv_output` writes the two fraction CSV files to that folder, with `labels` as the replica columns (default: the replicas' folders named by `replica_labels`, as in `cph-analysis`); `npz_dir` saves the NPZ files. |
 | `single_residue_convergence(group, replicas, single_letter=True, all_chains=None, stats=None, max_points=2000, per_chain=False)` | `Figure` | The convergence of one group as its own figure. |
 
 `stats` is a `{group: GroupStats}` dictionary (a single `GroupStats` for

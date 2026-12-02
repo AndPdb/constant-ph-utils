@@ -15,8 +15,8 @@ import matplotlib.pyplot as plt
 import numpy as np
 import pytest
 
-import analyses
-import plot
+import constant_ph_utils as cph
+from constant_ph_utils import plotting
 from tests import reference as ref
 from tests.synth import basic_rows, generate, make_fixture, table_rows
 
@@ -31,13 +31,13 @@ def _xvg(lam):
 
 def test_single_site_thresholds_are_strict():
     # exactly 0.2 / 0.8 are not assigned; 0.1999 and 0.8001 are
-    prot, deprot = analyses.calculate_fractions(_xvg([0.2, 0.8, 0.1999, 0.8001, 0.8001]))
+    prot, deprot = cph.calculate_fractions(_xvg([0.2, 0.8, 0.1999, 0.8001, 0.8001]))
     assert (prot, deprot) == (pytest.approx(1 / 3), pytest.approx(2 / 3))
 
 
 def test_intermediate_frames_are_excluded_and_excursions_counted():
     lam = [0.5] * 50 + [0.35, 0.65] * 25 + [-0.09] * 30 + [1.09] * 10
-    prot, deprot = analyses.calculate_fractions(_xvg(lam))
+    prot, deprot = cph.calculate_fractions(_xvg(lam))
     assert prot == pytest.approx(30 / 40) and deprot == pytest.approx(10 / 40)
 
 
@@ -48,7 +48,7 @@ def test_single_site_fraction_equals_reference(seed):
     for s, row in enumerate(table_rows(data.rows)):
         for rep in data.replicas:
             lam = data.lam[rep][row["coord"]]
-            prot, deprot = analyses.calculate_fractions(_xvg(lam))
+            prot, deprot = cph.calculate_fractions(_xvg(lam))
             assert prot == data.truth[(s, "A", rep)]
             assert prot == ref.fraction(*ref.counts(dict(coords=[1]), {1: lam}))
             assert prot + deprot == pytest.approx(1.0)
@@ -61,7 +61,7 @@ def test_histidine_fraction_equals_reference(seed):
     data = generate([("HSPT", 30, "A", 3)], seed=seed, unassigned=0.2, n_frames=3000)
     for rep in data.replicas:
         arrays = [_xvg(data.lam[rep][c]) for c in (1, 2, 3)]
-        got = analyses.calculate_histidine_fractions(arrays)
+        got = cph.calculate_histidine_fractions(arrays)
         assert got == data.truth[(0, "A", rep)]
         assert got == ref.fraction(*ref.counts(dict(coords=[1, 2, 3]), data.lam[rep]))
 
@@ -70,8 +70,8 @@ def test_histidine_state_one_is_the_protonated_state():
     on, off = [0.97, 0.98], [0.02, 0.01]
     hsp = [_xvg(on), _xvg(off), _xvg(off)]          # doubly protonated (HSP/HIP)
     tautomers = [_xvg(off), _xvg([0.97, 0.01]), _xvg([0.01, 0.97])]   # HSE then HSD
-    assert analyses.calculate_histidine_fractions(hsp) == 1.0
-    assert analyses.calculate_histidine_fractions(tautomers) == 0.0
+    assert cph.calculate_histidine_fractions(hsp) == 1.0
+    assert cph.calculate_histidine_fractions(tautomers) == 0.0
 
 
 # ------------------------------------------------------------- loading -----
@@ -84,7 +84,7 @@ def test_xvgdata_reads_exactly_what_is_in_the_files(tmp_path):
                     '@    title "Lambda"\n@TYPE xy\n')
             for t, v in enumerate(values):
                 f.write(f"{t * 2.0:10.4f} {v:10.4f}\n")
-    data = analyses.XVGData(str(tmp_path), coordids=[1, 2], num_rows=100000, num_threads=2)
+    data = cph.XVGData(str(tmp_path), coordids=[1, 2], num_rows=100000, num_threads=2)
     assert len(data) == 2 and 1 in data and 3 not in data
     for c in lam:
         expected = ref.read_xvg(tmp_path / f"cphmd-coord-{c}.xvg")
@@ -104,12 +104,12 @@ def test_xvg_file_names_come_from_the_table(tmp_path):
     _write_xvg(tmp_path / "lambda-coord-1.xvg", [0.1, 0.9])        # named in the table
     _write_xvg(tmp_path / "cphmd-coord-2.xvg", [0.9, 0.9])         # table name absent: default
     _write_xvg(tmp_path / "lambda-coord-3.xvg", [0.1, 0.1])        # no table name: other default
-    data = analyses.XVGData(str(tmp_path), coordids=[1, 2, 3], num_threads=1,
+    data = cph.XVGData(str(tmp_path), coordids=[1, 2, 3], num_threads=1,
                             filenames={1: "lambda-coord-1.xvg", 2: "lambda-coord-2.xvg"})
     assert list(data[1][:, 1]) == [0.1, 0.9] and list(data[2][:, 1]) == [0.9, 0.9]
     assert list(data[3][:, 1]) == [0.1, 0.1]
     with pytest.raises(FileNotFoundError, match=r"lambda-coord-4\.xvg"):
-        analyses.XVGData(str(tmp_path), coordids=[4], num_threads=1,
+        cph.XVGData(str(tmp_path), coordids=[4], num_threads=1,
                          filenames={4: "lambda-coord-4.xvg"})
 
 
@@ -121,10 +121,10 @@ def test_phbuilder_15_table(tmp_path):
                     "HSPT 1 30 _ lambda-coord-2.xvg\nHSPT 2 30 _ lambda-coord-3.xvg\n"
                     "HSPT 3 30 _ lambda-coord-4.xvg\n"
                     "BUF 1 - _ lambda-coord-5.xvg\n")
-    table = analyses.read_lambda_reference(str(path))
+    table = cph.read_lambda_reference(str(path))
     assert list(table["chain"]) == ["", "", "", ""], "'_' is the empty chain"
     assert list(table["coordinateFile"]) == [f"lambda-coord-{c}.xvg" for c in range(1, 5)]
-    sites = analyses.build_sites(table)
+    sites = cph.build_sites(table)
     assert [(s.resname, s.resid, s.coords) for s in sites] == [("GLUT", 20, (1,)),
                                                               ("HSPT", 30, (2, 3, 4))]
 
@@ -139,13 +139,13 @@ def test_phbuilder_15_table(tmp_path):
 ])
 def test_replica_labels(tmp_path, monkeypatch, paths, labels):
     monkeypatch.chdir(tmp_path)
-    assert analyses.replica_labels(paths) == labels
+    assert cph.replica_labels(paths) == labels
 
 
 def test_replica_given_twice_is_rejected(tmp_path, monkeypatch):
     monkeypatch.chdir(tmp_path)
     with pytest.raises(ValueError, match="twice"):
-        analyses.replica_labels(["MD1", "MD2", "./MD1/"])
+        cph.replica_labels(["MD1", "MD2", "./MD1/"])
 
 
 def test_fraction_chart_names_replicas_like_the_cli(tmp_path):
@@ -155,12 +155,12 @@ def test_fraction_chart_names_replicas_like_the_cli(tmp_path):
     pH7/MD3 are MD1, MD2 and MD3, not the shared parent folder three times.
     """
     fx = make_fixture(tmp_path / "pH7", basic_rows(), layout="flat")
-    table = analyses.read_lambda_reference(str(fx.table))
-    sites = analyses.build_sites(table)
+    table = cph.read_lambda_reference(str(fx.table))
+    sites = cph.build_sites(table)
     coords = [c for s in sites for c in s.coords]
-    replicas = [analyses.XVGData(str(fx.replica_dirs[r]), coordids=coords, num_threads=2)
+    replicas = [cph.XVGData(str(fx.replica_dirs[r]), coordids=coords, num_threads=2)
                 for r in fx.replicas]
-    figures = plot.plot_protonation_fraction(replicas, analyses.build_groups(sites),
+    figures = plotting.plot_protonation_fraction(replicas, cph.build_groups(sites),
                                              csv_output=str(tmp_path / "csv"))
     for fig in figures:
         plt.close(fig)
@@ -176,8 +176,8 @@ def test_fraction_chart_names_replicas_like_the_cli(tmp_path):
     # Amber groups named after a protonated form: still Asp, Glu, His
     ("ASHT", "D", "Asp"), ("GLHT", "E", "Glu"), ("HIPT", "H", "His")])
 def test_residue_labels(resname, one, three):
-    assert plot._display_resname(resname, single_letter=True) == one
-    assert plot._display_resname(resname, single_letter=False) == three
+    assert plotting._display_resname(resname, single_letter=True) == one
+    assert plotting._display_resname(resname, single_letter=False) == three
 
 
 # ------------------------------------------------------ residue groups -----
@@ -188,7 +188,7 @@ def _sites(*chains):
     for chain, residues in chains:
         for resname, resid in residues:
             n = 3 if resname == "HSPT" else 1
-            sites.append(analyses.Site(len(sites), chain, resid, resname,
+            sites.append(cph.Site(len(sites), chain, resid, resname,
                                        tuple(range(coord, coord + n))))
             coord += n
     return sites
@@ -203,7 +203,7 @@ def _members(groups):
 
 def test_without_chains_every_site_is_a_group():
     sites = _sites(("A", PROTEIN), ("B", PROTEIN))
-    assert _members(analyses.build_groups(sites)) == \
+    assert _members(cph.build_groups(sites)) == \
         [(rn, ri, (ch,)) for ch in "AB" for rn, ri in PROTEIN]
 
 
@@ -212,8 +212,8 @@ def test_chains_are_paired_by_residue_identity_with_offsets():
     sites = _sites(("A", PROTEIN),
                    ("B", [(rn, ri + 1000) for rn, ri in PROTEIN if rn != "GLUT"]),
                    ("C", PROTEIN + [("ASPT", 99)]))
-    assert analyses.chain_offsets(sites, ["A", "B", "C"]) == {"A": 0, "B": 1000, "C": 0}
-    groups = analyses.build_groups(sites, ["A", "B", "C"])
+    assert cph.chain_offsets(sites, ["A", "B", "C"]) == {"A": 0, "B": 1000, "C": 0}
+    groups = cph.build_groups(sites, ["A", "B", "C"])
     assert _members(groups) == [("ASPT", 10, ("A", "B", "C")), ("GLUT", 20, ("A", "C")),
                                 ("HSPT", 30, ("A", "B", "C")), ("LYST", 40, ("A", "B", "C")),
                                 ("ASPT", 99, ("C",))]
@@ -223,13 +223,13 @@ def test_chains_are_paired_by_residue_identity_with_offsets():
 
 def test_reference_chain_is_the_first_listed():
     sites = _sites(("A", PROTEIN), ("B", [(rn, ri + 1000) for rn, ri in PROTEIN]))
-    groups = analyses.build_groups(sites, ["B", "A"])
+    groups = cph.build_groups(sites, ["B", "A"])
     assert _members(groups) == [(rn, ri + 1000, ("B", "A")) for rn, ri in PROTEIN]
 
 
 def test_chains_not_listed_stay_on_their_own(capsys):
     sites = _sites(("A", PROTEIN), ("B", PROTEIN), ("C", [("GLUT", 20)]))
-    groups = analyses.build_groups(sites, ["A", "B"])
+    groups = cph.build_groups(sites, ["A", "B"])
     assert _members(groups)[-1] == ("GLUT", 20, ("C",))
     assert len(groups) == len(PROTEIN) + 1
     assert "chain C" in capsys.readouterr().out
@@ -237,7 +237,7 @@ def test_chains_not_listed_stay_on_their_own(capsys):
 
 def test_partial_residues_are_reported(capsys):
     sites = _sites(("A", PROTEIN), ("B", PROTEIN[:3]))
-    analyses.build_groups(sites, ["A", "B"])
+    cph.build_groups(sites, ["A", "B"])
     out = capsys.readouterr().out
     assert "LYST 40" in out and "chain A" in out
 
@@ -245,20 +245,20 @@ def test_partial_residues_are_reported(capsys):
 def test_tied_offsets_prefer_identical_numbering():
     # one GLU in B: offsets 0 and -10 pair it equally well; 0 wins
     sites = _sites(("A", [("GLUT", 20), ("GLUT", 30)]), ("B", [("GLUT", 20)]))
-    assert analyses.chain_offsets(sites, ["A", "B"]) == {"A": 0, "B": 0}
+    assert cph.chain_offsets(sites, ["A", "B"]) == {"A": 0, "B": 0}
 
 
 def test_ambiguous_offsets_are_rejected():
     # B = {GLU 25}: offsets +5 and -5 pair it equally well, and 0 pairs nothing
     sites = _sites(("A", [("GLUT", 20), ("GLUT", 30)]), ("B", [("GLUT", 25)]))
     with pytest.raises(ValueError, match="cannot tell"):
-        analyses.build_groups(sites, ["A", "B"])
+        cph.build_groups(sites, ["A", "B"])
 
 
 def test_chains_that_are_not_copies_are_rejected():
     sites = _sites(("A", PROTEIN), ("B", [("ARGT", 1), ("ARGT", 2), ("GLUT", 20)]))
     with pytest.raises(ValueError, match="copies"):
-        analyses.build_groups(sites, ["A", "B"])
+        cph.build_groups(sites, ["A", "B"])
 
 
 @pytest.mark.parametrize("chains, message", [
@@ -266,7 +266,7 @@ def test_chains_that_are_not_copies_are_rejected():
 def test_invalid_chain_lists_are_rejected(chains, message):
     sites = _sites(("A", PROTEIN), ("B", PROTEIN))
     with pytest.raises(ValueError, match=message):
-        analyses.build_groups(sites, chains)
+        cph.build_groups(sites, chains)
 
 
 # ---------------------------------------------------- replica statistics ---
@@ -274,14 +274,14 @@ def test_invalid_chain_lists_are_rejected(chains, message):
 @pytest.mark.parametrize("df", [1, 2, 3, 4, 5, 10, 30])
 def test_t_quantile(df):
     tol = 1e-10 if df <= 2 else 1e-4            # exact forms for 1-2 df, 4-decimal tables otherwise
-    assert analyses.t_quantile(0.975, df) == pytest.approx(ref.t975(df), rel=tol)
-    assert analyses.t_quantile(0.025, df) == pytest.approx(-ref.t975(df), rel=tol)
-    assert analyses.t_quantile(0.975, 1e6) == pytest.approx(1.959964, abs=1e-5)
+    assert cph.t_quantile(0.975, df) == pytest.approx(ref.t975(df), rel=tol)
+    assert cph.t_quantile(0.025, df) == pytest.approx(-ref.t975(df), rel=tol)
+    assert cph.t_quantile(0.975, 1e6) == pytest.approx(1.959964, abs=1e-5)
 
 
 def test_replicas_are_the_samples_and_chains_are_averaged():
     values = {"MD1": {"A": 0.2, "B": 0.4}, "MD2": {"A": 0.6, "B": 0.8}, "MD3": {"A": 0.3, "B": 0.5}}
-    s = analyses.fraction_stats([[0.2, 0.4], [0.6, 0.8], [0.3, 0.5]])
+    s = cph.fraction_stats([[0.2, 0.4], [0.6, 0.8], [0.3, 0.5]])
     mean, se, n, reps = ref.replica_level(values)
     assert (s.mean, s.se, s.n, s.df) == (pytest.approx(mean), pytest.approx(se), 3, 2)
     np.testing.assert_allclose(s.replica_values, reps)
@@ -293,11 +293,11 @@ def test_replicas_are_the_samples_and_chains_are_averaged():
 
 def test_undefined_values_are_left_out():
     nan = float("nan")
-    s = analyses.fraction_stats([[0.2, nan], [nan, nan], [0.4, 0.6]])
+    s = cph.fraction_stats([[0.2, nan], [nan, nan], [0.4, 0.6]])
     assert (s.n, s.df) == (2, 1)
     assert s.mean == pytest.approx(0.35) and s.se == pytest.approx(0.15)
     assert math.isnan(s.replica_values[1])
-    one = analyses.fraction_stats([[0.3], [nan], [nan]])
+    one = cph.fraction_stats([[0.3], [nan], [nan]])
     assert one.n == 1 and math.isnan(one.se) and all(math.isnan(x) for x in one.ci95)
 
 
@@ -310,7 +310,7 @@ def test_chain_difference_flag(b_minus_a, inconsistent, flagged):
     a = np.array([0.2, 0.3, 0.25])
     noise = np.array([0.5, -0.5, 0.0]) if inconsistent else np.zeros(3)
     v = np.column_stack([a, a + b_minus_a + noise])
-    s = analyses.fraction_stats(v)
+    s = cph.fraction_stats(v)
     values = {f"MD{r + 1}": {"A": v[r, 0], "B": v[r, 1]} for r in range(3)}
     assert s.chain_diff[1] == pytest.approx(ref.chain_difference(values, "B")[0])
     assert s.chain_flag == (flagged, flagged)
@@ -319,7 +319,7 @@ def test_chain_difference_flag(b_minus_a, inconsistent, flagged):
 
 def test_third_chain_is_compared_with_the_mean_of_the_others():
     v = np.array([[0.2, 0.25, 0.7], [0.3, 0.3, 0.75], [0.25, 0.2, 0.8]])
-    s = analyses.fraction_stats(v)
+    s = cph.fraction_stats(v)
     values = {f"MD{r + 1}": dict(zip("ABC", v[r])) for r in range(3)}
     for k, ch in enumerate("ABC"):
         d, flag = ref.chain_difference(values, ch)
@@ -328,20 +328,20 @@ def test_third_chain_is_compared_with_the_mean_of_the_others():
 
 
 def test_one_chain_has_no_chain_test():
-    s = analyses.fraction_stats([0.2, 0.4, 0.6])
+    s = cph.fraction_stats([0.2, 0.4, 0.6])
     assert math.isnan(s.chain_diff[0]) and s.chain_flag == (False,)
     assert s.mean == pytest.approx(0.4) and s.se == pytest.approx(0.2 / math.sqrt(3))
 
 
 def test_convergence_on_elapsed_time():
     """Replicas written at 1 ps and 2 ps, starting at different times, align on elapsed time."""
-    site = analyses.Site(0, "A", 10, "ASPT", (1,))
-    group = analyses.ResidueGroup("ASPT", 10, (site,))
+    site = cph.Site(0, "A", 10, "ASPT", (1,))
+    group = cph.ResidueGroup("ASPT", 10, (site,))
     lam1 = np.array([0.0, 1.0, 0.0, 0.0, 1.0, 1.0, 0.0])          # 1 ps, t = 0..6
     lam2 = np.array([1.0, 0.0, 0.0, 1.0, 0.0])                    # 2 ps, t = 100..108
     rep1 = {1: np.column_stack([np.arange(7.0), lam1])}
     rep2 = {1: np.column_stack([100.0 + 2.0 * np.arange(5), lam2])}
-    time, mean, se, n = analyses.group_convergence(group, [rep1, rep2])
+    time, mean, se, n = cph.group_convergence(group, [rep1, rep2])
     np.testing.assert_array_equal(time, np.arange(7.0)), "elapsed time of the shorter replica"
     run1 = np.cumsum(lam1 < 0.2) / np.arange(1, 8)
     run2 = np.cumsum(lam2 < 0.2) / np.arange(1, 6)

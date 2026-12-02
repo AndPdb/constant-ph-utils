@@ -6,10 +6,16 @@ Every number the tool writes is compared with the exact truth and with the
 independent reference implementation (tests/reference.py).
 """
 
+import os
+import subprocess
+import sys
+from pathlib import Path
+
 import numpy as np
 import pandas as pd
 import pytest
 
+import constant_ph_utils as cph
 from tests import reference as ref
 from tests.conftest import assert_user_error, cli_args, run_cli
 from tests.outputs import find, histogram_total, read_fractions, read_series, tick_time_ns
@@ -381,3 +387,33 @@ def test_grid_rows_follow_the_panels_by_default(tmp_path):
     res.check()
     assert res.figures["MD1_histograms.png"].get_figheight() == pytest.approx(4.0)   # 7 panels, 5 cols
     assert res.figures["MD1_timeseries.png"].get_figheight() == pytest.approx(2.0)   # 5 panels
+
+
+# ------------------------------------------------------------ entry points ---
+
+ROOT = Path(__file__).resolve().parents[1]
+
+
+@pytest.mark.parametrize("command", [["-m", "constant_ph_utils"], [str(ROOT / "run_analysis.py")]],
+                         ids=["python -m constant_ph_utils", "run_analysis.py"])
+def test_entry_points_run_the_command_line(tmp_path, command):
+    """
+    `python -m constant_ph_utils` (with the package importable) and the
+    checkout's run_analysis.py (without installing, from any folder) run the
+    command line of cph-analysis.
+    """
+    env = {**os.environ, "PYTHONPATH": str(ROOT / "src")} if command[0] == "-m" else None
+    done = subprocess.run([sys.executable, *command, "--version"], cwd=tmp_path, env=env,
+                          capture_output=True, text=True, timeout=60)
+    assert done.returncode == 0, done.stderr
+    assert done.stdout.strip() == f"constant-ph-utils {cph.__version__}"
+
+
+def test_analysis_api_does_not_load_matplotlib():
+    """The analysis API imports without matplotlib; only constant_ph_utils.plotting needs it."""
+    code = ("import sys, constant_ph_utils; "
+            "assert 'matplotlib' not in sys.modules, 'matplotlib imported'; "
+            "import constant_ph_utils.plotting; assert 'matplotlib' in sys.modules")
+    done = subprocess.run([sys.executable, "-c", code], capture_output=True, text=True, timeout=60,
+                          env={**os.environ, "PYTHONPATH": str(ROOT / "src")})
+    assert done.returncode == 0, done.stderr

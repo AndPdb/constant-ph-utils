@@ -22,7 +22,7 @@ None yet.
 - [New and improved features](0.2/major/features.md)
 - [Performance improvements](0.2/major/performance.md)
 - [Changes to the Python API](0.2/major/api.md)
-- [Changes to run_analysis.py and its outputs](0.2/major/tools.md)
+- [Changes to the command line and its outputs](0.2/major/tools.md)
 - [Bugs fixed](0.2/major/bugs-fixed.md)
 - [Removed functionality](0.2/major/removed-functionality.md)
 - [Portability](0.2/major/portability.md)
@@ -45,8 +45,8 @@ it, on the page of the current major release where it fits:
 | `highlights.md` | One bullet for each of the most important changes of the release. |
 | `features.md` | New functionality. |
 | `performance.md` | Faster or leaner runs. |
-| `api.md` | Changes to the functions and classes of `analyses.py` and `plot.py`. |
-| `tools.md` | Changes to `run_analysis.py`: its options, figures and output files. |
+| `api.md` | Changes to the Python API, the `constant_ph_utils` package. |
+| `tools.md` | Changes to the command line (`cph-analysis`): its options, figures and output files. |
 | `bugs-fixed.md` | Bugs present in the previous release that are now fixed. |
 | `deprecated-functionality.md` | Functionality that still works but will be removed, and what to use instead. |
 | `removed-functionality.md` | Functionality that is gone, and what replaces it. |
@@ -65,10 +65,10 @@ the order of the table.
   edit the existing entry instead of adding a second one.
 - **Patch releases** get one page each, `0.N/0.N.M.md`: the release date, then
   the fixes grouped under "Fixes where results could be incorrect", "Fixes for
-  run_analysis.py and the plots", "Fixes that affect portability" and
+  the command line and the plots", "Fixes that affect portability" and
   "Miscellaneous".
 - **At release time**, replace the "has not been released yet" sentence of
   `highlights.md` with the release date, and add the same date as
   `date-released` in `CITATION.cff`. The version number (`__version__` in
-  `analyses.py`, `version` in `CITATION.cff`) is raised when work on a
+  `src/constant_ph_utils/__init__.py`, `version` in `CITATION.cff`) is raised when work on a
   release starts.

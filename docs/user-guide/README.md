@@ -12,7 +12,7 @@ convergence and the final protonation fractions.
    errors rest on the number of replicas, so use three or more.
 2. **Write one XVG file per λ coordinate** in each replica with
    `gmx cphmd -numplot 1` ([Input files](input-files.md)).
-3. **Run `run_analysis.py`** on all replicas at once
+3. **Run `cph-analysis`** on all replicas at once
    ([Running the analysis](running.md)).
 4. **Check sampling** in each replica's λ histograms and time series: λ
    should spend most frames near 0 or 1, and a residue should switch state
@@ -31,7 +31,7 @@ and flags chains that differ ([Homomers](multi-chain.md)).
 | Page | Contents |
 |---|---|
 | [Input files](input-files.md) | Folder layout, `lambdareference.dat`, the XVG files, phbuilder versions. |
-| [Running the analysis](running.md) | Run types, every option of `run_analysis.py`, checks and messages, examples, memory and run time, profiling, shell completion. |
+| [Running the analysis](running.md) | How to run the analysis, run types, every option, checks and messages, examples, memory and run time, profiling, shell completion. |
 | [Output files](output-files.md) | Replica names, the figures, every CSV column and the NPZ files. |
 | [Homomers: several chains](multi-chain.md) | Pooling chains with `--chains`, their statistics, chain differences, averaged or per-chain plots. |
 
