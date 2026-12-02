@@ -6,8 +6,11 @@
 
 ## The modules are the `constant_ph_utils` package
 
-`analyses.py` and `plot.py` moved into the package `constant_ph_utils`, in
-`src/constant_ph_utils/`. Install it (`pip install .`, see the
+`analyses.py` and `plot.py` are replaced by the package `constant_ph_utils`, in
+`src/constant_ph_utils/`, split by task: `inputs`, `residues`, `protonation`,
+`stats` and `export` for the analysis, the `plotting` subpackage for the figures
+and `cli` for the command line (see [Python API](../../../python-api.md#modules)).
+Install it (`pip install .`, see the
 [README](../../../../README.md#installation)), then import the analysis from the
 package and the figures from `constant_ph_utils.plotting`:
 

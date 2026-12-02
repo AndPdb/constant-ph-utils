@@ -13,6 +13,22 @@ from constant_ph_utils.plotting import PlotOptions, plot_protonation_fraction
 `import constant_ph_utils` does not load matplotlib; only
 `constant_ph_utils.plotting` does.
 
+## Modules
+
+| Module | Contents |
+|---|---|
+| `constant_ph_utils.inputs` | Reading the XVG files and `lambdareference.dat`. |
+| `constant_ph_utils.residues` | Titratable sites, and the residue groups across chains. |
+| `constant_ph_utils.protonation` | The protonation state of each frame (eqs 18–19), and the protonated fraction of a site. |
+| `constant_ph_utils.stats` | Statistics over replicas, the chain-difference test, convergence. |
+| `constant_ph_utils.export` | Replica labels and output tables. |
+| `constant_ph_utils.plotting` | The figures: `replica`, `convergence` and `bars`, with the shared `style`. |
+| `constant_ph_utils.cli` | The command line, `cph-analysis`. |
+
+Each module imports only the modules above it in this table, and only
+`plotting` and `cli` need matplotlib. How the numbers are computed is described
+in the [reference manual](reference-manual/README.md).
+
 ## Example
 
 The fractions of the bundled reference system, and the convergence of its
@@ -75,48 +91,63 @@ How these are computed is described in the
 
 ## Analysis: `constant_ph_utils`
 
-### Input
+Everything below is importable from `constant_ph_utils` itself; the heading
+names the module it is defined in.
+
+### `inputs`: reading the files
 
 | Function | Description |
 |---|---|
 | `read_lambda_reference(path)` | Reads `lambdareference.dat` into a table with one row per coordinate: `resname`, `state`, `resid`, `chain`, `coordinateFile` and `coord` (the coordinate id, from 1). Repairs rows with an empty chain, reads `_` as an empty chain, and drops the charge-buffer (`BUF`) rows. Raises `ValueError` on an invalid table. |
-| `build_sites(table)` | Groups the rows into `Site`s, one per titratable residue; checks the states of histidines and that no residue appears twice. |
-| `lambda_ids(sites)` | Maps each coordinate id to its site number from 1 (the `lambda_N` of Debug panel titles). |
 | `load_xvg(path, max_rows=None)` | Reads the time and λ columns of one XVG file; returns the array and whether it was truncated. |
-| `replica_labels(paths)` | Short distinct names of replica folders, as used in output names (see [Replica names](user-guide/output-files.md#replica-names)). Raises `ValueError` when a folder is given twice. |
 
-### Chains
+`XVGData` is described in the [data model](#data-model).
+
+### `residues`: sites and chains
 
 | Function | Description |
 |---|---|
+| `build_sites(table)` | Groups the rows into `Site`s, one per titratable residue; checks the states of histidines and that no residue appears twice. |
+| `lambda_ids(sites)` | Maps each coordinate id to its site number from 1 (the `lambda_N` of Debug panel titles). |
 | `build_groups(sites, chains=None)` | The residues reported in the results: every site on its own, or, with `chains`, the sites of those chains paired by name and number (see [Homomers](user-guide/multi-chain.md#pairing)). Raises `ValueError` for an invalid chain list. |
 | `chain_offsets(sites, chains)` | The numbering offset of each chain relative to the first, found from the residues that pair up. |
 
-### Fractions and statistics
+### `protonation`: protonation states
 
 | Function | Description |
 |---|---|
+| `calculate_fractions(array)` | Protonated and deprotonated fractions of one single-site coordinate's (n, 2) array; NaN when no frame is assigned. |
+| `calculate_histidine_fractions(arrays)` | Protonated fraction of a histidine from the arrays of its states 1..k; NaN when no state is ever on. |
 | `site_frame_counts(site, xvg_data)` | Per-frame protonated and deprotonated counts of a site in one replica. |
 | `site_fraction(site, xvg_data)` | Protonated fraction of a site in one replica; NaN when undefined. |
 | `site_timeseries(site, xvg_data)` | Time (ps) and running protonated fraction of a site in one replica. |
 | `group_fractions(group, replicas)` | Protonated fraction of a group in each replica and chain, as a (replicas, chains) array. |
+
+The thresholds are the constants `PROT_BELOW = 0.2` and `DEPROT_ABOVE = 0.8`.
+
+### `stats`: statistics over replicas
+
+| Function | Description |
+|---|---|
 | `group_stats(group, replicas, min_difference=0.1)` | The `GroupStats` of a group. |
 | `fraction_stats(values, min_difference=0.1)` | The `GroupStats` of a (replicas, chains) array of fractions. |
 | `group_convergence(group, replicas)` | Running fraction over replicas against the time elapsed since each replica's start, up to the end of the shortest: elapsed time (ps), mean, standard error and `n` at each time. |
-| `fraction_tables(groups, stats, labels)` | The `protonation_fractions.csv` and `protonation_fractions_long.csv` tables, as DataFrames. |
 | `mean_se(values)` | Mean, standard error and number of defined values. |
 | `t_quantile(q, df)`, `t_cdf(t, df)` | Quantile and distribution function of Student's t (no SciPy needed). |
-| `calculate_fractions(array)` | Protonated and deprotonated fractions of one single-site coordinate's (n, 2) array; NaN when no frame is assigned. |
-| `calculate_histidine_fractions(arrays)` | Protonated fraction of a histidine from the arrays of its states 1..k; NaN when no state is ever on. |
 
-The thresholds are the module constants `PROT_BELOW = 0.2` and
-`DEPROT_ABOVE = 0.8`, and the chain-difference threshold is
-`CHAIN_DIFF_MIN = 0.1`.
+The chain-difference threshold is the constant `CHAIN_DIFF_MIN = 0.1`.
+
+### `export`: output names and tables
+
+| Function | Description |
+|---|---|
+| `replica_labels(paths)` | Short distinct names of replica folders, as used in output names (see [Replica names](user-guide/output-files.md#replica-names)). Raises `ValueError` when a folder is given twice. |
+| `fraction_tables(groups, stats, labels)` | The `protonation_fractions.csv` and `protonation_fractions_long.csv` tables, as DataFrames. |
 
 ### Coordinate-based functions
 
 These functions of 0.1 still work, one coordinate (or one histidine's
-coordinates) at a time, imported from `constant_ph_utils.analyses`:
+coordinates) at a time, imported from `constant_ph_utils`:
 `get_replica_fractions`, `get_statistics`, `get_protonation_timeseries`,
 `get_histidine_replica_fractions`, `get_histidine_statistics`,
 `get_histidine_protonation_timeseries`, and `resid2coordid(resid, table)`. New
@@ -124,8 +155,11 @@ code should use the site and group functions above.
 
 ## Figures: `constant_ph_utils.plotting`
 
-Every function returns its figures: save them with `fig.savefig(...)` and
-close them with `plt.close(fig)`.
+Everything below is importable from `constant_ph_utils.plotting`. `PlotOptions`
+is defined in `plotting.style`, the λ histograms and time series in
+`plotting.replica`, the convergence plots in `plotting.convergence` and the
+bar charts in `plotting.bars`. Every function returns its figures: save them
+with `fig.savefig(...)` and close them with `plt.close(fig)`.
 
 | Function | Returns | Description |
 |---|---|---|

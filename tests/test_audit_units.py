@@ -6,7 +6,8 @@ calculate_fractions (eq 18), calculate_histidine_fractions (eq 19),
 XVGData and read_lambda_reference (file loading, phbuilder 1.5 tables),
 replica_labels (output names, also the default of plot_protonation_fraction), build_groups / chain_offsets (which residues of a
 homomer are pooled), the replica statistics (t_quantile, fraction_stats,
-group_convergence) and _display_resname (labels).
+group_convergence), _display_resname (labels) and the package layout
+(dependencies between modules).
 """
 
 import math
@@ -17,6 +18,7 @@ import pytest
 
 import constant_ph_utils as cph
 from constant_ph_utils import plotting
+from constant_ph_utils.plotting import style
 from tests import reference as ref
 from tests.synth import basic_rows, generate, make_fixture, table_rows
 
@@ -176,8 +178,8 @@ def test_fraction_chart_names_replicas_like_the_cli(tmp_path):
     # Amber groups named after a protonated form: still Asp, Glu, His
     ("ASHT", "D", "Asp"), ("GLHT", "E", "Glu"), ("HIPT", "H", "His")])
 def test_residue_labels(resname, one, three):
-    assert plotting._display_resname(resname, single_letter=True) == one
-    assert plotting._display_resname(resname, single_letter=False) == three
+    assert style._display_resname(resname, single_letter=True) == one
+    assert style._display_resname(resname, single_letter=False) == three
 
 
 # ------------------------------------------------------ residue groups -----
@@ -350,3 +352,50 @@ def test_convergence_on_elapsed_time():
     np.testing.assert_allclose(mean, expected)
     assert list(n) == [2] * 7
     np.testing.assert_allclose(se, np.abs(run1 - run2[at]) / 2)   # std(ddof=1)/sqrt(2) of two values
+
+
+# ---------------------------------------------------------- package layout ---
+
+#: Each module may import only modules of a lower rank: dependencies point one way.
+MODULE_RANK = {"inputs": 0, "residues": 1, "protonation": 2, "stats": 3, "export": 4,
+               "_legacy": 5, "plotting.style": 6, "plotting.replica": 7,
+               "plotting.convergence": 7, "plotting.bars": 7, "plotting": 8, "cli": 9}
+
+
+def _package_imports(path, package_dir):
+    """(module, imported module) for every import of a package module in ``path``."""
+    import ast
+    rel = path.relative_to(package_dir).with_suffix("")
+    parts = [p for p in rel.parts if p != "__init__"]
+    module = ".".join(parts)
+    for node in ast.walk(ast.parse(path.read_text())):
+        if isinstance(node, ast.ImportFrom) and node.level:
+            here = parts[:len(parts) - node.level + (rel.name == "__init__")]
+            target = ".".join(here + (node.module.split(".") if node.module else []))
+            yield module, target
+        elif isinstance(node, (ast.Import, ast.ImportFrom)):
+            names = [a.name for a in node.names] if isinstance(node, ast.Import) else [node.module]
+            for name in names:
+                yield module, name
+
+
+def test_modules_depend_only_on_earlier_ones():
+    """
+    inputs -> residues -> protonation -> stats -> export -> plotting -> cli:
+    a module imports only modules before it, and the analysis modules never
+    import matplotlib.
+    """
+    from pathlib import Path
+    package_dir = Path(cph.__file__).parent
+    wrong = []
+    for path in sorted(package_dir.rglob("*.py")):
+        for module, target in _package_imports(path, package_dir):
+            if module in ("", "__main__"):                  # the package itself re-exports
+                continue
+            if target.split(".")[0] == "matplotlib" and MODULE_RANK[module] < MODULE_RANK["plotting.style"]:
+                wrong.append(f"{module} imports matplotlib")
+            if target in MODULE_RANK and MODULE_RANK[target] >= MODULE_RANK[module]:
+                wrong.append(f"{module} imports {target}")
+            if target == "" and module != "cli":
+                wrong.append(f"{module} imports the package __init__")
+    assert not wrong, wrong

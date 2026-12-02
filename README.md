@@ -122,10 +122,14 @@ constant-ph-utils/
 │   ├── reference-manual/        # How the numbers are computed
 │   ├── python-api.md            # The package, for your own scripts
 │   └── release-notes/           # What changed in each release
-├── src/constant_ph_utils/       # The package
-│   ├── analyses.py              # Data loading, statistics, time series
-│   ├── cli.py                   # The cph-analysis command
-│   └── plotting.py              # All plotting functions
+├── src/constant_ph_utils/       # The package (see docs/python-api.md)
+│   ├── inputs.py                # Reading the XVG files and lambdareference.dat
+│   ├── residues.py              # Titratable sites, residues across chains
+│   ├── protonation.py           # Protonation state of each frame, fractions
+│   ├── stats.py                 # Statistics over replicas, convergence
+│   ├── export.py                # Replica names, output tables
+│   ├── plotting/                # The figures (replica, convergence, bars, style)
+│   └── cli.py                   # The cph-analysis command
 ├── tests/                       # Audit test suite (see tests/README.md)
 │   └── reference_data/          # Reference systems for the examples and tests (see its README)
 ├── CITATION.cff
