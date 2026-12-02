@@ -24,6 +24,7 @@ None yet.
 - [Changes to the Python API](0.2/major/api.md)
 - [Changes to the command line and its outputs](0.2/major/tools.md)
 - [Bugs fixed](0.2/major/bugs-fixed.md)
+- [Deprecated functionality](0.2/major/deprecated-functionality.md)
 - [Removed functionality](0.2/major/removed-functionality.md)
 - [Portability](0.2/major/portability.md)
 - [Miscellaneous](0.2/major/miscellaneous.md)
