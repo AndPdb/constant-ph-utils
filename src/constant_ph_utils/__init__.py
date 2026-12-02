@@ -44,10 +44,6 @@ from .stats import (mean_se, t_cdf, t_quantile, CHAIN_DIFF_MIN, GroupStats, frac
                     group_stats, group_convergence, convergence_curves)
 from .export import (replica_labels, sample_frames, timeseries_table, convergence_table,
                      fraction_tables, write_table, save_timeseries_npz, save_fraction_npz)
-# The coordinate-based functions of 0.1, for old scripts (not in __all__)
-from ._legacy import (get_replica_fractions, get_statistics, get_protonation_timeseries,
-                      get_histidine_replica_fractions, get_histidine_statistics,
-                      get_histidine_protonation_timeseries, resid2coordid)
 
 __all__ = [
     "__version__",

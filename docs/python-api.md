@@ -156,18 +156,13 @@ figures draw, as in the [CSV files](user-guide/output-files.md#csv-files) of
 | `save_fraction_npz(groups, stats, folder)` | Saves each residue's statistics as `[<chains>_]<resname>_<resid>_protonation_fraction.npz` (see [NPZ files](user-guide/output-files.md#npz-files)). |
 | `sample_frames(n, max_points)` | The frames drawn and exported out of `n`: a regular stride of about `max_points`, always with the last frame. |
 
-### Deprecated: the coordinate-based functions of 0.1
+### Removed: the coordinate-based functions of 0.1
 
-These functions work one λ coordinate (or one histidine's coordinates) at a
-time, and are imported from `constant_ph_utils`. They still work in 0.2 but are deprecated: every call warns
-(`FutureWarning`) and names its replacement, and they will be removed in 0.3.
-
-| 0.1 | Use instead |
-|---|---|
-| `get_replica_fractions`, `get_histidine_replica_fractions` | `site_fraction(site, replica)` for each replica, or `group_fractions(group, replicas)` |
-| `get_statistics`, `get_histidine_statistics` | `group_stats(group, replicas)`: its `mean`, `se` and `n` (the deprotonated fraction is one minus the protonated one) |
-| `get_protonation_timeseries`, `get_histidine_protonation_timeseries` | `site_timeseries(site, replica)` |
-| `resid2coordid(resid, table)` | the `coords` of the site with that `resid` (and chain) in `build_sites(table)` |
+`get_replica_fractions`, `get_statistics`, `get_protonation_timeseries`,
+`get_histidine_replica_fractions`, `get_histidine_statistics`,
+`get_histidine_protonation_timeseries` and `resid2coordid`, deprecated in 0.2,
+are removed in 0.3. Their replacements are listed in the
+[release notes](release-notes/0.3/major/removed-functionality.md).
 
 ## Figures: `constant_ph_utils.plotting`
 

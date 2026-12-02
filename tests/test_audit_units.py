@@ -369,7 +369,7 @@ def test_convergence_on_elapsed_time():
 
 #: Each module may import only modules of a lower rank: dependencies point one way.
 MODULE_RANK = {"inputs": 0, "residues": 1, "protonation": 2, "stats": 3, "export": 4,
-               "_legacy": 5, "plotting.style": 6, "plotting.replica": 7,
+               "plotting.style": 6, "plotting.replica": 7,
                "plotting.convergence": 7, "plotting.bars": 7, "plotting": 8, "cli": 9}
 
 
@@ -412,56 +412,16 @@ def test_modules_depend_only_on_earlier_ones():
     assert not wrong, wrong
 
 
-# ---------------------------------------------------- deprecated 0.1 functions ---
+# ------------------------------------------------------- removed 0.1 functions ---
 
-def test_0_1_functions_warn_and_still_agree(tmp_path):
-    """
-    The coordinate-based functions of 0.1 are deprecated: each call warns once
-    (FutureWarning, at the caller's line) naming its replacement and the
-    release that removes it, and still gives the numbers of the site and
-    group functions.
-    """
-    import warnings
-    fx = make_fixture(tmp_path / "data", basic_rows())
-    table = cph.read_lambda_reference(str(fx.table))
-    sites = cph.build_sites(table)
-    coords = [c for s in sites for c in s.coords]
-    replicas = [cph.XVGData(str(fx.replica_dirs[r]), coordids=coords, num_threads=2)
-                for r in fx.replicas]
-    single = next(s for s in sites if not s.multistate)
-    his = next(s for s in sites if s.multistate)
-    group = {s: cph.ResidueGroup(s.resname, s.resid, (s,)) for s in (single, his)}
+#: The coordinate-based functions of 0.1, deprecated in 0.2 and removed in 0.3.
+REMOVED_IN_0_3 = ("get_replica_fractions", "get_statistics", "get_protonation_timeseries",
+                  "get_histidine_replica_fractions", "get_histidine_statistics",
+                  "get_histidine_protonation_timeseries", "resid2coordid")
 
-    calls = {
-        "get_replica_fractions": (lambda: cph.get_replica_fractions(single.coords[0], replicas), "site_fraction"),
-        "get_statistics": (lambda: cph.get_statistics(single.coords[0], replicas), "group_stats"),
-        "get_protonation_timeseries": (lambda: cph.get_protonation_timeseries(single.coords[0], replicas[1]), "site_timeseries"),
-        "get_histidine_replica_fractions": (lambda: cph.get_histidine_replica_fractions(list(his.coords), replicas), "site_fraction"),
-        "get_histidine_statistics": (lambda: cph.get_histidine_statistics(list(his.coords), replicas), "group_stats"),
-        "get_histidine_protonation_timeseries": (lambda: cph.get_histidine_protonation_timeseries(list(his.coords), replicas[1]), "site_timeseries"),
-        "resid2coordid": (lambda: cph.resid2coordid(single.resid, table), "build_sites"),
-    }
-    got = {}
-    for name, (call, replacement) in calls.items():
-        with warnings.catch_warnings(record=True) as caught:
-            warnings.simplefilter("always")
-            got[name] = call()
-        future = [w for w in caught if issubclass(w.category, FutureWarning)]
-        assert len(future) == 1, (name, [str(w.message) for w in caught])
-        message = str(future[0].message)
-        assert name in message and replacement in message and "removed in 0.3" in message, message
-        assert future[0].filename == __file__, f"{name}: the warning should point at the caller"
 
-    stats = {s: cph.group_stats(group[s], replicas) for s in (single, his)}
-    prot, deprot = got["get_replica_fractions"]
-    assert prot == [cph.site_fraction(single, r) for r in replicas]
-    assert np.allclose(np.add(prot, deprot), 1.0)
-    prot_avg, deprot_avg, prot_se, deprot_se = got["get_statistics"]
-    assert (prot_avg, prot_se) == (stats[single].mean, stats[single].se)
-    assert got["get_histidine_replica_fractions"] == [cph.site_fraction(his, r) for r in replicas]
-    assert got["get_histidine_statistics"] == (stats[his].mean, stats[his].se)
-    np.testing.assert_array_equal(got["get_protonation_timeseries"],
-                                  cph.site_timeseries(single, replicas[1])[1])
-    np.testing.assert_array_equal(got["get_histidine_protonation_timeseries"],
-                                  cph.site_timeseries(his, replicas[1])[1])
-    assert got["resid2coordid"] == single.coords[0]
+def test_0_1_functions_are_removed():
+    """The functions deprecated in 0.2 are gone from the package in 0.3."""
+    import importlib.util
+    assert not [name for name in REMOVED_IN_0_3 if hasattr(cph, name) or name in cph.__all__]
+    assert importlib.util.find_spec("constant_ph_utils._legacy") is None

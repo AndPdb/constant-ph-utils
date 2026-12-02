@@ -22,6 +22,7 @@ None yet.
 - [New and improved features](0.3/major/features.md)
 - [Changes to the Python API](0.3/major/api.md)
 - [Changes to the command line and its outputs](0.3/major/tools.md)
+- [Removed functionality](0.3/major/removed-functionality.md)
 - [Portability](0.3/major/portability.md)
 
 ## constant-ph-utils 0.2 series

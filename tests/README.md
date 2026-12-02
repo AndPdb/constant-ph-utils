@@ -270,9 +270,7 @@ would, but inside the test process, so the figures can be inspected afterwards:
 - the package layout: each module imports only the modules before it
   (`inputs` → `residues` → `protonation` → `stats` → `export` → `plotting` →
   `cli`), and the analysis modules never import matplotlib;
-- the deprecated functions of 0.1: each call warns once, at the caller's line,
-  naming its replacement, and the numbers still equal the site and group
-  functions'.
+- the coordinate-based functions of 0.1, deprecated in 0.2, are gone.
 
 **`test_audit_cli.py`** checks that:
 - all outputs are written;

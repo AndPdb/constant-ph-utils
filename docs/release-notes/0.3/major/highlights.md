@@ -17,3 +17,5 @@ detail on the pages linked from the [release notes](../../README.md):
   `constant_ph_utils.plotting`.
 - **Figures and files kept apart.** The plotting functions only draw; every
   CSV and NPZ file is written by `export`, which your own scripts can call.
+- **The 0.1 coordinate-based functions are removed**, after warning in 0.2;
+  the site and residue-group functions replace them.
