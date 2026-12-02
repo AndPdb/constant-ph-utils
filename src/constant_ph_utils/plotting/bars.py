@@ -208,7 +208,11 @@ def plot_protonation_fraction(replicas: List[XVGData], groups: Sequence[ResidueG
                 reps = [b[2] for b in bar_list]
                 bar_colors = [b[3] for b in bar_list]
                 n = len(avgs)
-                bars = ax.bar(x, avgs, yerr=ses, capsize=3 if not per_chain else 2,
+                # An undefined SE (n < 2) has no error bar; with none defined (a
+                # single replica) the bars get none at all, as matplotlib before
+                # 3.7 fails on error bars that are all NaN
+                yerr = ses if np.isfinite(np.asarray(ses, dtype=float)).any() else None
+                bars = ax.bar(x, avgs, yerr=yerr, capsize=3 if not per_chain else 2,
                               width=bar_width, color=bar_colors, edgecolor=bar_colors,
                               error_kw=dict(lw=0.8, capthick=0.8))
 

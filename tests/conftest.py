@@ -21,6 +21,7 @@ import re
 import sys
 import traceback
 import warnings
+from warnings import WarningMessage
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Callable, Dict, List, Optional, Sequence
@@ -81,7 +82,9 @@ class Result:
     stderr: str
     cwd: Path
     figures: Dict[str, matplotlib.figure.Figure] = field(default_factory=dict)
-    warnings: List[warnings.WarningMessage] = field(default_factory=list)
+    # WarningMessage, not warnings.WarningMessage: before Python 3.14 the annotation
+    # is evaluated after this field is assigned, when `warnings` is the field
+    warnings: List[WarningMessage] = field(default_factory=list)
 
     @property
     def ok(self) -> bool:
