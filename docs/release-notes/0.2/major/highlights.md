@@ -15,8 +15,11 @@ what you can expect, with more detail on the pages linked from the
   simulated time, whatever the output spacing and the length of the run.
 - **CSV export.** Every number behind the figures can be written to CSV files
   with `--csv-output`.
-- **Histidines are one residue in every plot**, and `--res-ids` works for
-  histidines.
+- **Homomers with any number of chains.** `--chains` pairs the equivalent
+  residues of the listed chains by name and number, keeps residues missing from
+  some chains, and accepts the chains in any order.
+- **Histidines are one residue everywhere**, CHARMM (`HSPT`) and Amber (`HIPT`)
+  alike, and `--res-ids` works for histidines.
 - **A test suite** checks every number the tool writes against an independent
   implementation, on synthetic systems with known answers and on a bundled
   reference system.

@@ -35,32 +35,39 @@ def _display_resname(resname, single_letter=False):
     return name
 
 
-def _group_coordids_by_resname(coordids, lambda_ref):
-    """Group coordids by their three-letter residue name.
+def _chain_label(group: ResidueGroup) -> str:
+    """The chains of a group as written in outputs: 'A', or 'A+B' when pooled."""
+    return "+".join(group.chains)
 
-    Returns an OrderedDict: {resname: [coordid, ...]} preserving
-    the order in which each residue type first appears.
+
+def _chains_of(groups: Sequence[ResidueGroup]) -> set:
+    return {ch for g in groups for ch in g.chains}
+
+
+def _group_name(group: ResidueGroup, single_letter: bool, all_chains=None) -> str:
     """
-    groups = OrderedDict()
-    for cid in coordids:
-        resname = lambda_ref.iloc[cid - 1]["resname"]
-        groups.setdefault(resname, []).append(cid)
-    return groups
+    Label of a residue group: 'Glu20' or 'E20', prefixed by its chains
+    ('A:E20', 'B:E70') when they are not all the chains of the results
+    (``all_chains``): several chains analysed separately, or a residue missing
+    from some of the chains pooled with --chains.
+    """
+    name = f"{_display_resname(group.resname, single_letter)}{group.resid}"
+    if all_chains is not None and set(group.chains) != set(all_chains) and any(group.chains):
+        name = f"{_chain_label(group)}:{name}"
+    return name
 
 
-def _write_fraction_csv(group_data, path):
-    """One row per residue: mean, SE, and each replica's value."""
-    n_rep = max((len(r) for _, _, _, reps in group_data.values()
-                 for r in reps), default=0)
-    rows = []
-    for resname, (labels, avgs, ses, reps) in group_data.items():
-        for resid, avg, se, rep in zip(labels, avgs, ses, reps):
-            row = {"resname": resname, "resid": int(resid),
-                   "prot_avg": avg, "prot_se": se}
-            for k in range(n_rep):
-                row[f"replica_{k+1}"] = rep[k] if k < len(rep) else np.nan
-            rows.append(row)
-    pd.DataFrame(rows).to_csv(path, index=False)
+def _write_fraction_csv(rows, path):
+    """One row per residue group: chain(s), mean, SE, and each sample's value."""
+    n_rep = max((len(r["values"]) for r in rows), default=0)
+    table = []
+    for r in rows:
+        row = {k: v for k, v in r.items() if k != "values"}
+        for k in range(n_rep):
+            row[f"replica_{k+1}"] = r["values"][k] if k < len(r["values"]) else np.nan
+        table.append(row)
+    os.makedirs(os.path.dirname(path) or ".", exist_ok=True)
+    pd.DataFrame(table).to_csv(path, index=False)
 
 
 # ------------------------------------------------------------ grid figures ---
@@ -180,35 +187,15 @@ def _write_csv(frames: List[pd.DataFrame], path: str):
         pd.concat(frames, ignore_index=True).to_csv(path, index=False)
 
 
-def _site_series(site: Site, xvg_data, chain_mapping=None):
+def _convergence(group: ResidueGroup, replicas):
     """
-    (time in ps, running protonated fraction) of a site in one replica, read
-    directly or, for another chain, through ``chain_mapping``; None if this
-    XVGData holds neither.
-    """
-    coords = site.coords
-    if all(c in xvg_data for c in coords):
-        source = coords
-    elif chain_mapping and all(chain_mapping.get(c) in xvg_data for c in coords):
-        source = [chain_mapping[c] for c in coords]
-    else:
-        return None
-    return site_timeseries(coords, {c: xvg_data[s] for c, s in zip(coords, source)})
-
-
-def _convergence(site: Site, xvg_data_list, chain_mapping=None):
-    """
-    Mean and SE over replicas (and chains) of a site's running fraction, frame
-    by frame up to the end of the shortest replica.
+    Mean and SE over every (replica, chain) sample of a group's running
+    fraction, frame by frame up to the end of the shortest replica.
 
     Returns:
-        (time in ps of the shortest replica, mean, se), or None if no replica
-        holds the site.
+        (time in ps of the shortest replica, mean, se).
     """
-    series = [s for s in (_site_series(site, x, chain_mapping) for x in xvg_data_list)
-              if s is not None]
-    if not series:
-        return None
+    series = [site_timeseries(site, rep) for rep in replicas for site in group.sites]
     n = min(len(t) for t, _ in series)
     time = min(series, key=lambda s: len(s[0]))[0]
     stack = np.vstack([frac[:n] for _, frac in series])
@@ -290,39 +277,35 @@ def plot_protonation_timeseries(xvg_data, sites: Sequence[Site],
     return _finish(fig, axes, opts.cols, "Time (ns)")
 
 
-def plot_protonation_convergence(xvg_data_list: List[XVGData], sites: Sequence[Site],
-                                 opts: PlotOptions = PlotOptions(), chain_mapping=None,
+def plot_protonation_convergence(replicas: List[XVGData], groups: Sequence[ResidueGroup],
+                                 opts: PlotOptions = PlotOptions(),
                                  csv_path: Optional[str] = None):
     """
-    Mean +- SE over replicas of each site's running protonated fraction,
+    Mean +- SE over replicas of each residue's running protonated fraction,
     against simulated time up to the end of the shortest replica: one panel
-    per site.
+    per residue group. Every chain of every replica is one sample.
 
     Args:
-        xvg_data_list: one XVGData per replica (per replica and chain with
-            --chains: every chain of every replica is one sample).
-        sites: the sites to show, with their coordinate ids in the first chain.
+        replicas: one XVGData per replica, holding every site of the groups.
+        groups: the residues to show (build_groups).
         opts: grid layout and titles.
-        chain_mapping: coordinate id in the first chain -> the equivalent id in
-            another chain, for the XVGData of the other chains.
         csv_path: if given, also write the plotted points there, with columns
-            resname, resid, frame (0-based index), time_ps, prot_mean, prot_se.
+            chain, resname, resid, frame (0-based index), time_ps, prot_mean,
+            prot_se.
 
     Returns:
         The Figure.
     """
-    dirs = ", ".join(dict.fromkeys(x.analysis_dir for x in xvg_data_list))
-    fig, axes = _grid(len(sites), opts,
+    dirs = ", ".join(dict.fromkeys(x.analysis_dir for x in replicas))
+    fig, axes = _grid(len(groups), opts,
                       dirs if opts.quality == "Debug" else "Protonation convergence")
-    show_chain = _spans_chains(sites)
+    all_chains = _chains_of(groups)
     frames = []
-    for ax, site in zip(axes, sites):
-        ax.set_title(_panel_title(site, opts, show_chain))
-        conv = _convergence(site, xvg_data_list, chain_mapping)
-        if conv is None:
-            ax.text(0.5, 0.5, "no data", ha="center", va="center", transform=ax.transAxes)
-            continue
-        time, mean, se = conv
+    for ax, group in zip(axes, groups):
+        ax.set_title(_group_name(group, opts.single_letter, all_chains)
+                     if opts.quality == "Publication"
+                     else _panel_title(group.sites[0], opts, False))
+        time, mean, se = _convergence(group, replicas)
         idx = _sample(len(mean), opts.max_points)
         t_ns = time[idx] / 1000.0
         ax.plot(t_ns, mean[idx])
@@ -331,75 +314,70 @@ def plot_protonation_convergence(xvg_data_list: List[XVGData], sites: Sequence[S
         _time_axis(ax)
         if csv_path:
             frames.append(pd.DataFrame({
-                "resname": site.resname, "resid": site.resid, "frame": idx,
-                "time_ps": time[idx], "prot_mean": mean[idx], "prot_se": se[idx]}))
+                "chain": _chain_label(group), "resname": group.resname,
+                "resid": group.resid, "frame": idx, "time_ps": time[idx],
+                "prot_mean": mean[idx], "prot_se": se[idx]}))
     if csv_path:
         _write_csv(frames, csv_path)
     return _finish(fig, axes, opts.cols, "Time (ns)")
 
 
-def plot_protonation_fraction(xvg_data_list: List[XVGData], lambda_ref,
-                              chain_mapping={}, npz_output=False, single_letter=False,
+def plot_protonation_fraction(replicas: List[XVGData], groups: Sequence[ResidueGroup],
+                              npz_output=False, single_letter=False,
                               max_bars_per_subplot=25, show_replicas=True, csv_output=None):
-    """Plot protonation fractions, one figure per residue type.
-    All residues of the same type are shown as bars on a single axis.
     """
-    all_coordids = list(range(1, len(xvg_data_list[0].coordids) + 1))
-    groups = _group_coordids_by_resname(all_coordids, lambda_ref)
+    Protonated fraction of each residue group: mean +- SE over every
+    (replica, chain) sample, with one dot per sample. Residues of the same
+    type share an axis; the figures are publication-sized pages.
+
+    Args:
+        replicas: one XVGData per replica, holding every site of the groups.
+        groups: the residues to show (build_groups).
+        npz_output: also save each residue's mean and SE as an NPZ file in
+            npz_protfrac/.
+        csv_output: if given, also write protonation_fractions.csv in this
+            folder: chain, resname, resid, prot_avg, prot_se and one column per
+            (replica, chain) sample.
+
+    Returns:
+        The list of Figures.
+    """
+    all_chains = _chains_of(groups)
+    by_type = OrderedDict()             # residue type -> its groups, in table order
+    for group in groups:
+        by_type.setdefault(group.resname, []).append(group)
 
     if npz_output:
         npz_dir = "npz_protfrac"
-        if not os.path.exists(npz_dir):
-            os.makedirs(npz_dir)
+        os.makedirs(npz_dir, exist_ok=True)
 
-    # Collect per-group data first so we can size the figure
+    # Collect per-type data first so we can size the figure
     group_data = OrderedDict()  # {resname: (labels, avgs, ses, reps)}
-    for resname, cids in groups.items():
-        labels = []
-        avgs = []
-        ses = []
-        reps = []
-
-        prv_resid = 0
-        seen_resids = set()
-
-        for coordid in cids:
-            index = coordid - 1
-            resid = lambda_ref.iloc[index]['resid']
-
-            if lambda_ref.iloc[index]['resname'] == "HSPT":
-                if resid in seen_resids:
-                    continue
-                seen_resids.add(resid)
-                if resid != prv_resid:
-                    hist_coordids = [coordid, coordid + 1, coordid + 2]
-                    prv_resid = resid
-                proton_avg, proton_se = get_histidine_statistics(
-                    hist_coordids, xvg_data_list, chain_mapping)
-                proton_reps = get_histidine_replica_fractions(
-                    hist_coordids, xvg_data_list, chain_mapping)
-            else:
-                proton_avg, deproton_avg, proton_se, deproton_se = \
-                    get_statistics(coordid, xvg_data_list, chain_mapping)
-                proton_reps, _ = get_replica_fractions(
-                    coordid, xvg_data_list, chain_mapping)
-
-            labels.append(str(resid))
+    csv_rows = []
+    for resname, members in by_type.items():
+        labels, avgs, ses, reps = [], [], [], []
+        for group in members:
+            values = group_fractions(group, replicas)
+            proton_avg, proton_se, _ = mean_se(values)
+            labels.append(_group_name(group, single_letter, all_chains))
             avgs.append(proton_avg)
             ses.append(proton_se)
-            reps.append(proton_reps)
+            reps.append(values)
+            csv_rows.append({"chain": _chain_label(group), "resname": group.resname,
+                             "resid": group.resid, "prot_avg": proton_avg,
+                             "prot_se": proton_se, "values": values})
 
             if npz_output:
-                rn = lambda_ref.iloc[index]['resname']
-                np.savez(f"{npz_dir}/{rn}_{resid}_protonation_fraction.npz",
+                stem = f"{group.resname}_{group.resid}"
+                if set(group.chains) != all_chains and any(group.chains):
+                    stem = f"{_chain_label(group)}_{stem}"
+                np.savez(f"{npz_dir}/{stem}_protonation_fraction.npz",
                          res_prot_avg=proton_avg, res_prot_se=proton_se)
 
         group_data[resname] = (labels, avgs, ses, reps)
 
-        if csv_output:
-            os.makedirs(csv_output, exist_ok=True)
-            _write_fraction_csv(group_data, os.path.join(
-                                csv_output, "protonation_fractions.csv"))
+    if csv_output:
+        _write_fraction_csv(csv_rows, os.path.join(csv_output, "protonation_fractions.csv"))
 
     # --- Layout: bin-pack groups into rows so small groups share a line ---
     # Split large groups into chunks so no subplot has more than max_bars_per_subplot bars
@@ -549,8 +527,7 @@ def plot_protonation_fraction(xvg_data_list: List[XVGData], lambda_ref,
                                     xytext=(0, label_pad),
                                     ha="center", va="bottom", fontsize=6)
 
-                display_name = _display_resname(resname, single_letter)
-                res_labels = [f"{display_name}{lid}" for lid in labels]
+                res_labels = labels
                 ax.set_xticks(x)
                 ax.set_xticklabels(res_labels, fontsize=8,
                                    rotation=45, ha='right')
@@ -572,29 +549,26 @@ def plot_protonation_fraction(xvg_data_list: List[XVGData], lambda_ref,
     return figures
 
 
-def single_residue_convergence(site: Site, xvg_data_list: List[XVGData], chain_mapping=None,
-                               single_letter=True, max_points=2000):
+def single_residue_convergence(group: ResidueGroup, replicas: List[XVGData],
+                               single_letter=True, all_chains=None, max_points=2000):
     """
-    Convergence of one site: mean +- SE over replicas (and chains) of its
-    running protonated fraction, against simulated time up to the end of the
-    shortest replica. Single-site residues and multistate histidines alike.
+    Convergence of one residue: mean +- SE over every (replica, chain) sample
+    of its running protonated fraction, against simulated time up to the end
+    of the shortest replica. Single-site residues and histidines alike.
 
     Args:
-        site: the residue (a Site).
-        xvg_data_list, chain_mapping: as for plot_protonation_convergence.
+        group: the residue (a ResidueGroup).
+        replicas: one XVGData per replica, holding the group's sites.
         single_letter: one-letter residue code in the title and legend.
+        all_chains: the chains of the whole analysis; the label names the
+            residue's chains when they differ.
         max_points: about this many points are drawn (always including the last frame).
 
     Returns:
         The Figure.
     """
-    name = f"{_display_resname(site.resname, single_letter)}{site.resid}"
-    conv = _convergence(site, xvg_data_list, chain_mapping)
-    if conv is None:
-        raise ValueError(
-            f"No data for residue {name} (coordinates {list(site.coords)}) "
-            f"in any replica or chain.")
-    time, mean, se = conv
+    name = _group_name(group, single_letter, all_chains)
+    time, mean, se = _convergence(group, replicas)
     idx = _sample(len(mean), max_points)
     t_ns = time[idx] / 1000.0
 

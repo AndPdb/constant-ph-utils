@@ -6,15 +6,17 @@
 
 ## Overview plots take sites and options, and return figures
 
-`plot_lambda_hist(xvg_data, sites, opts)`,
-`plot_protonation_timeseries(xvg_data, sites, opts, csv_path, npz_dir)` and
-`plot_protonation_convergence(xvg_data_list, sites, opts, chain_mapping, csv_path)`
-replace the versions that took an end time, `coord2lambda_dict`, `lambda_ref`
-and separate layout arguments. Layout and titles are set once in a
-`PlotOptions(rows, cols, quality, single_letter, max_points)`.
+`plot_lambda_hist(xvg_data, sites, opts)` and
+`plot_protonation_timeseries(xvg_data, sites, opts, csv_path, npz_dir)` show
+the sites of one replica; `plot_protonation_convergence(replicas, groups, opts,
+csv_path)`, `plot_protonation_fraction(replicas, groups, ...)` and
+`single_residue_convergence(group, replicas, single_letter, all_chains)` show
+residue groups over replicas. They replace the versions that took an end time,
+`coord2lambda_dict`, `lambda_ref`, a `chain_mapping` and separate layout
+arguments; `replicas` holds one `XVGData` per replica. Layout and titles are
+set once in a `PlotOptions(rows, cols, quality, single_letter, max_points)`.
 
-These functions, and `single_residue_convergence(site, xvg_data_list,
-chain_mapping, single_letter)`, return the `Figure` instead of the
+The grid and single-residue functions return the `Figure` instead of the
 `matplotlib.pyplot` module: save it with `fig.savefig(...)` and close it with
 `plt.close(fig)`. `plot_protonation_timeseries` writes its NPZ files to the
 folder given as `npz_dir`; its former `npz_output` flag wrote them into the
@@ -27,6 +29,18 @@ one row per coordinate, and `build_sites(table)` groups the rows into `Site`s:
 one per titratable residue, with its chain, residue number, name and the
 coordinate ids of its states. `lambda_ids(sites)` maps each coordinate id to
 its site number.
+
+## Residue groups across chains
+
+`build_groups(sites, chains)` returns the residues reported in the results, as
+`ResidueGroup`s: every site on its own, or, with `chains`, the equivalent sites
+of those chains paired by residue identity. `chain_offsets(sites, chains)`
+gives the numbering offset it finds for each chain, and
+`group_fractions(group, replicas)` the protonated fraction of a group in every
+(replica, chain) sample. They replace the coordinate mapping between two
+chains that `run_analysis.py` built by position.
+
+Findings F09, F10, F11, F13, F14, F15
 
 ## Site-level statistics
 

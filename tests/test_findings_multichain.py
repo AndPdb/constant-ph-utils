@@ -1,12 +1,11 @@
 """
-Known bugs of multi-chain systems (homomers analysed with --chains, and
-multi-chain tables analysed without it), pinned as executable specifications.
+Bugs of multi-chain systems (homomers analysed with --chains, and multi-chain
+tables analysed without it), pinned as executable specifications.
 
-Each test asserts the CORRECT behaviour and is marked ``known_bug``: it is
-expected to fail until the bug is fixed (see tests/README.md, "Known bugs").
-Once fixed, the marker is removed and the test stays as a regression test.
+Each test asserts the CORRECT behaviour. All these bugs are fixed now, so the
+known_bug markers are gone and the tests guard against regressions.
 
-Statistics follow the current tool on purpose: with --chains, every chain of
+Statistics follow origin/main's tool on purpose: with --chains, every chain of
 every replica is one sample (pooled mean and SE). How chains should enter the
 STD/SE will be decided together with the fixes; only bugs independent of that
 choice are pinned here. Output contract assumed: with --chains, a residue
@@ -16,7 +15,7 @@ paired across chains is reported in ONE (pooled) row of protonation_fractions.cs
 import pytest
 
 from tests import reference as ref
-from tests.conftest import assert_user_error, cli_args, known_bug, run_cli
+from tests.conftest import assert_user_error, cli_args, run_cli
 from tests.outputs import columns, count_rows, find, read_fractions, read_series
 from tests.synth import make_fixture
 
@@ -66,7 +65,7 @@ def build_f09(base):
                       ["A", "B"], seed=21)
 
 
-@known_bug("F09", "a histidine present in one chain only is analysed from that chain")
+# F09, fixed: kept as a regression test.
 def test_histidine_present_in_one_chain_only(make_run):
     """
     Chain A has an extra C-terminal histidine (HSPT 60). The run must finish;
@@ -85,7 +84,7 @@ def build_f10(base):
                       ["A", "B", "C"], seed=22)
 
 
-@known_bug("F10", "--chains A B C uses all three chains")
+# F10, fixed: kept as a regression test.
 def test_three_chains_are_all_used(make_run):
     """A homotrimer: every residue pools 3 replicas x 3 chains, chain C included."""
     fx, res = make_run("f10", build_f10, render=False)
@@ -95,7 +94,7 @@ def test_three_chains_are_all_used(make_run):
         assert_pooled(rows, fx, resname, resid, {ch: resid for ch in "ABC"})
 
 
-@known_bug("F11", "an invalid --chains list is rejected with a clear message")
+# F11, fixed: kept as a regression test.
 @pytest.mark.parametrize("chains, message", [(["A"], r"(?i)chain"), (["A", "Z"], r"\bZ\b")],
                          ids=["single-chain", "unknown-chain"])
 def test_invalid_chain_list_is_rejected_clearly(tmp_path, chains, message):
@@ -136,7 +135,7 @@ def build_f13(base):
     return chains_run(base, small_rows("A") + small_rows("B"), ["B", "A"], seed=25)
 
 
-@known_bug("F13", "--chains works whichever chain comes first")
+# F13, fixed: kept as a regression test.
 def test_reference_chain_need_not_come_first(make_run):
     """--chains B A on a table listing chain A first gives the pooled A+B results."""
     fx, res = make_run("f13", build_f13, render=False)
@@ -151,7 +150,7 @@ def build_f14(base):
                       ["A", "B"], seed=26)
 
 
-@known_bug("F14", "a residue present only in the second chain is not dropped")
+# F14, fixed: kept as a regression test.
 def test_residue_only_in_second_chain_is_kept(make_run):
     """Chain B has an extra GLU 70: it must appear in the results, from chain B only."""
     fx, res = make_run("f14", build_f14, render=False)
@@ -167,7 +166,7 @@ def build_f15(base):
     return chains_run(base, rows_a + rows_b, ["A", "B"], seed=27)
 
 
-@known_bug("F15", "chains are paired by residue identity, not by position")
+# F15, fixed: kept as a regression test.
 def test_gap_in_the_middle_of_a_chain(make_run):
     """
     Chain B lacks GLU 20. Pairing must follow residue identity: GLU 20 comes
@@ -225,7 +224,7 @@ def build_two_chains(base):
                       extra=["--npz-output"])
 
 
-@known_bug("F20", "same-numbered histidines of different chains are both analysed")
+# F20, fixed: kept as a regression test.
 def test_same_numbered_histidines_in_two_chains(make_run):
     """Without --chains, His 30 of chain A and His 30 of chain B are two results."""
     fx, res = make_run("two_chains", build_two_chains, render=False)
@@ -234,7 +233,7 @@ def test_same_numbered_histidines_in_two_chains(make_run):
     assert n == 2, f"{n} row(s) for His 30, expected one per chain"
 
 
-@known_bug("C01", "outputs identify the chain of every residue")
+# C01, fixed: kept as a regression test.
 def test_outputs_identify_the_chain(make_run):
     """
     Without --chains, a two-chain table gives one result per (chain, residue):

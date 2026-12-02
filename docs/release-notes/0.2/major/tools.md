@@ -13,6 +13,25 @@ the doubly protonated form). With `--plot-type Debug`, the single time-series
 or convergence panel of a histidine is titled with its coordinate range
 (`coord_11-13-lambda_11`).
 
+## Labels and file names identify chains
+
+In the fraction bar charts and the convergence plots, a residue is labelled
+with its chains (`A:E20`, `B:E20`) when the results hold residues of several
+chains that are not pooled, or (`B:E70`) when a residue is missing from some
+of the chains pooled with `--chains`. The NPZ files of such residues get the
+same prefix, so that none overwrites another. With `--chains`, chains of the
+table that are not listed also get their own λ-histogram and time-series
+figures.
+
+Finding C01
+
+## `--res-ids` is checked before the data is loaded
+
+An unknown residue number stops the run at the start, with a clear message,
+instead of crashing after every other figure was written. A number that
+matches residues of several chains is plotted for the first of them, with a
+note.
+
 ## Labelled time axes
 
 Time-series and convergence panels carry a "Time (ns)" label under the lowest

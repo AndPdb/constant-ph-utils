@@ -1,10 +1,9 @@
 """
-Known bugs in histidine (multistate) handling and in replica statistics,
-pinned as executable specifications.
+Bugs in histidine (multistate) handling and in replica statistics, pinned as
+executable specifications.
 
-Each test asserts the CORRECT behaviour and is marked ``known_bug``: it is
-expected to fail until the bug is fixed (see tests/README.md, "Known bugs").
-Once fixed, the marker is removed and the test stays as a regression test.
+Each test asserts the CORRECT behaviour. All these bugs are fixed now, so the
+known_bug markers are gone and the tests guard against regressions.
 """
 
 import math
@@ -15,7 +14,7 @@ import pytest
 
 import analyses
 from tests import reference as ref
-from tests.conftest import cli_args, known_bug
+from tests.conftest import cli_args
 from tests.outputs import count_rows, find, read_fractions
 from tests.synth import basic_rows, make_fixture
 
@@ -33,7 +32,7 @@ def build_hipt(base):
     return fx, cli_args(fx)
 
 
-@known_bug("F17", "Amber HIPT histidines are analysed as one multistate residue")
+# F17, fixed: kept as a regression test.
 def test_amber_histidine_is_one_multistate_residue(make_run):
     """
     phbuilder's Amber force field names the 3-state histidine HIPT. It must be

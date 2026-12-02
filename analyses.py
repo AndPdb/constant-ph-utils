@@ -24,7 +24,8 @@ import numpy as np
 import pandas as pd
 import operator
 import os
-from typing import Dict, Tuple, List, Optional
+from typing import Dict, Tuple, List, Optional, Sequence
+from collections import Counter
 from concurrent.futures import ProcessPoolExecutor, as_completed
 
 
@@ -525,6 +526,152 @@ def build_sites(ref: pd.DataFrame) -> List[Site]:
 def lambda_ids(sites: List[Site]) -> Dict[int, int]:
     """Map each coordinate id to its 1-based site ('lambda') number."""
     return {coord: site.index + 1 for site in sites for coord in site.coords}
+
+
+@dataclass(frozen=True)
+class ResidueGroup:
+    """
+    One residue as reported in the results: the equivalent sites of the chains
+    pooled together (with --chains), or a single site.
+
+    Attributes:
+        resname: group name (e.g. 'GLUT', 'HSPT').
+        resid: residue number in the numbering of the reference chain (the
+            first chain listed in --chains), or the site's own number.
+        sites: the equivalent sites, one per chain that holds the residue, in
+            the order of --chains.
+    """
+    resname: str
+    resid: int
+    sites: Tuple[Site, ...]
+
+    @property
+    def chains(self) -> Tuple[str, ...]:
+        return tuple(site.chain for site in self.sites)
+
+    @property
+    def multistate(self) -> bool:
+        return self.sites[0].multistate
+
+
+def chain_offsets(sites: List[Site], chains: Sequence[str]) -> Dict[str, int]:
+    """
+    Residue-number offset of each chain relative to the first one.
+
+    The offset of a chain is the shift d that pairs the most of its residues
+    (resname, resid) with residues (resname, resid - d) of the first chain:
+    0 for chains numbered alike, 1000 for a copy numbered 1010, 1020, ...
+
+    Raises:
+        ValueError: if fewer than half of the residues of the smaller chain
+            pair up (the chains are not copies of one protein), or if several
+            offsets pair equally many residues and 0 is not one of them.
+    """
+    by_chain = {ch: [s for s in sites if s.chain == ch] for ch in chains}
+    ref = chains[0]
+    ref_resids = {}
+    for site in by_chain[ref]:
+        ref_resids.setdefault(site.resname, []).append(site.resid)
+
+    offsets = {ref: 0}
+    for ch in chains[1:]:
+        pairs = Counter(site.resid - r for site in by_chain[ch]
+                        for r in ref_resids.get(site.resname, ()))
+        best = max(pairs.values(), default=0)
+        tied = sorted(d for d, n in pairs.items() if n == best)
+        smaller = min(len(by_chain[ref]), len(by_chain[ch]))
+        if best == 0 or best < 0.5 * smaller:
+            raise ValueError(
+                f"--chains: chains {ref} and {ch} do not look like copies of one "
+                f"protein: at best {best} of the {smaller} titratable residues of "
+                f"the smaller chain pair up (same name, residue numbers shifted "
+                f"by a constant).")
+        if len(tied) > 1 and 0 not in tied:
+            raise ValueError(
+                f"--chains: cannot tell which residues of chain {ch} pair with "
+                f"those of chain {ref}: shifting the residue numbers by any of "
+                f"{tied} pairs {best} residues.")
+        offsets[ch] = 0 if 0 in tied else tied[0]
+    return offsets
+
+
+def build_groups(sites: List[Site], chains: Optional[Sequence[str]] = None) -> List[ResidueGroup]:
+    """
+    The residues reported in the results, in the order of the table.
+
+    Without ``chains``, every site is its own group. With ``chains`` (at least
+    two chains of the table), the sites of those chains are paired by residue
+    identity: the same group name and the same residue number once each
+    chain's numbering offset (chain_offsets) is removed. A residue missing from
+    some of the chains is grouped over the chains that have it, with a warning.
+    Sites of chains not listed stay groups of their own.
+
+    Raises:
+        ValueError: for fewer than two chains, a chain listed twice or not in
+            the table, or chains that cannot be paired (see chain_offsets).
+    """
+    if chains is None:
+        return [ResidueGroup(s.resname, s.resid, (s,)) for s in sites]
+
+    chains = [str(c) for c in chains]
+    present = list(dict.fromkeys(s.chain for s in sites))
+    if len(chains) < 2:
+        raise ValueError(
+            f"--chains needs at least two chains to pool (got: "
+            f"{' '.join(chains) or 'none'}). To analyse every chain on its own, "
+            f"leave --chains out.")
+    repeated = sorted({c for c in chains if chains.count(c) > 1})
+    if repeated:
+        raise ValueError(f"--chains lists chain {', '.join(repeated)} more than once.")
+    unknown = [c for c in chains if c not in present]
+    if unknown:
+        raise ValueError(
+            f"--chains: chain {', '.join(unknown)} is not in lambdareference.dat "
+            f"(its chains are {', '.join(repr(c) for c in present)}).")
+
+    offsets = chain_offsets(sites, chains)
+    rank = {c: i for i, c in enumerate(chains)}
+    members, order = {}, []          # pooled groups by key; keys and lone sites in table order
+    for site in sites:
+        if site.chain in rank:
+            key = (site.resname, site.resid - offsets[site.chain])
+            if key not in members:
+                members[key] = []
+                order.append(key)
+            members[key].append(site)
+        else:
+            order.append(site)
+
+    groups = []
+    for item in order:
+        if isinstance(item, Site):
+            groups.append(ResidueGroup(item.resname, item.resid, (item,)))
+        else:
+            group_sites = tuple(sorted(members[item], key=lambda s: rank[s.chain]))
+            groups.append(ResidueGroup(item[0], item[1], group_sites))
+
+    partial = [g for g in groups if set(g.chains) < set(chains)]
+    if partial:
+        shown = ", ".join(f"{g.resname} {g.resid} (chain {'+'.join(g.chains)})"
+                          for g in partial[:10])
+        more = f" and {len(partial) - 10} more" if len(partial) > 10 else ""
+        print(f"Warning: {len(partial)} residue(s) are not in every chain of "
+              f"--chains {' '.join(chains)}: {shown}{more}. Each is averaged over "
+              f"the chains that have it, on fewer samples than the other residues.",
+              flush=True)
+    unlisted = [c for c in present if c not in rank]
+    if unlisted:
+        print(f"Note: chain {', '.join(unlisted)} is not in --chains; its residues "
+              f"are analysed on their own.", flush=True)
+    return groups
+
+
+def group_fractions(group: ResidueGroup, replicas: Sequence[XVGData]) -> List[float]:
+    """
+    Protonated fraction of a group in every (replica, chain) sample, replica
+    by replica and chain by chain (NaN where undefined).
+    """
+    return [site_fraction(site, rep) for rep in replicas for site in group.sites]
 
 
 def resid2coordid(resid: int, lambda_ref: pd.DataFrame) -> int:

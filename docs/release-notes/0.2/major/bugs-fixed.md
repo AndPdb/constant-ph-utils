@@ -24,6 +24,41 @@ reported as undefined and left out of the mean and the standard error.
 
 Finding F25
 
+## Amber histidines are analysed as one residue
+
+The three states of an Amber histidine (`HIPT`) were analysed as three
+separate single-site residues: the fraction plots and the CSV showed three
+wrong values instead of its protonated fraction. `HIPT` is now handled like
+CHARMM's `HSPT`.
+
+Finding F17
+
+## `--chains` pairs the residues that are the same residue
+
+The chains were paired by position, so the result was only right when every
+chain listed had the same titratable residues in the same order:
+
+- a residue missing from the middle of a chain shifted every later pair, so
+  different residues were averaged together without notice;
+- residues present only in the second chain were dropped;
+- chains of different lengths, or a histidine present in one chain only,
+  crashed the run;
+- `--chains B A` crashed, and a third chain was ignored.
+
+Residues are now paired by name and number, allowing for a constant numbering
+offset per chain: see [New and improved features](features.md).
+
+Findings F09, F10, F13, F14, F15
+
+## Same-numbered residues of different chains are all analysed
+
+Without `--chains`, a histidine of a later chain with the same residue number
+as one of an earlier chain was left out of the protonation fractions, and the
+residues of different chains could not be told apart in the outputs. Every
+residue of every chain now gets its own result, labelled with its chain.
+
+Findings F20, C01
+
 ## Time axes show simulated time
 
 Time-series and convergence axes assumed one frame per ps: a 12 ns run written
@@ -86,14 +121,13 @@ no empty panels.
 
 Findings F12, F32
 
-## `--chains` with chains of different lengths
+## Invalid `--chains` lists are rejected with a clear message
 
-Chains with different numbers of titratable residues crashed with a KeyError.
-Residues at the end of the first chain without a counterpart in the second are
-now analysed from the first chain alone, with a warning, and chains whose
-residues do not pair up are rejected with an error naming the mismatch.
+A single chain, an unknown chain or a repeated chain crashed with an
+IndexError or a KeyError. They now stop the run before any data is loaded,
+with a message naming the problem.
 
-Commit d429bee
+Finding F11
 
 ## Clear errors for unusable XVG files
 

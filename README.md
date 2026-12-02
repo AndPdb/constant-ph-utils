@@ -243,7 +243,7 @@ usage: run_analysis.py [-h]
 | `--npz-output` | `False` | Save protonation data as `.npz` files |
 | `--threads` | `8` | Parallel worker processes for XVG loading |
 | `--xvg-rows` | `None` | Read at most this many rows per XVG file (truncates the trajectories; for quick tests only) |
-| `--chains` | `None` | Chain identifiers for homomeric systems (e.g. `A B`) |
+| `--chains` | `None` | Chains of a homomer to pool (e.g. `A B`): equivalent residues are paired by name and number; see [Multi-Chain Systems](#multi-chain-homomeric-systems) |
 | `--profile` | `False` | Enable cProfile profiling |
 | `--version` | | Print version number |
 
@@ -355,6 +355,10 @@ Where `{prefix}` is automatically derived by joining the parent directory names 
 | `build_sites(lambda_ref)` | Groups the rows into titratable `Site`s (chain, resid, resname, coordinates of states 1..k); validates multistate groups. |
 | `lambda_ids(sites)` | Maps each coordinate ID to its site number (the `lambda_N` of Debug panel titles). |
 | `resid2coordid(resid, lambda_ref)` | Converts a residue number to its coordinate ID using the lambda reference DataFrame. |
+| `ResidueGroup` | One residue as reported in the results: the equivalent `Site`s of the chains pooled together, or a single site; `resid` is in the numbering of the first chain listed. |
+| `chain_offsets(sites, chains)` | Residue-number offset of each chain relative to the first, found from the residues that pair up. |
+| `build_groups(sites, chains)` | The residues reported in the results: every site on its own, or, with `chains`, equivalent sites paired by residue identity (validates the chain list). |
+| `group_fractions(group, replicas)` | Protonated fraction of a group in every (replica, chain) sample. |
 
 ### plot.py
 
@@ -363,16 +367,16 @@ Where `{prefix}` is automatically derived by joining the parent directory names 
 | `PlotOptions(rows, cols, quality, single_letter, max_points)` | — | Layout and titles shared by the three overview grids below. A grid too small for its panels gets the rows it needs; `rows=None` sizes it to the panels. |
 | `plot_lambda_hist(xvg_data, sites, opts)` | `Figure` | Grid of λ-value histograms of one replica, one panel per λ coordinate (one per state for a histidine). |
 | `plot_protonation_timeseries(xvg_data, sites, opts, csv_path, npz_dir)` | `Figure` | Grid of running protonated fractions of one replica against simulated time (ns), one panel per site. |
-| `plot_protonation_convergence(xvg_data_list, sites, opts, chain_mapping, csv_path)` | `Figure` | Grid of mean ± SE over replicas of the running fraction against simulated time (ns), up to the end of the shortest replica; one panel per site. |
-| `plot_protonation_fraction(...)` | `list[fig]` | Publication-ready bar charts with one axis per residue type, showing mean ± SE bars plus one dot per replica. Uses `GridSpec` bin-packing so that all bars have equal physical width and small groups share a row; splits across multiple figures when there are more panels than fit. To fit all panels in one figure increase the `max_fig_height` constant. |
-| `single_residue_convergence(site, xvg_data_list, chain_mapping, single_letter)` | `Figure` | Convergence plot of one site (single-site residue or histidine), as in the convergence grid. |
+| `plot_protonation_convergence(replicas, groups, opts, csv_path)` | `Figure` | Grid of mean ± SE over every (replica, chain) sample of the running fraction against simulated time (ns), up to the end of the shortest replica; one panel per residue group. |
+| `plot_protonation_fraction(replicas, groups, ...)` | `list[fig]` | Publication-ready bar charts with one axis per residue type, showing mean ± SE bars plus one dot per (replica, chain) sample. Uses `GridSpec` bin-packing so that all bars have equal physical width and small groups share a row; splits across multiple figures when there are more panels than fit. To fit all panels in one figure increase the `max_fig_height` constant. |
+| `single_residue_convergence(group, replicas, single_letter, all_chains)` | `Figure` | Convergence plot of one residue group (single-site residue or histidine), as in the convergence grid. |
 
 **Helper functions:**
 
 | Function | Description |
 |---|---|
 | `_display_resname(resname, single_letter)` | Cleans residue names for labels (strips trailing `T`, converts `HSP`/`HIP` → `HIS`, optionally maps to one-letter codes, including `C` and `Y`). |
-| `_group_coordids_by_resname(coordids, lambda_ref)` | Groups coordinate IDs by residue type, preserving insertion order. |
+| `_group_name(group, single_letter, all_chains)` | Label of a residue group (`E20`, or `B:E70` when its chains are not all the chains of the results). |
 
 ---
 
@@ -380,17 +384,17 @@ Where `{prefix}` is automatically derived by joining the parent directory names 
 
 Histidine has three protonation micro-states in GROMACS constant-pH, each tracked by its own λ-coordinate:
 
-1. **HSP** (doubly protonated, charged)
-2. **HSD** (neutral, proton on Nδ)
-3. **HSE** (neutral, proton on Nε)
+1. **HSP** / **HIP** (doubly protonated, charged)
+2. **HSE** / **HIE** (neutral, proton on Nε)
+3. **HSD** / **HID** (neutral, proton on Nδ)
 
-The toolkit identifies histidines by checking for `resname == "HSPT"` in the lambda reference and always processes three consecutive coordinate IDs as a group. A histidine is counted as **protonated** when the HSP coordinate is > 0.8, and **deprotonated** when either HSD or HSE is > 0.8.
+in this order for both CHARMM36m (`HSPT`) and Amber (`HIPT`), as written by phbuilder. The toolkit reads the states of each residue from the second column of `lambdareference.dat`, so a histidine is one residue with three coordinates. It is counted as **protonated** when its state-1 coordinate is > 0.8, and **deprotonated** when the coordinate of state 2 or 3 is > 0.8.
 
 ---
 
 ## Multi-Chain (Homomeric) Systems
 
-For homomeric multimers (e.g. a homodimer), the same titratable residue appears in multiple chains with different coordinate IDs. Use `--chains` to enable multi-chain mode:
+For homomeric multimers (e.g. a homodimer), the same titratable residue appears in several chains, each with its own coordinate IDs. Use `--chains` to pool the equivalent residues of those chains:
 
 ```bash
 python run_analysis.py \
@@ -400,7 +404,12 @@ python run_analysis.py \
   --chains A B
 ```
 
-This groups coordinates by chain and builds an internal mapping so that statistics are computed correctly across both chains and replicas. The chain mapping logic may need to be adapted depending on the chain naming convention in your `lambdareference.dat`.
+- **Pairing.** Residues are paired by name and number. Each chain may be numbered with a constant offset from the first chain listed (e.g. `10, 20, …` and `1010, 1020, …`); the offset is found from the residues that pair up. Results use the numbering of the first chain listed. Any number of chains can be listed, in any order.
+- **Statistics.** Every chain of every replica is one sample: with 3 replicas and 2 chains, mean ± SE are taken over 6 values.
+- **Residues missing from some chains** are kept, averaged over the chains that have them, with a warning.
+- **Chains not listed** are analysed on their own.
+- **Checks.** The run stops with an error if fewer than two chains are listed, a chain is listed twice or is not in `lambdareference.dat`, fewer than half of the residues pair up, or two different offsets pair equally well.
+- **Outputs.** λ histograms and time series are written per replica and chain (`{MD}_{chain}_*.png`). In the convergence and fraction outputs, the `chain` column of the CSV files names the pooled chains (`A+B`), and the label of a residue missing from some chains is prefixed by the chains that have it (`B:E70`).
 
 ---
 

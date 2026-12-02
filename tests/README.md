@@ -211,12 +211,12 @@ can be inspected afterwards:
 | File | Tests | What it checks |
 |---|---|---|
 | [`test_harness.py`](test_harness.py) | 21 | **The tooling itself**, before anything is judged against it: see below. |
-| [`test_audit_units.py`](test_audit_units.py) | 19 | **The science at function level**, on in-memory data: see below. |
+| [`test_audit_units.py`](test_audit_units.py) | 30 | **The science at function level**, on in-memory data: see below. |
 | [`test_audit_cli.py`](test_audit_cli.py) | 10 | **End to end on synthetic systems**: see below. |
 | [`test_audit_golden.py`](test_audit_golden.py) (`slow`) | 5 | **The reference system** `reference_data/GTR1I_IF_cph6/` (GTR1/NPF2.10 at pH 6: 85 coordinates, 77 sites, three replicas of ~564, ~404 and ~512 ns every 100 ps; see [`reference_data/README.md`](reference_data/README.md)): see below. |
 | [`test_findings_loading.py`](test_findings_loading.py) | 8 | **Regression tests** for the input-reading bugs F02–F07 and F53, all fixed (they started as `known_bug` specs: see [Known bugs](#known-bugs)). |
-| [`test_findings_multichain.py`](test_findings_multichain.py) | 12 | **Known bugs** of multi-chain systems (F09–F11, F13–F15, F20, C01), and regression tests for the fixed F12, F16 and F32. |
-| [`test_findings_histidine_stats.py`](test_findings_histidine_stats.py) | 5 | **Known bug** F17 of Amber histidines, and regression tests for the fixed F18, F19 and F25. |
+| [`test_findings_multichain.py`](test_findings_multichain.py) | 12 | **Regression tests** for the multi-chain bugs F09–F16, F20, F32 and C01, all fixed. |
+| [`test_findings_histidine_stats.py`](test_findings_histidine_stats.py) | 5 | **Regression tests** for the histidine and statistics bugs F17–F19 and F25, all fixed. |
 | [`test_findings_cli_plots.py`](test_findings_cli_plots.py) | 15 | **Known bugs** of the command line and the plots (F35–F38, C04), and regression tests for the fixed F01, F28–F31, F34 and C03. |
 
 **`test_harness.py`** checks that:
@@ -241,6 +241,9 @@ can be inspected afterwards:
 - `calculate_fractions` and `calculate_histidine_fractions` bit-identical to the truth and the reference;
 - state 1 being the protonated histidine state;
 - `XVGData` reading exactly what is in the files;
+- which residues of a homomer are pooled (`build_groups`, `chain_offsets`):
+  pairing by residue identity with per-chain numbering offsets, residues
+  missing from some chains, chains not listed, ties and invalid chain lists;
 - residue labels.
 
 **`test_audit_cli.py`** checks that:
@@ -283,8 +286,8 @@ So `pytest -ra` lists the open bugs, with their finding IDs, as `XFAIL` lines.
 When a bug is fixed, its marker is removed in the fixing commit and the test stays
 as a regression test; the table below lists the bugs that are still open.
 
-Fixed so far: C03, F01, F02, F03, F04, F05, F06, F07, F12, F16, F18, F19, F25,
-F28, F29, F30, F31, F32, F34, F53.
+Fixed so far: C01, C03, F01, F02, F03, F04, F05, F06, F07, F09, F10, F11, F12,
+F13, F14, F15, F16, F17, F18, F19, F20, F25, F28, F29, F30, F31, F32, F34, F53.
 
 When the bug's symptom is itself an exception (e.g. a `TypeError` from a
 function call), wrap the call in `no_crash(TypeError, fn, ...)`. That exact
@@ -298,15 +301,6 @@ code with the fix it must pass.
 
 | File | Findings | Expected behaviour |
 |---|---|---|
-| `test_findings_multichain.py` | F09 | a histidine present in one chain only is analysed from that chain |
-| | F10 | `--chains A B C` uses all three chains |
-| | F11 | an invalid `--chains` list (one chain, unknown chain) is rejected with a clear message |
-| | F13 | `--chains` works whichever chain comes first |
-| | F14 | a residue present only in the second chain is kept |
-| | F15 | chains are paired by residue identity, not by position (a gap in the middle is fine) |
-| | F20 | without `--chains`, same-numbered histidines of different chains are both analysed |
-| | C01 | outputs identify the chain of every residue (CSV `chain` column, distinct NPZ files) |
-| `test_findings_histidine_stats.py` | F17 | Amber `HIPT` histidines are one multistate residue (in the fraction outputs) |
 | `test_findings_cli_plots.py` | F35 | replica folders without a parent work, and siblings in one parent get distinct outputs |
 | | F36 | every NPZ file is written inside `--dir-plot`, never in the working directory or the input folders |
 | | F38 | a missing `--dir-plot` folder, including missing parents, is created |
@@ -316,7 +310,7 @@ code with the fix it must pass.
 Output contract assumed by these specs: with `--chains`, a residue paired across
 chains is reported in **one** (pooled) row; λ histograms stay one panel per λ
 coordinate, while time series, convergence and fractions are one per residue.
-Multi-chain statistics follow the current tool (every chain of every replica is
+Multi-chain statistics follow origin/main's tool (every chain of every replica is
 one sample); the choice of estimator is deliberately not pinned (findings F23 and F24
 wait for that decision). F37 needs a single replica, so its test is the one deliberate exception to the
 three-replica rule.

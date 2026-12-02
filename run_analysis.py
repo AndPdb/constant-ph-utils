@@ -51,81 +51,52 @@ def main(args):
         os.path.join(LAMBDAREF_PATH, 'lambdareference.dat'))
     sites = build_sites(lambda_ref)
 
-    # In case of multiple homomeric chains
-    if CHAINS is not None:
-        lambda_ref_chains = lambda_ref.groupby('chain')
-        # This should be adapted case by case, depending on the chain names in the lambda reference and the desired mapping
-        coords_ref = lambda_ref_chains.groups[CHAINS[0]]+1
-        coords_map = lambda_ref_chains.groups[CHAINS[1]]+1
-        mapping = dict(zip(coords_ref, coords_map))
+    # The residues reported in the results: with --chains, the equivalent
+    # sites of those chains are paired by residue identity and pooled
+    groups = build_groups(sites, CHAINS)
+    all_chains = list(dict.fromkeys(s.chain for s in sites))
 
-        # Cheap sanity check on the pairing above: zip() aligns the two chains
-        # by position, which is only meaningful if paired rows describe the
-        # same residue. Fail here rather than silently averaging different
-        # residues together, or crashing later inside the plotting routines.
-        resid_offset = None
-        for cid_ref, cid_map in mapping.items():
-            row_ref = lambda_ref.iloc[cid_ref-1]
-            row_map = lambda_ref.iloc[cid_map-1]
+    # --res-ids: find each residue before any data is loaded
+    res_groups = []
+    for res_id in (RES_IDS or []):
+        matches = [g for g in groups if g.resid == res_id]
+        if not matches:
+            raise ValueError(
+                f"--res-ids {res_id}: no titratable residue numbered {res_id} in "
+                f"lambdareference.dat" + (f" (with --chains, use the numbering of "
+                                          f"chain {CHAINS[0]})" if CHAINS else "") + ".")
+        if len(matches) > 1:
+            print(f"Note: --res-ids {res_id} matches {len(matches)} residues ("
+                  + ", ".join(f"chain {'+'.join(g.chains)}" for g in matches)
+                  + f"); plotting chain {'+'.join(matches[0].chains)}.", flush=True)
+        res_groups.append((res_id, matches[0]))
 
-            if row_ref['resname'] != row_map['resname']:
-                raise ValueError(
-                    f"Chain mapping mismatch: coord {cid_ref} is "
-                    f"{row_ref['resname']}{row_ref['resid']} (chain {row_ref['chain']}) "
-                    f"but is paired with coord {cid_map}, "
-                    f"{row_map['resname']}{row_map['resid']} (chain {row_map['chain']}). "
-                    f"Chains {CHAINS[0]} and {CHAINS[1]} are not aligned "
-                    f"position-by-position; check lambdareference.dat.")
- 
-            offset = int(row_map['resid']) - int(row_ref['resid'])
-            if resid_offset is None:
-                resid_offset = offset
-            elif offset != resid_offset:
-                raise ValueError(
-                    f"Chain mapping mismatch: coord {cid_ref} -> {cid_map} has a "
-                    f"resid offset of {offset}, but the first pair had "
-                    f"{resid_offset}. An extra or missing titratable residue in "
-                    f"the middle of a chain shifts every later pairing; "
-                    f"check lambdareference.dat.")
-
-        # Chains of unequal length: zip() drops the trailing coordinates of the
-        # longer chain. Those residues are analysed on chain CHAINS[0] alone.
-        unpaired = [cid for cid in coords_ref if cid not in mapping]
-        if unpaired:
-            print(f"Warning: {len(unpaired)} coordinate(s) of chain {CHAINS[0]} "
-                  f"have no equivalent in chain {CHAINS[1]}: " +
-                  ", ".join(f"{lambda_ref.iloc[cid-1]['resname']}"
-                            f"{lambda_ref.iloc[cid-1]['resid']} (coord {cid})"
-                            for cid in unpaired) +
-                  f". These are averaged over chain {CHAINS[0]} only, so they "
-                  f"rest on half as many samples as the paired residues.",
-                  flush=True)
-
-    # In case of single chain
+    # Figures per replica: all sites, or one figure per chain with --chains
+    # (the listed chains first, then any other chain of the table)
+    if CHAINS is None:
+        panels = [(None, sites)]
     else:
-        mapping = {}
+        order = [str(c) for c in CHAINS]
+        order += [c for c in all_chains if c not in order]
+        panels = [(c, [s for s in sites if s.chain == c]) for c in order]
 
-    # Load XVGdata for each path and chain: one entry per loaded (replica,
-    # chain), with its output label, its data and the sites it holds
+    # Load the XVG data of each replica once, with every site; one figure
+    # entry per (replica, chain), with its output label, its data and its sites
     print("Loading XVG data", flush=True)
 
-    runs = []
+    replicas, runs = [], []
     for path in PATHS_MD:
         if not os.path.exists(path):
             raise FileNotFoundError(
                 f"Directory {path} does not exist. Please check the path and try again.")
 
         title = path.rstrip("/").split("/")[-2]
-        for chain in (CHAINS if CHAINS is not None else [None]):
-            if chain is None:
-                label, run_sites = title, sites
-            else:
-                label = f"{title}_{chain}"
-                run_sites = [s for s in sites if s.chain == str(chain)]
-            data = XVGData(path, coordids=[c for s in run_sites for c in s.coords],
-                           num_rows=XVG_ROWS, num_threads=THREADS, verbose=VERBOSE)
-            runs.append((label, data, run_sites))
-    xvg_data_list = [data for _, data, _ in runs]
+        data = XVGData(path, coordids=[c for s in sites for c in s.coords],
+                       num_rows=XVG_ROWS, num_threads=THREADS, verbose=VERBOSE)
+        replicas.append(data)
+        for chain, panel_sites in panels:
+            label = title if chain is None else f"{title}_{chain}"
+            runs.append((label, data, panel_sites))
 
     # Overview lambda distributions
     print("Plotting lambda distributions", flush=True)
@@ -147,12 +118,12 @@ def main(args):
 
     if RUN_TYPE == "Publication":     # In case we have replicas
 
-        # ## Protonation convergence: the sites of the first chain, every
-        # chain of every replica pooled through the chain mapping
+        # ## Protonation convergence: one panel per residue group, every
+        # chain of every replica pooled
         print("Plotting protonation convergence", flush=True)
 
         fig = plot_protonation_convergence(
-            xvg_data_list, runs[0][2], opts, chain_mapping=mapping,
+            replicas, groups, opts,
             csv_path=(os.path.join(CSV_OUTPUT, "protonation_convergence.csv")
                       if CSV_OUTPUT else None))
         fig.savefig(os.path.join(
@@ -163,7 +134,7 @@ def main(args):
         print("Plotting protonation fractions", flush=True)
 
         figures = plot_protonation_fraction(
-            xvg_data_list, lambda_ref, chain_mapping=mapping,
+            replicas, groups,
             npz_output=NPZ_OUTPUT,  single_letter=SINGLE_LETTER,
             show_replicas=SHOW_REPLICAS, csv_output=CSV_OUTPUT)
         for i, fig in enumerate(figures):
@@ -176,11 +147,9 @@ def main(args):
         if RES_IDS:
             print("Plotting single-residue convergence", flush=True)
 
-            site_of = {coord: site for site in sites for coord in site.coords}
-            for res_id in RES_IDS:
-                site = site_of[resid2coordid(res_id, lambda_ref)]
+            for res_id, group in res_groups:
                 fig = single_residue_convergence(
-                    site, xvg_data_list, chain_mapping=mapping, single_letter=SINGLE_LETTER)
+                    group, replicas, single_letter=SINGLE_LETTER, all_chains=all_chains)
                 fig.savefig(os.path.join(
                     OUTPUT_DIR_PLOT, f"Res_{res_id}.png"), dpi=300)
                 plt.close(fig)
@@ -251,7 +220,9 @@ if __name__ == "__main__":
 
     # --- Multi-chain ---
     parser.add_argument('--chains', nargs='+', default=None,
-                        help="Chain identifiers for homomeric systems (e.g. A B)")
+                        help="Chains of a homomer to pool (e.g. A B): residues "
+                             "are paired by name and number, allowing for a "
+                             "constant numbering offset per chain")
 
     # --- Profiling ---
     parser.add_argument('--profile', action='store_true',
