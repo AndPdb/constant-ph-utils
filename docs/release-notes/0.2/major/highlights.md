@@ -26,7 +26,8 @@ what you can expect, with more detail on the pages linked from the
 - **Histidines are one residue everywhere**, CHARMM (`HSPT`) and Amber (`HIPT`)
   alike, and `--res-ids` works for histidines.
 - **An installable package.** `pip install .` installs the `cph-analysis`
-  command and the `constant_ph_utils` Python package.
+  command and the `constant_ph_utils` Python package. `python run_analysis.py`
+  becomes `cph-analysis`, or `python run.py` without installing.
 - **A test suite** checks every number the tool writes against an independent
   implementation, on synthetic systems with known answers and on a bundled
   reference system.

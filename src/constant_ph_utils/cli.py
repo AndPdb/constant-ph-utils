@@ -1,7 +1,7 @@
 # PYTHON_ARGCOMPLETE_OK
 """
 Command line of constant-ph-utils: ``cph-analysis``, ``python -m
-constant_ph_utils`` or ``python run_analysis.py`` from a checkout.
+constant_ph_utils`` or ``python run.py`` from a checkout.
 
 Copyright (C) 2026  Andrea Pasquadibisceglie
 Licensed under GPL-3.0-or-later; see LICENSE for the full text.

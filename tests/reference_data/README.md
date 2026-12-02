@@ -13,7 +13,7 @@ They are the input data of the examples in the main [README](../../README.md) an
 Run the analysis on a reference system from the repository root, e.g.:
 
 ```bash
-python run_analysis.py \
+cph-analysis \
   --lambdaref-path tests/reference_data/GTR1I_IF_cph6/ \
   --paths-md tests/reference_data/GTR1I_IF_cph6/MD1/analysis tests/reference_data/GTR1I_IF_cph6/MD2/analysis tests/reference_data/GTR1I_IF_cph6/MD3/analysis \
   --dir-plot plots/

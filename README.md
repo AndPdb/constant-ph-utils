@@ -77,7 +77,7 @@ conda activate constant-ph-utils
 pip install -e .
 ```
 
-Without installing the package, `python run_analysis.py` runs the same analysis
+Without installing the package, `python run.py` runs the same analysis
 from the repository folder, once the requirements are installed
 (`pip install -r requirements.txt`).
 
@@ -108,7 +108,7 @@ cph-analysis \
 
 - `--lambdaref-path` is the folder of phbuilder's `lambdareference.dat`, and `--paths-md` gives one folder per replica, holding its XVG files: see [Input files](docs/user-guide/input-files.md).
 - This runs in `Publication` mode (the default): λ histograms and time series of each replica, then convergence plots and protonation-fraction bar charts over the replicas. In case of a **single trajectory**, add `--run-type Debug`.
-- `python run_analysis.py` (from the repository folder, without installing) and `python -m constant_ph_utils` take the same options.
+- `python run.py` (from the repository folder, without installing) and `python -m constant_ph_utils` take the same options.
 - Every option is described in [Running the analysis](docs/user-guide/running.md), and every figure and CSV column in [Output files](docs/user-guide/output-files.md). For homodimers and other homomers, see [Homomers](docs/user-guide/multi-chain.md).
 
 ---
@@ -139,7 +139,7 @@ constant-ph-utils/
 ├── README.md
 ├── requirements-dev.txt         # Requirements of the tests, without installing the package
 ├── requirements.txt             # Requirements, without installing the package
-└── run_analysis.py              # Runs the analysis from a checkout, without installing
+└── run.py                       # Runs the analysis from a checkout, without installing
 ```
 
 ---

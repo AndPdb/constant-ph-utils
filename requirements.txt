@@ -1,5 +1,5 @@
 # constant-ph-utils runtime dependencies, to run it from a checkout without
-# installing the package (python run_analysis.py). Requires Python >= 3.10.
+# installing the package (python run.py). Requires Python >= 3.10.
 # Installing the package (pip install .) installs them too: keep this file in
 # step with the dependencies in pyproject.toml.
 #   pip install -r requirements.txt

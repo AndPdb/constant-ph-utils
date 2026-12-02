@@ -2,7 +2,7 @@
 # PYTHON_ARGCOMPLETE_OK
 """
 Run constant-ph-utils from a checkout, without installing it:
-``python run_analysis.py ...`` is the same as ``cph-analysis ...``.
+``python run.py ...`` is the same as ``cph-analysis ...``.
 
 Copyright (C) 2026  Andrea Pasquadibisceglie
 Licensed under GPL-3.0-or-later; see LICENSE for the full text.

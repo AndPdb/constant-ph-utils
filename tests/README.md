@@ -192,7 +192,7 @@ would, but inside the test process, so the figures can be inspected afterwards:
   name in its messages).
 - The working directory is `cwd`, and the **real worker processes** load the
   XVGs. The other ways to start the program, `python -m constant_ph_utils` and
-  the checkout's `run_analysis.py`, are run as subprocesses by
+  the checkout's `run.py`, are run as subprocesses by
   `test_entry_points_run_the_command_line`.
 - **Figures:** every saved figure is recorded under its file name and really
   rendered. `render=False` skips drawing but still validates the format and
@@ -298,7 +298,7 @@ would, but inside the test process, so the figures can be inspected afterwards:
 - bad inputs (missing replica folders or table, a replica given twice,
   `--threads 0`) stop the run before any data is loaded;
 - without `--plot-rows`, each grid has exactly the rows its panels need;
-- `python -m constant_ph_utils` and the checkout's `run_analysis.py` run the
+- `python -m constant_ph_utils` and the checkout's `run.py` run the
   command line, the command and version that `pyproject.toml` declares name
   real objects, and the analysis API imports without loading matplotlib.
 

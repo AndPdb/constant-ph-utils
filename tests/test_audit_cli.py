@@ -418,12 +418,12 @@ def test_grid_rows_follow_the_panels_by_default(tmp_path):
 ROOT = Path(__file__).resolve().parents[1]
 
 
-@pytest.mark.parametrize("command", [["-m", "constant_ph_utils"], [str(ROOT / "run_analysis.py")]],
-                         ids=["python -m constant_ph_utils", "run_analysis.py"])
+@pytest.mark.parametrize("command", [["-m", "constant_ph_utils"], [str(ROOT / "run.py")]],
+                         ids=["python -m constant_ph_utils", "run.py"])
 def test_entry_points_run_the_command_line(tmp_path, command):
     """
     `python -m constant_ph_utils` (with the package importable) and the
-    checkout's run_analysis.py (without installing, from any folder) run the
+    checkout's run.py (without installing, from any folder) run the
     command line of cph-analysis.
     """
     env = {**os.environ, "PYTHONPATH": str(ROOT / "src")} if command[0] == "-m" else None

@@ -9,8 +9,8 @@
 `pip install .` in the repository folder installs constant-ph-utils with its
 requirements and the `cph-analysis` command, which takes the options of
 `run_analysis.py` and works from any folder; `python -m constant_ph_utils` does
-the same. `python run_analysis.py` still runs the analysis from the repository
-folder without installing the package. The optional `completion` extra
+the same. `python run.py` runs the analysis from the repository folder without
+installing the package. The optional `completion` extra
 (`pip install ".[completion]"`) adds shell tab-completion of the options.
 
 ## CSV export of the plotted data

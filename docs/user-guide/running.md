@@ -19,8 +19,8 @@ paths are relative to the folder you run it from. Two other ways to run the
 same analysis take the same options:
 
 - `python -m constant_ph_utils`, with the package installed;
-- `python run_analysis.py` from the repository folder, or
-  `python /path/to/constant-ph-utils/run_analysis.py` from anywhere, without
+- `python run.py` from the repository folder, or
+  `python /path/to/constant-ph-utils/run.py` from anywhere, without
   installing the package (its requirements must be installed).
 
 ## Run types
