@@ -3,8 +3,8 @@
 Each subfolder of `tests/reference_data/` is one self-contained reference system: a
 `lambdareference.dat` and one `analysis/` folder of `cphmd-coord-N.xvg` files
 per replica, in the layout written by phbuilder and `gmx cphmd -numplot 1`.
-They are the input data of the examples in the main [README](../../README.md) and of
-the golden test of the [test suite](../README.md).
+They are the input data of the examples in the main [README](../../README.md) and the
+[user guide](../../docs/user-guide/README.md), and of the golden test of the [test suite](../README.md).
 
 | Folder | System | pH | Replicas | Sites | Source |
 |---|---|---|---|---|---|
@@ -13,7 +13,6 @@ the golden test of the [test suite](../README.md).
 Run the analysis on a reference system from the repository root, e.g.:
 
 ```bash
-mkdir -p plots
 python run_analysis.py \
   --lambdaref-path tests/reference_data/GTR1I_IF_cph6/ \
   --paths-md tests/reference_data/GTR1I_IF_cph6/MD1/analysis tests/reference_data/GTR1I_IF_cph6/MD2/analysis tests/reference_data/GTR1I_IF_cph6/MD3/analysis \

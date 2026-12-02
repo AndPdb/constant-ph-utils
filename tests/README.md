@@ -7,8 +7,8 @@ exactly**. They also record every known bug as an executable specification
 that must turn green when the bug is fixed.
 
 The reference systems in [`reference_data/`](reference_data/) (see its README) are the
-input data of the examples in the tool's README; `reference_data/GTR1I_IF_cph6/` is also
-used here by the slow "golden" test.
+input data of the examples in the tool's README and [user guide](../docs/user-guide/README.md);
+`reference_data/GTR1I_IF_cph6/` is also used here by the slow "golden" test.
 
 ## Running the tests
 

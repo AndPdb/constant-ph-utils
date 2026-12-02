@@ -1,0 +1,209 @@
+# Output files
+
+A run writes its figures to `--dir-plot`, the numbers behind them to
+`--csv-output` if given, and each residue's statistics to NPZ files with
+`--npz-output`. Every folder is created if missing.
+
+## Replica names
+
+Each replica is named after its folder in `--paths-md`, and the names are used
+in file names and in the CSV columns:
+
+1. a trailing `analysis` folder is skipped;
+2. trailing folders that every replica shares are skipped;
+3. the shortest end of the path that tells the replicas apart is used, its
+   folders joined by `-`.
+
+| `--paths-md` | Names |
+|---|---|
+| `MD1/analysis MD2/analysis MD3/analysis` | `MD1`, `MD2`, `MD3` |
+| `MD1 MD2 MD3` | `MD1`, `MD2`, `MD3` |
+| `pH7/MD1 pH7/MD2` | `MD1`, `MD2` |
+| `pH7/MD1 pH8/MD1` | `pH7`, `pH8` |
+| `pH7/MD1 pH8/MD1 pH8/MD2` | `pH7-MD1`, `pH8-MD1`, `pH8-MD2` |
+
+Below, `{MD}` is a replica's name and `{prefix}` joins the names of all
+replicas, e.g. `MD1-MD2-MD3`.
+
+## Figures
+
+| File | Made | Contents |
+|---|---|---|
+| `{MD}_histograms.png` | always | [λ histograms](#λ-histograms) of one replica |
+| `{MD}_timeseries.png` | always | [Protonation time series](#protonation-time-series) of one replica |
+| `{prefix}_convergence.png` | `Publication` runs | [Convergence](#convergence) over replicas |
+| `{prefix}_protonfraction.png`, or `_1.png`, `_2.png`, … for several pages | `Publication` runs | [Protonation fractions](#protonation-fractions) |
+| `Res_{N}.png` | `Publication` runs with `--res-ids` | [Convergence of one residue](#convergence-of-one-residue) |
+| `{prefix}_convergence_chains.png`, `{prefix}_protonfraction_chains….png`, `Res_{N}_chains.png` | with `--chains` and `--chain-plots separate` or `both` | The same, with one bar or curve per chain |
+
+With `--chains`, the histograms and time series are drawn per replica and
+chain, as `{MD}_{chain}_histograms.png` and `{MD}_{chain}_timeseries.png`: the
+chains listed first, then any other chain of the table. Without `--chains`, a
+figure holds every chain.
+
+### Residue labels
+
+With `--plot-type Publication`, and always in the fraction charts and the
+single-residue plots, residues are labelled by one-letter code and number
+(`E75`; `Glu75` with `--no-single-letter`). Histidines are `H` (`His`)
+whatever their state names. A chain prefix is added where the chain is not
+obvious:
+
+- `A:E20`, when a figure holds residues of several chains that are not pooled;
+- `B:E70`, for a residue of `--chains A B` that only chain B has;
+- `A+B:E20`, for a pooled residue when the results also hold chains that are
+  not listed in `--chains`.
+
+With `--plot-type Debug`, the panels of the grids are titled with the
+coordinate and site numbers, e.g. `coord_12-lambda_9` (coordinate 12 is the
+9th site), or `coord_11-13-lambda_8` for a histidine's time series.
+
+### λ histograms
+
+The distribution of λ over the frames of one replica, one panel per λ
+coordinate: a histidine has three panels, titled `state 1`, `state 2` and
+`state 3` with `--plot-type Publication`. A well-sampled single-site group has
+its frames near 0 (protonated) and 1 (deprotonated); frames between 0.2 and
+0.8 are not counted in the fractions.
+
+### Protonation time series
+
+The running protonated fraction of each residue in one replica: the fraction
+of the assigned frames (protonated or deprotonated) from the first frame up to
+each time, against the simulated time of the XVG files in ns. A histidine has
+one panel. The last point of each curve is the replica's protonated fraction.
+
+### Convergence
+
+One panel per residue: the mean over replicas of the running protonated
+fraction (line) ± its standard error (band), against the time elapsed since
+the start of each replica, up to the end of the shortest. The dashed line is
+the mean over the full runs, the value of the bar chart: a converged curve
+levels off and meets it. The subtitle states how the statistics are made.
+
+With `--chain-plots separate` or `both`, each panel has one curve per chain,
+in the chain's colour, each with its own dashed full-run mean.
+
+### Protonation fractions
+
+Publication-ready bar charts of the protonated fraction of every residue:
+
+- each bar is the mean over replicas, with ± SE error bars and its value
+  written above it;
+- each dot is one replica's value (hidden with `--no-replica-dots`); a replica
+  with an undefined fraction has no dot;
+- residues of one type share an axis, in the order of `lambdareference.dat`;
+  an axis holds at most 25 residues (fewer with per-chain bars), and a type
+  with more continues on the next axis;
+- pages are 180 mm wide and at most 170 mm tall; a residue type with more rows
+  than a page continues on the next page;
+- a caption above each page states how the statistics are made.
+
+With `--chain-plots separate` or `both`, the chains of each residue are drawn
+side by side, in the chains' colours, each bar being that chain's mean ± SE
+over replicas.
+
+### Convergence of one residue
+
+`Res_{N}.png` is the convergence panel of residue `N` as its own figure,
+titled with the residue and the number of replicas, e.g.
+`Convergence E75 (n = 3 replicas)`.
+
+## CSV files
+
+With `--csv-output DIR`, the numbers behind the figures are written to `DIR`.
+They are comma-separated, with a header row and full precision; an empty cell
+is an undefined value. The `chain` column holds the chains of a residue,
+joined by `+` when they are pooled (`A+B` with `--chains A B`), and is empty
+when the table has no chain identifiers. With `--chains`, `resid` is in the
+numbering of the first chain listed.
+
+Curves are exported at the points drawn: about 2000 per curve, always
+including the last frame (see [Memory and run time](running.md#memory-and-run-time)).
+
+| File | Made | One row per |
+|---|---|---|
+| [`{MD}_protonation_timeseries.csv`](#md_protonation_timeseriescsv) | always | residue and plotted frame of one replica |
+| [`protonation_convergence.csv`](#protonation_convergencecsv) | `Publication` runs | residue and plotted time |
+| [`protonation_convergence_chains.csv`](#protonation_convergence_chainscsv) | `Publication` runs with `--chains` | residue, chain and plotted time |
+| [`protonation_fractions.csv`](#protonation_fractionscsv) | `Publication` runs | residue |
+| [`protonation_fractions_long.csv`](#protonation_fractions_longcsv) | `Publication` runs | residue, replica and chain |
+
+With `--chains`, the time series are written per replica and chain, as
+`{MD}_{chain}_protonation_timeseries.csv`. The CSV files hold the averaged and
+the per-chain values whatever `--chain-plots` is.
+
+### `{MD}_protonation_timeseries.csv`
+
+| Column | Contents |
+|---|---|
+| `chain`, `resname`, `resid` | The residue |
+| `frame` | Frame index in the replica, from 0 |
+| `time_ps` | Simulated time of the frame (ps), as in the XVG files |
+| `prot_fraction` | Running protonated fraction up to this frame; empty before the first assigned frame |
+
+### `protonation_convergence.csv`
+
+| Column | Contents |
+|---|---|
+| `chain`, `resname`, `resid` | The residue |
+| `frame` | Frame index in the shortest replica, from 0 |
+| `time_ps` | Time elapsed since the start of the replicas (ps) |
+| `prot_mean` | Mean over replicas of the running protonated fraction |
+| `prot_se` | Its standard error; empty where fewer than two replicas are defined |
+| `n` | Number of replicas defined at this time |
+
+### `protonation_convergence_chains.csv`
+
+The columns of `protonation_convergence.csv`, plus `sample_chain` after
+`chain`: the values are those of chain `sample_chain` alone, over replicas.
+
+### `protonation_fractions.csv`
+
+| Column | Contents |
+|---|---|
+| `chain`, `resname`, `resid` | The residue |
+| `prot_avg` | Mean protonated fraction over replicas |
+| `prot_se` | Standard error of the mean, std / √n with n − 1 in the std; empty for n < 2 |
+| `n` | Number of replicas with a defined fraction |
+| `df` | Degrees of freedom of the standard error, n − 1 |
+| `ci95_low`, `ci95_high` | 95 % confidence interval, mean ± t(0.975, n − 1) · SE; not clipped to [0, 1]; empty for n < 2 |
+| one column per replica, e.g. `MD1` | That replica's protonated fraction (with `--chains`, the mean of its chains); empty if undefined |
+| `{X}_avg`, `{X}_se` | With `--chains`, for each chain `X`: its own mean and standard error over replicas |
+| `{X}_diff` | With `--chains`: the mean over replicas of chain `X` minus the mean of the other chains |
+| `chains_differ` | With `--chains`: the chains flagged as different (`A`, or `A+B`), empty if none; see [Chain differences](multi-chain.md#chain-differences) |
+
+How these are computed is described in
+[Statistics over replicas](../reference-manual/statistics.md).
+
+### `protonation_fractions_long.csv`
+
+Every fraction the statistics are made from, for your own analyses:
+
+| Column | Contents |
+|---|---|
+| `chain`, `resname`, `resid` | The residue, as in `protonation_fractions.csv` |
+| `replica` | The replica's name |
+| `sample_chain` | The chain of this value |
+| `prot_fraction` | The protonated fraction of the residue in this replica and chain; empty if undefined |
+
+## NPZ files
+
+With `--npz-output`, a `Publication` run saves each residue's statistics in
+`<dir-plot>/npz_protfrac/{resname}_{resid}_protonation_fraction.npz`, with the
+chain prefix of the [residue labels](#residue-labels) when there is one
+(`A_GLUT_20_…`, `B_GLUT_70_…`). Each file holds:
+
+| Key | Contents |
+|---|---|
+| `res_prot_avg`, `res_prot_se`, `n` | Mean, standard error and number of replicas, as in `protonation_fractions.csv` |
+| `replica_values` | Each replica's fraction (the mean of its chains) |
+| `values` | The fraction of each replica (rows) and chain (columns) |
+| `chains` | The chains of the columns of `values` |
+
+```python
+import numpy as np
+
+d = np.load("plots/npz_protfrac/GLUT_75_protonation_fraction.npz")
+print(d["res_prot_avg"], d["res_prot_se"], d["n"])
+```

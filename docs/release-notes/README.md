@@ -68,4 +68,7 @@ the order of the table.
   run_analysis.py and the plots", "Fixes that affect portability" and
   "Miscellaneous".
 - **At release time**, replace the "has not been released yet" sentence of
-  `highlights.md` with the release date.
+  `highlights.md` with the release date, and add the same date as
+  `date-released` in `CITATION.cff`. The version number (`__version__` in
+  `analyses.py`, `version` in `CITATION.cff`) is raised when work on a
+  release starts.
