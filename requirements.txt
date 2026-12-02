@@ -4,7 +4,7 @@
 
 numpy>=1.23        # np.loadtxt max_rows ignores comment lines
 pandas>=1.3
-matplotlib>=3.6        # bar_label with undefined error bars (one replica)
+matplotlib>=3.5        # the first with wheels for Python 3.10
 
 # Optional: shell tab-completion for run_analysis.py flags.
 # The CLI runs fine without it.
