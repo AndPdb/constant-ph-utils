@@ -1,0 +1,22 @@
+<!-- Note to developers: one bullet per major change, details on the other pages.
+     See ../../README.md#writing-release-notes. -->
+
+# Highlights
+
+constant-ph-utils 0.2 has not been released yet. Here are the highlights of
+what you can expect, with more detail on the pages linked from the
+[release notes](../../README.md):
+
+- **No silent limits on the data.** Every frame of every trajectory is read
+  (trajectories were cut at 2 million frames), and a replica in which a residue
+  never reaches a defined state is left out of the statistics instead of
+  counting as 0.
+- **Time axes in simulated time.** Time-series and convergence plots show ns of
+  simulated time, whatever the output spacing and the length of the run.
+- **CSV export.** Every number behind the figures can be written to CSV files
+  with `--csv-output`.
+- **Histidines are one residue in every plot**, and `--res-ids` works for
+  histidines.
+- **A test suite** checks every number the tool writes against an independent
+  implementation, on synthetic systems with known answers and on a bundled
+  reference system.

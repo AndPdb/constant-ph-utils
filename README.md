@@ -44,12 +44,16 @@ This toolkit loads those files in parallel, classifies frames as protonated (λ 
 
 All plots support both a `Debug` mode (coordinate IDs in titles) and a `Publication` mode (residue names, clean styling).
 
+What changed in each release is described in the [release notes](docs/release-notes/README.md).
+
 ---
 
 ## Repository Structure
 
 ```
 constant-ph-utils/
+├── docs/                        # Documentation (see docs/README.md)
+│   └── release-notes/           # What changed in each release
 ├── tests/                       # Audit test suite (see tests/README.md)
 │   └── reference_data/          # Reference systems for the examples and tests (see its README)
 ├── analyses.py                  # Data loading, statistics, time series

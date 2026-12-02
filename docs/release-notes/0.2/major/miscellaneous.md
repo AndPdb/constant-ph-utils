@@ -1,0 +1,33 @@
+<!-- Note to developers: one "## <what changed>" entry per change, then what it
+     means for users, then the reference line (Finding Fxx, a pull request or a
+     commit). See ../../README.md#writing-release-notes. -->
+
+# Miscellaneous
+
+## Automated test suite
+
+`tests/` holds a pytest suite: install `requirements-dev.txt` and run `pytest`.
+It checks every number the tool writes against an independent reference
+implementation, on synthetic systems whose fractions are known exactly and on
+the bundled reference system. Every known bug from the December 2026 code
+review is recorded as a test. See [tests/README.md](../../../../tests/README.md).
+
+[Pull request #1](https://github.com/AndPdb/constant-ph-utils/pull/1)
+
+## New bundled reference data
+
+The example data in `test/` (two replicas, 651 MB) is replaced by
+`tests/reference_data/GTR1I_IF_cph6/`: GTR1/NPF2.10 at pH 6, three replicas,
+every 100th frame of the published trajectories (30 MB), from Zenodo
+([10.5281/zenodo.17665569](https://doi.org/10.5281/zenodo.17665569),
+CC-BY-4.0). The README commands use it. The `plots/` folder of example
+figures is removed.
+
+[Pull request #1](https://github.com/AndPdb/constant-ph-utils/pull/1)
+
+## Cysteine, tyrosine and Amber histidine labels
+
+One-letter labels now include `C` for cysteine and `Y` for tyrosine, and
+Amber's doubly protonated histidine `HIP` is shown as His.
+
+Finding C03

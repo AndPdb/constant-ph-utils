@@ -1,0 +1,70 @@
+# Release notes
+
+These release notes record the changes made in every major and patch release
+of constant-ph-utils. Major releases change functionality, outputs or the
+Python API; patch releases only fix issues found in the corresponding major
+release. While the version starts with 0, every 0.N release is a major release
+(0.2, 0.3, …) and its patch releases are 0.N.1, 0.N.2, …
+
+Entries that cite a finding (F28, C03, …) refer to the code review of December
+2026. The test that pins each finding carries its ID: see
+[tests/README.md](../../tests/README.md#known-bugs).
+
+## constant-ph-utils 0.2 series
+
+### Patch releases
+
+None yet.
+
+### Major release
+
+- [Highlights](0.2/major/highlights.md)
+- [New and improved features](0.2/major/features.md)
+- [Changes to the Python API](0.2/major/api.md)
+- [Changes to run_analysis.py and its outputs](0.2/major/tools.md)
+- [Bugs fixed](0.2/major/bugs-fixed.md)
+- [Removed functionality](0.2/major/removed-functionality.md)
+- [Portability](0.2/major/portability.md)
+- [Miscellaneous](0.2/major/miscellaneous.md)
+
+## constant-ph-utils 0.1 series
+
+### Major release
+
+0.1.0, the first release, was released on August 28th, 2026 (tag `v0.1.0`).
+No release notes were kept for it.
+
+## Writing release notes
+
+Every change that users can notice gets an entry, in the same commit that makes
+it, on the page of the current major release where it fits:
+
+| Page | What goes there |
+|---|---|
+| `highlights.md` | One bullet for each of the most important changes of the release. |
+| `features.md` | New functionality. |
+| `performance.md` | Faster or leaner runs. |
+| `api.md` | Changes to the functions and classes of `analyses.py` and `plot.py`. |
+| `tools.md` | Changes to `run_analysis.py`: its options, figures and output files. |
+| `bugs-fixed.md` | Bugs present in the previous release that are now fixed. |
+| `deprecated-functionality.md` | Functionality that still works but will be removed, and what to use instead. |
+| `removed-functionality.md` | Functionality that is gone, and what replaces it. |
+| `portability.md` | Supported Python and library versions. |
+| `miscellaneous.md` | Everything else: documentation, tests, bundled data. |
+
+A page is created when it gets its first entry, and linked from this index in
+the order of the table.
+
+- **An entry** is a `##` title that says what changed, one or two short
+  paragraphs on what it means for users (what was wrong or missing, what
+  happens now, whether numbers change), and a last line with the reference:
+  `Finding F28`, a pull request or a commit.
+- **Compare with the previous release.** A bug introduced and fixed between two
+  releases gets no entry. When a later commit changes the same behaviour again,
+  edit the existing entry instead of adding a second one.
+- **Patch releases** get one page each, `0.N/0.N.M.md`: the release date, then
+  the fixes grouped under "Fixes where results could be incorrect", "Fixes for
+  run_analysis.py and the plots", "Fixes that affect portability" and
+  "Miscellaneous".
+- **At release time**, replace the "has not been released yet" sentence of
+  `highlights.md` with the release date.
