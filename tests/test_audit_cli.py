@@ -301,6 +301,29 @@ def test_default_chain_plots_average_but_csv_has_each_chain(make_run):
     assert set(table["sample_chain"]) == {"A", "B"}
 
 
+def build_dimer_separate(base):
+    rows = basic_rows("A") + basic_rows("B")
+    fx = make_fixture(base / "data", rows, seed=13)
+    return fx, cli_args(fx, extra=["--chains", "A", "B", "--chain-plots", "separate"])
+
+
+def test_chain_plots_separate_csv_has_both_views(make_run):
+    """
+    --chain-plots separate draws only the per-chain figures, but the CSVs hold
+    both views: the averaged convergence as well as each chain's, equal to
+    those of the default run.
+    """
+    fx, res = make_run("audit_dimer_separate", build_dimer_separate)
+    res.check()
+    prefix = "-".join(fx.replicas)
+    assert f"{prefix}_convergence_chains.png" in res.figures
+    assert f"{prefix}_convergence.png" not in res.figures
+    _, default = make_run("audit_dimer", build_dimer)
+    for name in ("protonation_convergence.csv", "protonation_convergence_chains.csv"):
+        got = (res.cwd / "out/csv" / name).read_text()
+        assert got == (default.cwd / "out/csv" / name).read_text(), name
+
+
 def build_single_separate(base):
     fx = make_fixture(base / "data", basic_rows(), seed=17)
     return fx, cli_args(fx, extra=["--chain-plots", "separate"])

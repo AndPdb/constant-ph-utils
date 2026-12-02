@@ -221,7 +221,7 @@ can be inspected afterwards:
 |---|---|---|
 | [`test_harness.py`](test_harness.py) | 22 | **The tooling itself**, before anything is judged against it: see below. |
 | [`test_audit_units.py`](test_audit_units.py) | 58 | **The science at function level**, on in-memory data: see below. |
-| [`test_audit_cli.py`](test_audit_cli.py) | 19 | **End to end on synthetic systems**: see below. |
+| [`test_audit_cli.py`](test_audit_cli.py) | 20 | **End to end on synthetic systems**: see below. |
 | [`test_audit_golden.py`](test_audit_golden.py) (`slow`) | 5 | **The reference system** `reference_data/GTR1I_IF_cph6/` (GTR1/NPF2.10 at pH 6: 85 coordinates, 77 sites, three replicas of ~564, ~404 and ~512 ns every 100 ps; see [`reference_data/README.md`](reference_data/README.md)): see below. |
 | [`test_findings_loading.py`](test_findings_loading.py) | 8 | **Regression tests** for the input-reading bugs F02–F07 and F53, all fixed (they started as `known_bug` specs: see [Known bugs](#known-bugs)). |
 | [`test_findings_multichain.py`](test_findings_multichain.py) | 12 | **Regression tests** for the multi-chain bugs F09–F16, F20, F32 and C01, all fixed. |
@@ -282,8 +282,9 @@ can be inspected afterwards:
   convergence ends at the shortest;
 - `--chain-plots both` adds per-chain figures (bars at each chain's mean,
   one convergence curve per chain equal to the reference), the default keeps
-  the averaged figures while the CSV still holds each chain, and the option
-  has no effect without `--chains`;
+  the averaged figures while the CSV still holds each chain, `separate` draws
+  only the per-chain figures while the CSV still holds the average, and the
+  option has no effect without `--chains`;
 - a phbuilder 1.5 system (files `lambda-coord-N.xvg`, `_` chain, `BUF` row)
   gives the exact fractions;
 - bad inputs (missing replica folders or table, a replica given twice,

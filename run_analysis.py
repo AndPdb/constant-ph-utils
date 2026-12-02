@@ -216,11 +216,15 @@ def main(args):
             fig.savefig(os.path.join(
                 OUTPUT_DIR_PLOT, f"{CONVERG_PREFIX}_convergence{suffix}.png"), dpi=300)
             plt.close(fig)
+        # The CSV files hold both views whatever --chain-plots draws
         if pooled and CSV_OUTPUT and True not in views:
-            # the CSV files always hold the per-chain values too
             convergence_table(replicas, groups, per_chain=True,
                               max_points=opts.max_points).to_csv(
                 os.path.join(CSV_OUTPUT, "protonation_convergence_chains.csv"), index=False)
+        if CSV_OUTPUT and False not in views:
+            convergence_table(replicas, groups, per_chain=False,
+                              max_points=opts.max_points).to_csv(
+                os.path.join(CSV_OUTPUT, "protonation_convergence.csv"), index=False)
 
         # ## Protonation fraction
         print("Plotting protonation fractions", flush=True)
