@@ -1,5 +1,6 @@
 # constant-ph-utils
 [![DOI](https://zenodo.org/badge/DOI/10.5281/zenodo.22145295.svg)](https://doi.org/10.5281/zenodo.22145295)
+[![Tests](https://github.com/AndPdb/constant-ph-utils/actions/workflows/tests.yml/badge.svg)](https://github.com/AndPdb/constant-ph-utils/actions/workflows/tests.yml)
 
 Analysis and plotting toolkit for **GROMACS constant-pH molecular dynamics** simulations.  
 Reads λ-coordinate XVG files, computes protonation statistics across replicas, and generates publication-ready figures.
@@ -53,7 +54,7 @@ Histidines (CHARMM `HSPT`, Amber `HIPT`) are analysed as one residue with three 
 - **Python ≥ 3.10**
 - **NumPy ≥ 1.23**
 - **pandas ≥ 1.3**
-- **matplotlib ≥ 3.4**
+- **matplotlib ≥ 3.5**
 - **argcomplete** (optional, for [shell tab-completion](docs/user-guide/running.md#shell-completion) of the options)
 
 ---
@@ -146,7 +147,9 @@ pytest -m "not slow"                     # skip the two slowest end-to-end runs,
 ```
 
 Run pytest from the repository root. All temporary files go to pytest's temporary
-folders; nothing is written inside the repository.
+folders; nothing is written inside the repository. On GitHub, the suite runs on
+every pull request, on Python 3.10 to 3.14 and on the oldest supported numpy,
+pandas and matplotlib.
 
 Lines reported as `XFAIL` would be **known bugs**: a test that asserts the correct
 behaviour, labelled with its finding ID (e.g. `F01`), and expected to fail until the
@@ -154,3 +157,10 @@ bug is fixed. Every bug found by the code review of December 2026 is fixed, and 
 test stays as a regression test; a fix that makes such a test pass must also remove
 its marker, otherwise the suite reports it as `XPASS(strict)`. See [`tests/README.md`](tests/README.md) for how the suite works and
 how to add tests.
+
+---
+
+## Security
+
+To report a security vulnerability, please follow the [security policy](SECURITY.md)
+instead of opening a public issue.

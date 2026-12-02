@@ -1,0 +1,15 @@
+# Dependabot keeps the actions of the workflows up to date, commit SHAs
+# included. Python dependencies get security updates from Dependabot alerts
+# (repository settings); version updates are off for them, because the
+# requirements state tested minimum versions, not versions to bump.
+version: 2
+updates:
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: weekly
+    cooldown:
+      default-days: 7          # skip releases younger than a week
+    groups:
+      actions:
+        patterns: ["*"]

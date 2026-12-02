@@ -20,6 +20,9 @@ pytest tests/test_audit_cli.py -v        # one file, verbose
 ```
 
 Run pytest from the repository root. Nothing is written inside the repository.
+On GitHub, the workflow [`tests.yml`](../.github/workflows/tests.yml) runs the
+whole suite on every pull request and push to `main`: on Python 3.10 to 3.14,
+and on Python 3.10 with the oldest supported numpy, pandas and matplotlib.
 Synthetic inputs and the tool's outputs go to pytest's temporary directories
 (`/tmp/pytest-of-<user>/`), which pytest cleans up automatically.
 

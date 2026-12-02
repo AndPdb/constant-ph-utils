@@ -47,3 +47,11 @@ The documentation moved from the README into `docs/` and was extended:
 - the [Python API](../../../python-api.md), with an example script.
 
 The README is now an overview, with the installation and a quick start.
+
+## Continuous integration and a security policy
+
+Every pull request and every change to `main` now runs the test suite on
+GitHub, and is checked for vulnerable dependencies and, by CodeQL, for
+security problems in the code. `SECURITY.md` explains how to report a
+vulnerability privately.
+
