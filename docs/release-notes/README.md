@@ -10,6 +10,20 @@ Entries that cite a finding (F28, C03, …) refer to the code review of December
 2026. The test that pins each finding carries its ID: see
 [tests/README.md](../../tests/README.md#known-bugs).
 
+## constant-ph-utils 0.3 series
+
+### Patch releases
+
+None yet.
+
+### Major release
+
+- [Highlights](0.3/major/highlights.md)
+- [New and improved features](0.3/major/features.md)
+- [Changes to the Python API](0.3/major/api.md)
+- [Changes to the command line and its outputs](0.3/major/tools.md)
+- [Portability](0.3/major/portability.md)
+
 ## constant-ph-utils 0.2 series
 
 ### Patch releases
@@ -22,7 +36,7 @@ None yet.
 - [New and improved features](0.2/major/features.md)
 - [Performance improvements](0.2/major/performance.md)
 - [Changes to the Python API](0.2/major/api.md)
-- [Changes to the command line and its outputs](0.2/major/tools.md)
+- [Changes to run_analysis.py and its outputs](0.2/major/tools.md)
 - [Bugs fixed](0.2/major/bugs-fixed.md)
 - [Deprecated functionality](0.2/major/deprecated-functionality.md)
 - [Removed functionality](0.2/major/removed-functionality.md)
