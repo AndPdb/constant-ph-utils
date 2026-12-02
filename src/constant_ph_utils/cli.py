@@ -16,13 +16,14 @@ import matplotlib.pyplot as plt
 import numpy as np
 
 from . import __version__
-from .export import replica_labels
+from .export import (convergence_table, fraction_tables, replica_labels, save_fraction_npz,
+                     timeseries_table, write_table)
 from .inputs import XVGData, read_lambda_reference
-from .plotting import (PlotOptions, convergence_table, plot_lambda_hist,
-                       plot_protonation_convergence, plot_protonation_fraction,
-                       plot_protonation_timeseries, single_residue_convergence)
+from .plotting import (PlotOptions, plot_lambda_hist, plot_protonation_convergence,
+                       plot_protonation_fraction, plot_protonation_timeseries,
+                       single_residue_convergence)
 from .residues import build_groups, build_sites
-from .stats import CHAIN_DIFF_MIN, group_stats
+from .stats import CHAIN_DIFF_MIN, convergence_curves, group_stats
 try:
     import argcomplete
 except ImportError:          # optional: only needed for shell tab-completion
@@ -193,11 +194,12 @@ def run(args):
     print("Plotting protonation time series", flush=True)
 
     for label, data, run_sites in runs:
-        csv_path = (os.path.join(CSV_OUTPUT, f"{label}_protonation_timeseries.csv")
-                    if CSV_OUTPUT else None)
-        fig = plot_protonation_timeseries(data, run_sites, opts, csv_path=csv_path)
+        fig = plot_protonation_timeseries(data, run_sites, opts)
         fig.savefig(os.path.join(OUTPUT_DIR_PLOT, f"{label}_timeseries.png"))
         plt.close(fig)
+        if CSV_OUTPUT:
+            write_table(timeseries_table(data, run_sites, opts.max_points),
+                        os.path.join(CSV_OUTPUT, f"{label}_protonation_timeseries.csv"))
 
     if RUN_TYPE == "Publication":     # In case we have replicas
 
@@ -217,32 +219,36 @@ def run(args):
         # ## Protonation convergence: one panel per residue group
         print("Plotting protonation convergence", flush=True)
 
-        for per_chain in views:
+        # The CSV files hold the averaged and, with pooled chains, the per-chain
+        # curves whatever --chain-plots draws; each view's curves are computed once
+        csv_views = ([False, True] if pooled else [False]) if CSV_OUTPUT else []
+        for per_chain in dict.fromkeys(views + csv_views):
             suffix = "_chains" if per_chain else ""
-            fig = plot_protonation_convergence(
-                replicas, groups, opts, stats=stats, per_chain=per_chain,
-                csv_path=(os.path.join(CSV_OUTPUT, f"protonation_convergence{suffix}.csv")
-                          if CSV_OUTPUT else None))
-            fig.savefig(os.path.join(
-                OUTPUT_DIR_PLOT, f"{CONVERG_PREFIX}_convergence{suffix}.png"), dpi=300)
-            plt.close(fig)
-        if pooled and CSV_OUTPUT and True not in views:
-            # the CSV files always hold the per-chain values too
-            convergence_table(replicas, groups, per_chain=True,
-                              max_points=opts.max_points).to_csv(
-                os.path.join(CSV_OUTPUT, "protonation_convergence_chains.csv"), index=False)
+            curves = {g: convergence_curves(g, replicas, per_chain) for g in groups}
+            if per_chain in views:
+                fig = plot_protonation_convergence(replicas, groups, opts, stats=stats,
+                                                   per_chain=per_chain, curves=curves)
+                fig.savefig(os.path.join(
+                    OUTPUT_DIR_PLOT, f"{CONVERG_PREFIX}_convergence{suffix}.png"), dpi=300)
+                plt.close(fig)
+            if per_chain in csv_views:
+                write_table(convergence_table(replicas, groups, per_chain, opts.max_points,
+                                              curves=curves),
+                            os.path.join(CSV_OUTPUT, f"protonation_convergence{suffix}.csv"))
 
         # ## Protonation fraction
         print("Plotting protonation fractions", flush=True)
 
-        for k, per_chain in enumerate(views):
-            first = k == 0                     # CSV and NPZ files are written once
+        if CSV_OUTPUT:
+            wide, long = fraction_tables(groups, stats, labels)
+            write_table(wide, os.path.join(CSV_OUTPUT, "protonation_fractions.csv"))
+            write_table(long, os.path.join(CSV_OUTPUT, "protonation_fractions_long.csv"))
+        if NPZ_OUTPUT:
+            save_fraction_npz(groups, stats, os.path.join(OUTPUT_DIR_PLOT, "npz_protfrac"))
+        for per_chain in views:
             figures = plot_protonation_fraction(
-                replicas, groups, stats=stats, labels=labels, per_chain=per_chain,
-                npz_dir=(os.path.join(OUTPUT_DIR_PLOT, "npz_protfrac")
-                         if NPZ_OUTPUT and first else None),
-                single_letter=SINGLE_LETTER, show_replicas=SHOW_REPLICAS,
-                csv_output=CSV_OUTPUT if first else None)
+                replicas, groups, stats=stats, per_chain=per_chain,
+                single_letter=SINGLE_LETTER, show_replicas=SHOW_REPLICAS)
             for i, fig in enumerate(figures):
                 suffix = ("_chains" if per_chain else "") + (f"_{i+1}" if len(figures) > 1 else "")
                 fig.savefig(os.path.join(OUTPUT_DIR_PLOT,

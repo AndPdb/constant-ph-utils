@@ -5,28 +5,24 @@ Copyright (C) 2026  Andrea Pasquadibisceglie
 Licensed under GPL-3.0-or-later; see LICENSE for the full text.
 """
 
-import os
 from collections import OrderedDict
-from typing import List, Optional, Sequence
+from typing import List, Sequence
 
 import matplotlib.pyplot as plt
 import numpy as np
 from matplotlib.gridspec import GridSpec
 
-from ..export import fraction_tables, replica_labels
 from ..inputs import XVGData
 from ..residues import ResidueGroup
 from ..stats import group_stats
-from .style import CHAIN_COLORS, _chain_colors, _chain_label, _chains_of, _group_name, _stats_note
+from .style import CHAIN_COLORS, _chain_colors, _chains_of, _group_name, _stats_note
 
 __all__ = ["plot_protonation_fraction"]
 
 
 def plot_protonation_fraction(replicas: List[XVGData], groups: Sequence[ResidueGroup],
-                              stats=None, labels: Optional[Sequence[str]] = None,
-                              npz_dir: Optional[str] = None, single_letter=False,
-                              max_bars_per_subplot=25, show_replicas=True, csv_output=None,
-                              per_chain: bool = False):
+                              stats=None, single_letter=False, max_bars_per_subplot=25,
+                              show_replicas=True, per_chain: bool = False):
     """
     Protonated fraction of each residue group: mean +- SE over replicas
     (fraction_stats: chains averaged within each replica, replicas weighted
@@ -38,31 +34,23 @@ def plot_protonation_fraction(replicas: List[XVGData], groups: Sequence[ResidueG
         replicas: one XVGData per replica, holding every site of the groups.
         groups: the residues to show (build_groups).
         stats: {group: GroupStats}; computed if omitted.
-        labels: one label per replica for the CSV columns; default: the
-            replicas' folders named as on the command line (replica_labels).
-        npz_dir: if given, also save each residue's statistics there as
-            [<chains>_]<resname>_<resid>_protonation_fraction.npz.
-        csv_output: if given, also write protonation_fractions.csv (one row per
-            residue) and protonation_fractions_long.csv (one row per residue,
-            replica and chain) in this folder; see export.fraction_tables.
+        single_letter: one-letter residue codes in the labels.
+        max_bars_per_subplot: bar slots per axis (a residue is never split).
+        show_replicas: draw one dot per replica on each bar.
         per_chain: one bar per chain of each residue, side by side in the
             chains' colours (each chain's mean +- SE over replicas, dots: its
             replicas), instead of one bar for the average over the chains.
 
     Returns:
-        The list of Figures.
+        The list of Figures. The numbers are export.fraction_tables, and
+        export.save_fraction_npz saves them per residue.
     """
     if stats is None:
         stats = {g: group_stats(g, replicas) for g in groups}
-    if labels is None:
-        labels = replica_labels([x.analysis_dir for x in replicas])
     all_chains = _chains_of(groups)
     by_type = OrderedDict()             # residue type -> its groups, in table order
     for group in groups:
         by_type.setdefault(group.resname, []).append(group)
-
-    if npz_dir:
-        os.makedirs(npz_dir, exist_ok=True)
 
     colors = _chain_colors(groups)
     bar_color = CHAIN_COLORS[0]
@@ -81,22 +69,7 @@ def plot_protonation_fraction(replicas: List[XVGData], groups: Sequence[ResidueG
                 bars_ = [(s.mean, s.se, s.replica_values, bar_color)]
             entries.append((_group_name(group, single_letter, all_chains), bars_))
 
-            if npz_dir:
-                stem = f"{group.resname}_{group.resid}"
-                if set(group.chains) != all_chains and any(group.chains):
-                    stem = f"{_chain_label(group)}_{stem}"
-                np.savez(os.path.join(npz_dir, f"{stem}_protonation_fraction.npz"),
-                         res_prot_avg=s.mean, res_prot_se=s.se, n=s.n,
-                         replica_values=s.replica_values, values=s.values,
-                         chains=np.array(group.chains))
-
         group_data[resname] = entries
-
-    if csv_output:
-        wide, long = fraction_tables(groups, stats, labels)
-        os.makedirs(csv_output, exist_ok=True)
-        wide.to_csv(os.path.join(csv_output, "protonation_fractions.csv"), index=False)
-        long.to_csv(os.path.join(csv_output, "protonation_fractions_long.csv"), index=False)
 
     # --- Bar positions: one slot per residue; with per-chain bars, the chains
     # of a residue sit side by side and the residue takes one slot more ---

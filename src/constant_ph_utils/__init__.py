@@ -10,7 +10,8 @@ modules, each depending only on those before it:
 - ``protonation``: the protonation state of each frame (eqs 18-19) and the
   protonated fraction of a site;
 - ``stats``: statistics over replicas and convergence;
-- ``export``: replica labels and output tables.
+- ``export``: replica labels, the tables behind the figures, and the CSV
+  and NPZ writers.
 
 The figures are drawn by ``constant_ph_utils.plotting``, which needs
 matplotlib; the command line is ``cph-analysis`` (``constant_ph_utils.cli``).
@@ -40,8 +41,9 @@ from .protonation import (PROT_BELOW, DEPROT_ABOVE, calculate_fractions,
                           calculate_histidine_fractions, site_frame_counts, site_fraction,
                           site_timeseries, group_fractions)
 from .stats import (mean_se, t_cdf, t_quantile, CHAIN_DIFF_MIN, GroupStats, fraction_stats,
-                    group_stats, group_convergence)
-from .export import replica_labels, fraction_tables
+                    group_stats, group_convergence, convergence_curves)
+from .export import (replica_labels, sample_frames, timeseries_table, convergence_table,
+                     fraction_tables, write_table, save_timeseries_npz, save_fraction_npz)
 # The coordinate-based functions of 0.1, for old scripts (not in __all__)
 from ._legacy import (get_replica_fractions, get_statistics, get_protonation_timeseries,
                       get_histidine_replica_fractions, get_histidine_statistics,
@@ -54,6 +56,7 @@ __all__ = [
     "PROT_BELOW", "DEPROT_ABOVE", "calculate_fractions", "calculate_histidine_fractions",
     "site_frame_counts", "site_fraction", "site_timeseries", "group_fractions",
     "mean_se", "t_cdf", "t_quantile", "CHAIN_DIFF_MIN", "GroupStats", "fraction_stats",
-    "group_stats", "group_convergence",
-    "replica_labels", "fraction_tables",
+    "group_stats", "group_convergence", "convergence_curves",
+    "replica_labels", "sample_frames", "timeseries_table", "convergence_table",
+    "fraction_tables", "write_table", "save_timeseries_npz", "save_fraction_npz",
 ]

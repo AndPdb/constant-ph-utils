@@ -17,7 +17,7 @@ from .inputs import XVGData
 from .protonation import group_fractions, site_timeseries
 from .residues import ResidueGroup
 
-__all__ = ["mean_se", "t_cdf", "t_quantile", "CHAIN_DIFF_MIN", "GroupStats", "fraction_stats", "group_stats", "group_convergence"]
+__all__ = ["mean_se", "t_cdf", "t_quantile", "CHAIN_DIFF_MIN", "GroupStats", "fraction_stats", "group_stats", "group_convergence", "convergence_curves"]
 
 
 def mean_se(values) -> Tuple[float, float, int]:
@@ -244,3 +244,15 @@ def group_convergence(group: ResidueGroup, replicas: Sequence[XVGData]):
         sd = np.nanstd(stack, axis=0, ddof=1)
     se = np.where(n >= 2, sd / np.sqrt(np.maximum(n, 1)), np.nan)
     return grid, mean, se, n
+
+
+def convergence_curves(group: ResidueGroup, replicas: Sequence[XVGData], per_chain: bool = False):
+    """
+    The group's running fraction over replicas, [(None, time, mean, se, n)], or
+    each chain's on its own, [(chain, time, mean, se, n), ...] (group_convergence).
+    """
+    if not per_chain:
+        return [(None, *group_convergence(group, replicas))]
+    return [(site.chain, *group_convergence(ResidueGroup(group.resname, group.resid, (site,)),
+                                            replicas))
+            for site in group.sites]

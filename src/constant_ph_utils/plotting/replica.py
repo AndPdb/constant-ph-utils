@@ -5,16 +5,14 @@ Copyright (C) 2026  Andrea Pasquadibisceglie
 Licensed under GPL-3.0-or-later; see LICENSE for the full text.
 """
 
-import os
-from typing import Optional, Sequence
+from typing import Sequence
 
 import numpy as np
-import pandas as pd
 
+from ..export import sample_frames
 from ..protonation import site_timeseries
 from ..residues import Site
-from .style import (PlotOptions, _finish, _grid, _panel_title, _sample, _spans_chains,
-                    _time_axis, _write_csv)
+from .style import PlotOptions, _finish, _grid, _panel_title, _spans_chains, _time_axis
 
 __all__ = ["plot_lambda_hist", "plot_protonation_timeseries"]
 
@@ -47,9 +45,7 @@ def plot_lambda_hist(xvg_data, sites: Sequence[Site], opts: PlotOptions = PlotOp
 
 
 def plot_protonation_timeseries(xvg_data, sites: Sequence[Site],
-                                opts: PlotOptions = PlotOptions(),
-                                csv_path: Optional[str] = None,
-                                npz_dir: Optional[str] = None):
+                                opts: PlotOptions = PlotOptions()):
     """
     Running protonated fraction of each site in one replica against simulated
     time: one panel per site (a histidine is one site, eq 19).
@@ -58,35 +54,19 @@ def plot_protonation_timeseries(xvg_data, sites: Sequence[Site],
         xvg_data: the replica's XVGData.
         sites: the sites to show; all their coordinates must be in xvg_data.
         opts: grid layout and titles.
-        csv_path: if given, also write the plotted points there, with columns
-            chain, resname, resid, frame (0-based index), time_ps, prot_fraction.
-        npz_dir: if given, also save each site's full series there, as
-            [<chain>_]<resname>_<resid>_protonation_timeseries.npz.
 
     Returns:
-        The Figure.
+        The Figure. The plotted points are export.timeseries_table, and
+        export.save_timeseries_npz saves the full series.
     """
     fig, axes = _grid(len(sites), opts,
                       xvg_data.analysis_dir if opts.quality == "Debug" else "Protonation time-series")
     show_chain = _spans_chains(sites)
-    frames = []
     for ax, site in zip(axes, sites):
         time, frac = site_timeseries(site, xvg_data)
-        idx = _sample(len(frac), opts.max_points)
+        idx = sample_frames(len(frac), opts.max_points)
         ax.plot(time[idx] / 1000.0, frac[idx])
         ax.set_ylim(-0.1, 1.1)
         _time_axis(ax)
         ax.set_title(_panel_title(site, opts, show_chain))
-        if csv_path:
-            frames.append(pd.DataFrame({
-                "chain": site.chain, "resname": site.resname, "resid": site.resid,
-                "frame": idx, "time_ps": time[idx], "prot_fraction": frac[idx]}))
-        if npz_dir:
-            stem = f"{site.resname}_{site.resid}"
-            stem = f"{site.chain}_{stem}" if site.chain else stem
-            os.makedirs(npz_dir, exist_ok=True)
-            np.savez(os.path.join(npz_dir, f"{stem}_protonation_timeseries.npz"),
-                     time_ps=time, res_prot_ts=frac)
-    if csv_path:
-        _write_csv(frames, csv_path)
     return _finish(fig, axes, opts.cols, "Time (ns)")

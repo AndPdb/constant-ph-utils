@@ -1,21 +1,27 @@
 """
-Output names and tables: the replica labels used in file names and CSV
-columns, and the protonation-fraction tables.
+Output files: the replica labels used in file names and CSV columns, the
+tables behind the figures (exported at the points drawn), and the CSV and NPZ
+writers. The plotting functions only draw; everything written to disk except
+figures is written here.
 
 Copyright (C) 2026  Andrea Pasquadibisceglie
 Licensed under GPL-3.0-or-later; see LICENSE for the full text.
 """
 
+import os
 from pathlib import Path
 from typing import Dict, List, Sequence, Tuple
 
 import numpy as np
 import pandas as pd
 
-from .residues import ResidueGroup
-from .stats import GroupStats
+from .inputs import XVGData
+from .protonation import site_timeseries
+from .residues import ResidueGroup, Site
+from .stats import GroupStats, convergence_curves
 
-__all__ = ["replica_labels", "fraction_tables"]
+__all__ = ["replica_labels", "sample_frames", "timeseries_table", "convergence_table",
+           "fraction_tables", "write_table", "save_timeseries_npz", "save_fraction_npz"]
 
 
 def replica_labels(paths: Sequence[str]) -> List[str]:
@@ -63,6 +69,61 @@ def _unique_labels(labels: Sequence[str]) -> List[str]:
     return out
 
 
+def sample_frames(n: int, max_points: int) -> np.ndarray:
+    """Frames drawn and exported: a regular stride of about max_points frames, plus the last."""
+    if n == 0:
+        return np.arange(0)
+    idx = np.arange(0, n, max(1, n // max_points))
+    return idx if idx[-1] == n - 1 else np.append(idx, n - 1)
+
+
+def timeseries_table(xvg_data: XVGData, sites: Sequence[Site], max_points: int = 2000) -> pd.DataFrame:
+    """
+    The running protonated fraction of each site of one replica at the frames
+    drawn by plot_protonation_timeseries: columns chain, resname, resid, frame
+    (0-based index), time_ps, prot_fraction.
+    """
+    frames = []
+    for site in sites:
+        time, frac = site_timeseries(site, xvg_data)
+        idx = sample_frames(len(frac), max_points)
+        frames.append(pd.DataFrame({
+            "chain": site.chain, "resname": site.resname, "resid": site.resid,
+            "frame": idx, "time_ps": time[idx], "prot_fraction": frac[idx]}))
+    return pd.concat(frames, ignore_index=True) if frames else pd.DataFrame()
+
+
+def _curves_frames(group: ResidueGroup, curves, max_points: int) -> List[pd.DataFrame]:
+    """The plotted points of a group's convergence curves, as CSV blocks."""
+    frames = []
+    for chain, time, mean, se, n in curves:
+        idx = sample_frames(len(mean), max_points)
+        block = {"chain": "+".join(group.chains)}
+        if chain is not None:
+            block["sample_chain"] = chain
+        block.update(resname=group.resname, resid=group.resid, frame=idx, time_ps=time[idx],
+                     prot_mean=mean[idx], prot_se=se[idx], n=n[idx])
+        frames.append(pd.DataFrame(block))
+    return frames
+
+
+def convergence_table(replicas: Sequence[XVGData], groups: Sequence[ResidueGroup],
+                      per_chain: bool = False, max_points: int = 2000,
+                      curves=None) -> pd.DataFrame:
+    """
+    The points of the convergence curves (as plotted) as one table: columns
+    chain, [sample_chain,] resname, resid, frame (0-based index in the shortest
+    replica), time_ps (elapsed), prot_mean, prot_se, n (replicas).
+    ``per_chain`` gives one curve per chain of each group (sample_chain).
+    ``curves`` ({group: convergence_curves(group, replicas, per_chain)}) is
+    computed if omitted.
+    """
+    if curves is None:
+        curves = {g: convergence_curves(g, replicas, per_chain) for g in groups}
+    frames = [f for g in groups for f in _curves_frames(g, curves[g], max_points)]
+    return pd.concat(frames, ignore_index=True) if frames else pd.DataFrame()
+
+
 def fraction_tables(groups: Sequence[ResidueGroup], stats: Dict[ResidueGroup, GroupStats],
                     labels: Sequence[str]) -> Tuple[pd.DataFrame, pd.DataFrame]:
     """
@@ -106,3 +167,49 @@ def fraction_tables(groups: Sequence[ResidueGroup], stats: Dict[ResidueGroup, Gr
     if len(wide):
         wide["df"] = wide["df"].astype("Int64")
     return wide, pd.DataFrame(long)
+
+
+def write_table(table: pd.DataFrame, path) -> None:
+    """Write a table as CSV without its index, creating the folder (a table
+    without columns, i.e. with nothing to export, writes nothing)."""
+    if table.columns.empty:
+        return
+    os.makedirs(os.path.dirname(path) or ".", exist_ok=True)
+    table.to_csv(path, index=False)
+
+
+def save_timeseries_npz(xvg_data: XVGData, sites: Sequence[Site], folder) -> None:
+    """
+    Save each site's full running protonated fraction in one replica as
+    ``[<chain>_]<resname>_<resid>_protonation_timeseries.npz`` in ``folder``,
+    with arrays time_ps and res_prot_ts.
+    """
+    os.makedirs(folder, exist_ok=True)
+    for site in sites:
+        time, frac = site_timeseries(site, xvg_data)
+        stem = f"{site.resname}_{site.resid}"
+        stem = f"{site.chain}_{stem}" if site.chain else stem
+        np.savez(os.path.join(folder, f"{stem}_protonation_timeseries.npz"),
+                 time_ps=time, res_prot_ts=frac)
+
+
+def save_fraction_npz(groups: Sequence[ResidueGroup], stats: Dict[ResidueGroup, GroupStats],
+                      folder) -> None:
+    """
+    Save each residue's statistics as
+    ``[<chains>_]<resname>_<resid>_protonation_fraction.npz`` in ``folder``, with
+    res_prot_avg, res_prot_se, n, replica_values, values (replicas x chains)
+    and chains. The chains prefix the name when they are not all the chains of
+    the results, as in the figure labels.
+    """
+    os.makedirs(folder, exist_ok=True)
+    all_chains = {ch for g in groups for ch in g.chains}
+    for group in groups:
+        s = stats[group]
+        stem = f"{group.resname}_{group.resid}"
+        if set(group.chains) != all_chains and any(group.chains):
+            stem = f"{'+'.join(group.chains)}_{stem}"
+        np.savez(os.path.join(folder, f"{stem}_protonation_fraction.npz"),
+                 res_prot_avg=s.mean, res_prot_se=s.se, n=s.n,
+                 replica_values=s.replica_values, values=s.values,
+                 chains=np.array(group.chains))

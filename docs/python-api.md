@@ -21,7 +21,7 @@ from constant_ph_utils.plotting import PlotOptions, plot_protonation_fraction
 | `constant_ph_utils.residues` | Titratable sites, and the residue groups across chains. |
 | `constant_ph_utils.protonation` | The protonation state of each frame (eqs 18–19), and the protonated fraction of a site. |
 | `constant_ph_utils.stats` | Statistics over replicas, the chain-difference test, convergence. |
-| `constant_ph_utils.export` | Replica labels and output tables. |
+| `constant_ph_utils.export` | Everything written to disk except figures: replica labels, the tables behind the figures, CSV and NPZ writers. |
 | `constant_ph_utils.plotting` | The figures: `replica`, `convergence` and `bars`, with the shared `style`. |
 | `constant_ph_utils.cli` | The command line, `cph-analysis`. |
 
@@ -31,13 +31,13 @@ in the [reference manual](reference-manual/README.md).
 
 ## Example
 
-The fractions of the bundled reference system, and the convergence of its
-histidines:
+The fractions of the bundled reference system, written as CSV, and the
+convergence of its histidines:
 
 ```python
 import matplotlib.pyplot as plt
 from constant_ph_utils import (XVGData, read_lambda_reference, build_sites, build_groups,
-                               group_stats, fraction_tables, replica_labels)
+                               group_stats, fraction_tables, replica_labels, write_table)
 from constant_ph_utils.plotting import PlotOptions, plot_protonation_convergence
 
 if __name__ == "__main__":          # XVGData loads with worker processes
@@ -53,6 +53,7 @@ if __name__ == "__main__":          # XVGData loads with worker processes
 
     stats = {g: group_stats(g, replicas) for g in groups}
     wide, long = fraction_tables(groups, stats, replica_labels(paths))
+    write_table(wide, "csv/protonation_fractions.csv")
     print(wide[["resname", "resid", "prot_avg", "prot_se", "n", "ci95_low", "ci95_high"]].head())
 
     his = [g for g in groups if g.multistate]
@@ -132,17 +133,28 @@ The thresholds are the constants `PROT_BELOW = 0.2` and `DEPROT_ABOVE = 0.8`.
 | `group_stats(group, replicas, min_difference=0.1)` | The `GroupStats` of a group. |
 | `fraction_stats(values, min_difference=0.1)` | The `GroupStats` of a (replicas, chains) array of fractions. |
 | `group_convergence(group, replicas)` | Running fraction over replicas against the time elapsed since each replica's start, up to the end of the shortest: elapsed time (ps), mean, standard error and `n` at each time. |
+| `convergence_curves(group, replicas, per_chain=False)` | The convergence curves of a group as drawn and exported: `[(None, time, mean, se, n)]`, or one `(chain, ...)` per chain. |
 | `mean_se(values)` | Mean, standard error and number of defined values. |
 | `t_quantile(q, df)`, `t_cdf(t, df)` | Quantile and distribution function of Student's t (no SciPy needed). |
 
 The chain-difference threshold is the constant `CHAIN_DIFF_MIN = 0.1`.
 
-### `export`: output names and tables
+### `export`: output files
+
+Everything written to disk except the figures. The tables hold the points the
+figures draw, as in the [CSV files](user-guide/output-files.md#csv-files) of
+`cph-analysis`.
 
 | Function | Description |
 |---|---|
 | `replica_labels(paths)` | Short distinct names of replica folders, as used in output names (see [Replica names](user-guide/output-files.md#replica-names)). Raises `ValueError` when a folder is given twice. |
-| `fraction_tables(groups, stats, labels)` | The `protonation_fractions.csv` and `protonation_fractions_long.csv` tables, as DataFrames. |
+| `timeseries_table(xvg_data, sites, max_points=2000)` | The running fraction of each site of one replica at the points drawn, as in `{MD}_protonation_timeseries.csv`. |
+| `convergence_table(replicas, groups, per_chain=False, max_points=2000, curves=None)` | The points of the convergence curves, as in `protonation_convergence.csv` (or `protonation_convergence_chains.csv` with `per_chain=True`). `curves` from `convergence_curves` avoids computing them again. |
+| `fraction_tables(groups, stats, labels)` | The `protonation_fractions.csv` and `protonation_fractions_long.csv` tables, with one column per replica named by `labels`. |
+| `write_table(table, path)` | Writes a table as CSV, without its index, creating the folder. |
+| `save_timeseries_npz(xvg_data, sites, folder)` | Saves each site's full running fraction in one replica as `[<chain>_]<resname>_<resid>_protonation_timeseries.npz` (`time_ps`, `res_prot_ts`). |
+| `save_fraction_npz(groups, stats, folder)` | Saves each residue's statistics as `[<chains>_]<resname>_<resid>_protonation_fraction.npz` (see [NPZ files](user-guide/output-files.md#npz-files)). |
+| `sample_frames(n, max_points)` | The frames drawn and exported out of `n`: a regular stride of about `max_points`, always with the last frame. |
 
 ### Coordinate-based functions
 
@@ -158,17 +170,18 @@ code should use the site and group functions above.
 Everything below is importable from `constant_ph_utils.plotting`. `PlotOptions`
 is defined in `plotting.style`, the λ histograms and time series in
 `plotting.replica`, the convergence plots in `plotting.convergence` and the
-bar charts in `plotting.bars`. Every function returns its figures: save them
-with `fig.savefig(...)` and close them with `plt.close(fig)`.
+bar charts in `plotting.bars`. Every function returns its figures and writes
+nothing: save them with `fig.savefig(...)` and close them with
+`plt.close(fig)`; the numbers behind them are written by
+[`export`](#export-output-files).
 
 | Function | Returns | Description |
 |---|---|---|
 | `PlotOptions(rows=None, cols=5, quality="Debug", single_letter=False, max_points=2000)` | | Layout and titles of the three grids below: `rows=None` sizes a grid to its panels, and a grid too small gets the rows it needs; `quality` sets the panel titles (`"Debug"` or `"Publication"`); about `max_points` points are drawn and exported per curve. |
 | `plot_lambda_hist(xvg_data, sites, opts)` | `Figure` | λ histograms of one replica, one panel per coordinate. |
-| `plot_protonation_timeseries(xvg_data, sites, opts, csv_path=None, npz_dir=None)` | `Figure` | Running protonated fraction of each site of one replica against simulated time (ns). `csv_path` writes the plotted points; `npz_dir` saves each site's full series as `[<chain>_]<resname>_<resid>_protonation_timeseries.npz` (`time_ps`, `res_prot_ts`). |
-| `plot_protonation_convergence(replicas, groups, opts, stats=None, csv_path=None, per_chain=False)` | `Figure` | Mean ± SE over replicas of the running fraction of each group against elapsed time, with the full-run mean dashed; `per_chain=True` draws one curve per chain. |
-| `convergence_table(replicas, groups, per_chain=False, max_points=2000)` | `DataFrame` | The points of the convergence curves, as in `protonation_convergence.csv`. |
-| `plot_protonation_fraction(replicas, groups, stats=None, labels=None, npz_dir=None, single_letter=False, max_bars_per_subplot=25, show_replicas=True, csv_output=None, per_chain=False)` | `list` of `Figure` | The protonation-fraction pages. `csv_output` writes the two fraction CSV files to that folder, with `labels` as the replica columns (default: the replicas' folders named by `replica_labels`, as in `cph-analysis`); `npz_dir` saves the NPZ files. |
+| `plot_protonation_timeseries(xvg_data, sites, opts)` | `Figure` | Running protonated fraction of each site of one replica against simulated time (ns). |
+| `plot_protonation_convergence(replicas, groups, opts, stats=None, per_chain=False, curves=None)` | `Figure` | Mean ± SE over replicas of the running fraction of each group against elapsed time, with the full-run mean dashed; `per_chain=True` draws one curve per chain. `curves` from `convergence_curves` avoids computing them again. |
+| `plot_protonation_fraction(replicas, groups, stats=None, single_letter=False, max_bars_per_subplot=25, show_replicas=True, per_chain=False)` | `list` of `Figure` | The protonation-fraction pages. |
 | `single_residue_convergence(group, replicas, single_letter=True, all_chains=None, stats=None, max_points=2000, per_chain=False)` | `Figure` | The convergence of one group as its own figure. |
 
 `stats` is a `{group: GroupStats}` dictionary (a single `GroupStats` for

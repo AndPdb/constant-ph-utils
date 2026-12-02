@@ -25,9 +25,9 @@ Scripts no longer need the repository folder on `sys.path`, and
 ## Overview plots take sites and options, and return figures
 
 `plot_lambda_hist(xvg_data, sites, opts)` and
-`plot_protonation_timeseries(xvg_data, sites, opts, csv_path, npz_dir)` show
-the sites of one replica; `plot_protonation_convergence(replicas, groups, opts,
-csv_path)`, `plot_protonation_fraction(replicas, groups, ...)` and
+`plot_protonation_timeseries(xvg_data, sites, opts)` show the sites of one
+replica; `plot_protonation_convergence(replicas, groups, opts)`,
+`plot_protonation_fraction(replicas, groups, ...)` and
 `single_residue_convergence(group, replicas, single_letter, all_chains)` show
 residue groups over replicas. They replace the versions that took an end time,
 `coord2lambda_dict`, `lambda_ref`, a `chain_mapping` and separate layout
@@ -36,9 +36,23 @@ set once in a `PlotOptions(rows, cols, quality, single_letter, max_points)`.
 
 The grid and single-residue functions return the `Figure` instead of the
 `matplotlib.pyplot` module: save it with `fig.savefig(...)` and close it with
-`plt.close(fig)`. `plot_protonation_timeseries` writes its NPZ files to the
-folder given as `npz_dir`; its former `npz_output` flag wrote them into the
-input directory.
+`plt.close(fig)`.
+
+## Plotting functions only draw; files are written by `export`
+
+The plotting functions write no files. The `npz_output` flags of
+`plot_protonation_timeseries` and `plot_protonation_fraction`, which wrote NPZ
+files into the input or the working directory, are replaced by
+`save_timeseries_npz(xvg_data, sites, folder)` and
+`save_fraction_npz(groups, stats, folder)`, which write to the folder given.
+The numbers behind the figures are tables:
+`timeseries_table(xvg_data, sites)`, `convergence_table(replicas, groups,
+per_chain)` and `fraction_tables(groups, stats, labels)`, at the points drawn
+(`sample_frames`), and `write_table(table, path)` writes one as CSV, as
+`cph-analysis --csv-output` does. `convergence_curves(group, replicas,
+per_chain)` computes the convergence curves once for both
+`plot_protonation_convergence(..., curves=...)` and `convergence_table(...,
+curves=...)`.
 
 ## Lambda-reference table and sites
 
@@ -71,13 +85,8 @@ against elapsed time, with `n` at each time. `fraction_tables(groups, stats,
 labels)` builds the wide and long fraction tables, and `t_quantile(q, df)` gives
 Student's t without SciPy. `group_fractions` returns a (replicas, chains)
 array. `plot_protonation_fraction` and the convergence plots accept these
-statistics as `stats`, and `plot_protonation_fraction` takes the replica
-`labels` (by default the names `replica_labels` gives the replicas' folders,
-as on the command line) and an `npz_dir` in place of its `npz_output` flag. With
-`per_chain=True`, the fraction chart, the convergence grid and
-`single_residue_convergence` draw each chain separately, and
-`convergence_table(replicas, groups, per_chain)` returns the plotted
-convergence points as a table.
+statistics as `stats`. With `per_chain=True`, the fraction chart, the
+convergence grid and `single_residue_convergence` draw each chain separately.
 
 Finding F23
 

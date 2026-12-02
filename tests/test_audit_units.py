@@ -150,24 +150,35 @@ def test_replica_given_twice_is_rejected(tmp_path, monkeypatch):
         cph.replica_labels(["MD1", "MD2", "./MD1/"])
 
 
-def test_fraction_chart_names_replicas_like_the_cli(tmp_path):
+def test_plot_functions_only_draw(tmp_path, monkeypatch):
     """
-    Called without labels, plot_protonation_fraction names the replica columns
-    of its CSV as run_analysis.py does (replica_labels): pH7/MD1, pH7/MD2 and
-    pH7/MD3 are MD1, MD2 and MD3, not the shared parent folder three times.
+    The plotting functions return figures and write nothing, averaged or per
+    chain: every CSV and NPZ file is written by constant_ph_utils.export.
     """
-    fx = make_fixture(tmp_path / "pH7", basic_rows(), layout="flat")
-    table = cph.read_lambda_reference(str(fx.table))
-    sites = cph.build_sites(table)
+    fx = make_fixture(tmp_path / "data", basic_rows("A") + basic_rows("B"))
+    sites = cph.build_sites(cph.read_lambda_reference(str(fx.table)))
     coords = [c for s in sites for c in s.coords]
     replicas = [cph.XVGData(str(fx.replica_dirs[r]), coordids=coords, num_threads=2)
                 for r in fx.replicas]
-    figures = plotting.plot_protonation_fraction(replicas, cph.build_groups(sites),
-                                             csv_output=str(tmp_path / "csv"))
+    groups = cph.build_groups(sites, ["A", "B"])
+    before = sorted(tmp_path.rglob("*"))
+    workdir = tmp_path / "cwd"
+    workdir.mkdir()
+    monkeypatch.chdir(workdir)
+
+    opts = plotting.PlotOptions(quality="Publication")
+    figures = [plotting.plot_lambda_hist(replicas[0], sites, opts),
+               plotting.plot_protonation_timeseries(replicas[0], sites, opts)]
+    for per_chain in (False, True):
+        figures.append(plotting.plot_protonation_convergence(replicas, groups, opts,
+                                                             per_chain=per_chain))
+        figures += plotting.plot_protonation_fraction(replicas, groups, per_chain=per_chain)
+        figures.append(plotting.single_residue_convergence(groups[0], replicas,
+                                                           per_chain=per_chain))
     for fig in figures:
         plt.close(fig)
-    header = (tmp_path / "csv" / "protonation_fractions.csv").read_text().splitlines()[0]
-    assert header.split(",")[9:] == ["MD1", "MD2", "MD3"], header
+    assert sorted(p for p in tmp_path.rglob("*") if p != workdir) == before
+    assert not any(workdir.iterdir())
 
 
 # ------------------------------------------------------------- labels ------

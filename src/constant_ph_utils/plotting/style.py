@@ -6,13 +6,10 @@ Copyright (C) 2026  Andrea Pasquadibisceglie
 Licensed under GPL-3.0-or-later; see LICENSE for the full text.
 """
 
-import os
 from dataclasses import dataclass
-from typing import Dict, List, Optional, Sequence
+from typing import Dict, Optional, Sequence
 
 import matplotlib.pyplot as plt
-import numpy as np
-import pandas as pd
 from matplotlib.ticker import MaxNLocator
 
 from ..residues import ResidueGroup, Site
@@ -178,24 +175,10 @@ def _spans_chains(sites: Sequence[Site]) -> bool:
     return len({s.chain for s in sites}) > 1
 
 
-def _sample(n: int, max_points: int) -> np.ndarray:
-    """Frames drawn and exported: a regular stride of about max_points frames, plus the last."""
-    if n == 0:
-        return np.arange(0)
-    idx = np.arange(0, n, max(1, n // max_points))
-    return idx if idx[-1] == n - 1 else np.append(idx, n - 1)
-
-
 def _time_axis(ax):
     """x axis in ns of simulated time: a few round ticks, never an offset."""
     ax.xaxis.set_major_locator(MaxNLocator(nbins=4))
     ax.ticklabel_format(axis="x", useOffset=False)
-
-
-def _write_csv(frames: List[pd.DataFrame], path: str):
-    if frames:
-        os.makedirs(os.path.dirname(path) or ".", exist_ok=True)
-        pd.concat(frames, ignore_index=True).to_csv(path, index=False)
 
 
 #: Colours of the chains in per-chain plots (the first is the averaged bar colour).
