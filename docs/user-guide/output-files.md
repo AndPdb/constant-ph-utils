@@ -45,8 +45,9 @@ figure holds every chain.
 
 With `--plot-type Publication`, and always in the fraction charts and the
 single-residue plots, residues are labelled by one-letter code and number
-(`E75`; `Glu75` with `--no-single-letter`). Histidines are `H` (`His`)
-whatever their state names. A chain prefix is added where the chain is not
+(`E75`; `Glu75` with `--no-single-letter`). Residues are named by amino acid,
+not by the form in their group name: CHARMM's `HSPT` and Amber's `HIPT` are
+`H` (`His`), and Amber's `ASHT` and `GLHT` are `D` (`Asp`) and `E` (`Glu`). A chain prefix is added where the chain is not
 obvious:
 
 - `A:E20`, when a figure holds residues of several chains that are not pooled;

@@ -220,7 +220,7 @@ can be inspected afterwards:
 | File | Tests | What it checks |
 |---|---|---|
 | [`test_harness.py`](test_harness.py) | 22 | **The tooling itself**, before anything is judged against it: see below. |
-| [`test_audit_units.py`](test_audit_units.py) | 54 | **The science at function level**, on in-memory data: see below. |
+| [`test_audit_units.py`](test_audit_units.py) | 58 | **The science at function level**, on in-memory data: see below. |
 | [`test_audit_cli.py`](test_audit_cli.py) | 19 | **End to end on synthetic systems**: see below. |
 | [`test_audit_golden.py`](test_audit_golden.py) (`slow`) | 5 | **The reference system** `reference_data/GTR1I_IF_cph6/` (GTR1/NPF2.10 at pH 6: 85 coordinates, 77 sites, three replicas of ~564, ~404 and ~512 ns every 100 ps; see [`reference_data/README.md`](reference_data/README.md)): see below. |
 | [`test_findings_loading.py`](test_findings_loading.py) | 8 | **Regression tests** for the input-reading bugs F02–F07 and F53, all fixed (they started as `known_bug` specs: see [Known bugs](#known-bugs)). |
@@ -253,14 +253,15 @@ can be inspected afterwards:
 - `XVGData` reading exactly what is in the files, under the file names of the
   table or the default ones (`cphmd-coord-N.xvg`, `lambda-coord-N.xvg`);
 - a phbuilder 1.5 table (`state#`, `_` for an empty chain, a `BUF` row);
-- the replica names derived from the folders, and a folder given twice rejected;
+- the replica names derived from the folders, a folder given twice rejected, and
+  the same names as default CSV columns of `plot_protonation_fraction`;
 - the replica statistics: Student's t, chains averaged within each replica,
   undefined values left out, the chain-difference flag (two and three chains),
   and convergence on elapsed time for replicas written at different spacing;
 - which residues of a homomer are pooled (`build_groups`, `chain_offsets`):
   pairing by residue identity with per-chain numbering offsets, residues
   missing from some chains, chains not listed, ties and invalid chain lists;
-- residue labels.
+- residue labels, including Amber's `ASHT`, `GLHT` and `HIPT` (Asp, Glu, His).
 
 **`test_audit_cli.py`** checks that:
 - all outputs are written;

@@ -25,10 +25,12 @@ figures is removed.
 
 [Pull request #1](https://github.com/AndPdb/constant-ph-utils/pull/1)
 
-## Cysteine, tyrosine and Amber histidine labels
+## Cysteine, tyrosine and Amber residue labels
 
-One-letter labels now include `C` for cysteine and `Y` for tyrosine, and
-Amber's doubly protonated histidine `HIP` is shown as His.
+One-letter labels now include `C` for cysteine and `Y` for tyrosine. Amber's
+groups named after a protonated form are labelled by their amino acid:
+`HIPT` as His (`H`), `ASHT` as Asp (`D`) and `GLHT` as Glu (`E`); they were
+labelled `Hip`, `Ash` and `Glh`.
 
 Finding C03
 

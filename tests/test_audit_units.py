@@ -4,20 +4,21 @@ Audit of the scientific core at function level, on in-memory data.
 Only functions that are part of the stable API are used here:
 calculate_fractions (eq 18), calculate_histidine_fractions (eq 19),
 XVGData and read_lambda_reference (file loading, phbuilder 1.5 tables),
-replica_labels (output names), build_groups / chain_offsets (which residues of a
+replica_labels (output names, also the default of plot_protonation_fraction), build_groups / chain_offsets (which residues of a
 homomer are pooled), the replica statistics (t_quantile, fraction_stats,
 group_convergence) and _display_resname (labels).
 """
 
 import math
 
+import matplotlib.pyplot as plt
 import numpy as np
 import pytest
 
 import analyses
 import plot
 from tests import reference as ref
-from tests.synth import basic_rows, generate, table_rows
+from tests.synth import basic_rows, generate, make_fixture, table_rows
 
 
 def _xvg(lam):
@@ -147,11 +148,33 @@ def test_replica_given_twice_is_rejected(tmp_path, monkeypatch):
         analyses.replica_labels(["MD1", "MD2", "./MD1/"])
 
 
+def test_fraction_chart_names_replicas_like_the_cli(tmp_path):
+    """
+    Called without labels, plot_protonation_fraction names the replica columns
+    of its CSV as run_analysis.py does (replica_labels): pH7/MD1, pH7/MD2 and
+    pH7/MD3 are MD1, MD2 and MD3, not the shared parent folder three times.
+    """
+    fx = make_fixture(tmp_path / "pH7", basic_rows(), layout="flat")
+    table = analyses.read_lambda_reference(str(fx.table))
+    sites = analyses.build_sites(table)
+    coords = [c for s in sites for c in s.coords]
+    replicas = [analyses.XVGData(str(fx.replica_dirs[r]), coordids=coords, num_threads=2)
+                for r in fx.replicas]
+    figures = plot.plot_protonation_fraction(replicas, analyses.build_groups(sites),
+                                             csv_output=str(tmp_path / "csv"))
+    for fig in figures:
+        plt.close(fig)
+    header = (tmp_path / "csv" / "protonation_fractions.csv").read_text().splitlines()[0]
+    assert header.split(",")[9:] == ["MD1", "MD2", "MD3"], header
+
+
 # ------------------------------------------------------------- labels ------
 
 @pytest.mark.parametrize("resname, one, three", [
     ("ASPT", "D", "Asp"), ("GLUT", "E", "Glu"), ("HSPT", "H", "His"),
-    ("LYST", "K", "Lys"), ("ARGT", "R", "Arg")])
+    ("LYST", "K", "Lys"), ("ARGT", "R", "Arg"),
+    # Amber groups named after a protonated form: still Asp, Glu, His
+    ("ASHT", "D", "Asp"), ("GLHT", "E", "Glu"), ("HIPT", "H", "His")])
 def test_residue_labels(resname, one, three):
     assert plot._display_resname(resname, single_letter=True) == one
     assert plot._display_resname(resname, single_letter=False) == three

@@ -18,15 +18,19 @@ from collections import OrderedDict
 ONE_LETTER = {"Arg": "R", "Lys": "K", "Glu": "E", "Asp": "D", "His": "H",
               "Cys": "C", "Tyr": "Y"}
 
+#: phbuilder groups named after one form of their residue (without the
+#: trailing T): CHARMM HSPT, Amber HIPT, ASHT and GLHT.
+RESIDUE_OF_GROUP = {"HSP": "HIS", "HIP": "HIS", "ASH": "ASP", "GLH": "GLU"}
+
 
 def _display_resname(resname, single_letter=False):
     """Clean residue name for publication labels: strip the trailing T of
-    phbuilder group names, HSP/HIP -> HIS, title case.
+    phbuilder group names, name the residue (HSP/HIP -> HIS, ASH -> ASP,
+    GLH -> GLU), title case.
     If single_letter=True, convert to one-letter amino acid code.
     """
     name = resname.rstrip("T")
-    if name in ("HSP", "HIP"):
-        name = "HIS"
+    name = RESIDUE_OF_GROUP.get(name, name)
     name = name[0] + name[1:].lower()
 
     if single_letter:
@@ -412,8 +416,8 @@ def plot_protonation_fraction(replicas: List[XVGData], groups: Sequence[ResidueG
         replicas: one XVGData per replica, holding every site of the groups.
         groups: the residues to show (build_groups).
         stats: {group: GroupStats}; computed if omitted.
-        labels: one label per replica for the CSV columns; default: the name
-            of the folder above each replica's analysis directory.
+        labels: one label per replica for the CSV columns; default: the
+            replicas' folders named as by run_analysis.py (replica_labels).
         npz_dir: if given, also save each residue's statistics there as
             [<chains>_]<resname>_<resid>_protonation_fraction.npz.
         csv_output: if given, also write protonation_fractions.csv (one row per
@@ -429,8 +433,7 @@ def plot_protonation_fraction(replicas: List[XVGData], groups: Sequence[ResidueG
     if stats is None:
         stats = {g: group_stats(g, replicas) for g in groups}
     if labels is None:
-        labels = [os.path.basename(os.path.dirname(x.analysis_dir.rstrip("/"))) or
-                  os.path.basename(x.analysis_dir.rstrip("/")) for x in replicas]
+        labels = replica_labels([x.analysis_dir for x in replicas])
     all_chains = _chains_of(groups)
     by_type = OrderedDict()             # residue type -> its groups, in table order
     for group in groups:
