@@ -249,3 +249,67 @@ def test_unequal_replicas_are_weighted_equally_and_reported(make_run):
     shortest = min(fx.time[rep][-1] for rep in fx.replicas)
     for df in conv.values():
         assert df["time_ps"].iloc[-1] == pytest.approx(shortest)
+
+
+# ------------------------------------------------- per-chain plots (--chain-plots) ---
+
+def build_chain_plots(base):
+    fx = make_fixture(base / "data", basic_rows("A") + basic_rows("B"), seed=16)
+    return fx, cli_args(fx, extra=["--chains", "A", "B", "--chain-plots", "both", "--res-ids", 30])
+
+
+def test_chain_plots_both_draws_each_chain(make_run):
+    """
+    --chain-plots both writes the averaged figures and per-chain ones (_chains):
+    one bar per residue and chain, at that chain's mean over replicas, and one
+    convergence curve per chain, equal to the reference for that chain alone.
+    """
+    fx, res = make_run("audit_chain_plots", build_chain_plots)
+    res.check()
+    prefix = "-".join(fx.replicas)
+    for name in (f"{prefix}_convergence.png", f"{prefix}_convergence_chains.png",
+                 "Res_30.png", "Res_30_chains.png"):
+        assert name in res.figures, sorted(res.figures)
+    pages = [f for n, f in res.figures.items() if n.startswith(f"{prefix}_protonfraction_chains")]
+    assert pages, sorted(res.figures)
+    bars = [p for fig in pages for ax in fig.axes for p in ax.patches]
+    expected = [np.mean([fx.true_fraction(rn, ri, ch, rep) for rep in fx.replicas])
+                for rn, ri, _, _ in basic_rows("A") for ch in "AB"]
+    np.testing.assert_allclose(sorted(b.get_height() for b in bars), sorted(expected), rtol=RTOL)
+    assert len({b.get_facecolor() for b in bars}) == 2, "one colour per chain"
+
+    conv_fig = res.figures[f"{prefix}_convergence_chains.png"]
+    curves = [sum(len(l.get_xdata()) > 2 for l in ax.lines) for ax in conv_fig.axes if ax.lines]
+    assert curves == [2] * len(basic_rows("A")), "one curve per chain in every panel"
+
+    table = pd.read_csv(res.cwd / "out/csv/protonation_convergence_chains.csv")
+    for (ch, rn, ri), site in ref.analyse(fx.table, fx.replica_dirs).items():
+        df = table[(table.sample_chain == ch) & (table.resname == rn) & (table.resid == ri)]
+        mean, se, n = ref.convergence([site["cumulative"][r] for r in fx.replicas])
+        frames = df["frame"].to_numpy()
+        both = n[frames] == len(fx.replicas)
+        np.testing.assert_allclose(df["prot_mean"][both], mean[frames][both], rtol=RTOL)
+        np.testing.assert_allclose(df["prot_se"][both], se[frames][both], rtol=RTOL, atol=1e-15)
+
+
+def test_default_chain_plots_average_but_csv_has_each_chain(make_run):
+    """Without --chain-plots the figures average the chains; the CSVs still hold each chain."""
+    fx, res = make_run("audit_dimer", build_dimer)
+    res.check()
+    assert not any("_chains" in n for n in res.figures), sorted(res.figures)
+    table = pd.read_csv(res.cwd / "out/csv/protonation_convergence_chains.csv")
+    assert set(table["sample_chain"]) == {"A", "B"}
+
+
+def build_single_separate(base):
+    fx = make_fixture(base / "data", basic_rows(), seed=17)
+    return fx, cli_args(fx, extra=["--chain-plots", "separate"])
+
+
+def test_chain_plots_need_pooled_chains(make_run):
+    """--chain-plots separate on a single chain: a note, and the averaged figures."""
+    fx, res = make_run("audit_single_separate", build_single_separate)
+    res.check()
+    assert "--chain-plots separate needs chains" in res.output
+    assert f"{'-'.join(fx.replicas)}_convergence.png" in res.figures
+    assert not any("_chains" in n for n in res.figures)

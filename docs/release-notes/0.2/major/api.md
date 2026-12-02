@@ -54,7 +54,11 @@ labels)` builds the wide and long fraction tables, and `t_quantile(q, df)` gives
 Student's t without SciPy. `group_fractions` returns a (replicas, chains)
 array. `plot_protonation_fraction` and the convergence plots accept these
 statistics as `stats`, and `plot_protonation_fraction` takes the replica
-`labels` and an `npz_dir` in place of its `npz_output` flag.
+`labels` and an `npz_dir` in place of its `npz_output` flag. With
+`per_chain=True`, the fraction chart, the convergence grid and
+`single_residue_convergence` draw each chain separately, and
+`convergence_table(replicas, groups, per_chain)` returns the plotted
+convergence points as a table.
 
 Finding F23
 

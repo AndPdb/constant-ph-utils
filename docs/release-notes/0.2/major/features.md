@@ -17,6 +17,8 @@
 - `protonation_fractions_long.csv`: one row per residue, replica and chain;
 - `protonation_convergence.csv`: for each residue, its chain(s), and the mean,
   standard error and `n` over replicas of the running protonated fraction;
+  with `--chains`, `protonation_convergence_chains.csv` gives the same for
+  each chain;
 - `<replica>_protonation_timeseries.csv` (`<replica>_<chain>_…` with
   `--chains`): for each residue, the running protonated fraction in one
   replica.
@@ -63,6 +65,17 @@ that trivial differences of well-converged residues are not flagged. Flagged
 residues are listed in a warning and in the `chains_differ` column, next to
 each chain's own mean and standard error: their mean over the chains hides a
 real asymmetry.
+
+## Averaged or per-chain plots of homomers
+
+With `--chains`, `--chain-plots` chooses how the protonation fractions and the
+convergence are drawn: averaged over the chains (`average`, the default), one
+bar and one curve per chain (`separate`), or both. In the per-chain figures the
+chains of a residue sit side by side in their own colours, each with its mean
+± SE over replicas and one dot per replica, and the convergence panels hold
+one curve per chain with its own full-run mean. These figures carry a
+`_chains` suffix (e.g. `MD1-MD2-MD3_convergence_chains.png`). The CSV files
+hold both views whatever the option.
 
 ## Charge-buffer rows in lambdareference.dat are skipped
 

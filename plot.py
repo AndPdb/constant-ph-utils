@@ -6,7 +6,7 @@ Licensed under GPL-3.0-or-later; see LICENSE for the full text.
 """
 
 from dataclasses import dataclass
-from typing import List, Optional, Sequence
+from typing import Dict, List, Optional, Sequence
 
 import matplotlib.pyplot as plt
 from matplotlib.gridspec import GridSpec
@@ -189,18 +189,85 @@ def _write_csv(frames: List[pd.DataFrame], path: str):
         pd.concat(frames, ignore_index=True).to_csv(path, index=False)
 
 
-def _draw_convergence(ax, group, replicas, stats, max_points, label="running mean"):
-    """Mean +- SE band against elapsed time (ns), and the full-run mean as a dashed line."""
-    time, mean, se, n = group_convergence(group, replicas)
-    idx = _sample(len(mean), max_points)
-    t_ns = time[idx] / 1000.0
-    ax.plot(t_ns, mean[idx], label=label)
-    ax.fill_between(t_ns, (mean - se)[idx], (mean + se)[idx], alpha=0.5, label="± SE")
-    if stats is not None and np.isfinite(stats.mean):
-        ax.axhline(stats.mean, color="0.3", linestyle="--", linewidth=0.8,
-                   label="mean over full runs")
+#: Colours of the chains in per-chain plots (the first is the averaged bar colour).
+CHAIN_COLORS = ("#4472C4", "#ED7D31", "#70AD47", "#7030A0", "#FFC000", "#A5A5A5",
+                "#264478", "#9E480E")
+
+
+def _chain_colors(groups: Sequence[ResidueGroup]) -> Dict[str, str]:
+    """One colour per chain, in the order the chains first appear in the groups."""
+    chains = list(dict.fromkeys(ch for g in groups for ch in g.chains))
+    return {ch: CHAIN_COLORS[k % len(CHAIN_COLORS)] for k, ch in enumerate(chains)}
+
+
+def _convergence_curves(group: ResidueGroup, replicas, per_chain: bool = False):
+    """
+    The group's running fraction over replicas, [(None, time, mean, se, n)], or
+    each chain's on its own, [(chain, time, mean, se, n), ...] (group_convergence).
+    """
+    if not per_chain:
+        return [(None, *group_convergence(group, replicas))]
+    return [(site.chain, *group_convergence(ResidueGroup(group.resname, group.resid, (site,)),
+                                            replicas))
+            for site in group.sites]
+
+
+def _curves_frames(group: ResidueGroup, curves, max_points: int) -> List[pd.DataFrame]:
+    """The plotted points of a group's convergence curves, as CSV blocks."""
+    frames = []
+    for chain, time, mean, se, n in curves:
+        idx = _sample(len(mean), max_points)
+        block = {"chain": _chain_label(group)}
+        if chain is not None:
+            block["sample_chain"] = chain
+        block.update(resname=group.resname, resid=group.resid, frame=idx, time_ps=time[idx],
+                     prot_mean=mean[idx], prot_se=se[idx], n=n[idx])
+        frames.append(pd.DataFrame(block))
+    return frames
+
+
+def convergence_table(replicas: List[XVGData], groups: Sequence[ResidueGroup],
+                      per_chain: bool = False, max_points: int = 2000) -> pd.DataFrame:
+    """
+    The points of the convergence curves (as plotted) as one table: columns
+    chain, [sample_chain,] resname, resid, frame, time_ps, prot_mean, prot_se, n.
+    ``per_chain`` gives one curve per chain of each group (sample_chain).
+    """
+    frames = [f for g in groups
+              for f in _curves_frames(g, _convergence_curves(g, replicas, per_chain), max_points)]
+    return pd.concat(frames, ignore_index=True) if frames else pd.DataFrame()
+
+
+def _draw_convergence(ax, group, curves, stats, max_points, colors=None, label="running mean"):
+    """
+    Mean +- SE band against elapsed time (ns) and the mean over the full runs as
+    a dashed line: one curve for the group, or one per chain in its colour.
+    """
+    for chain, time, mean, se, n in curves:
+        idx = _sample(len(mean), max_points)
+        t_ns = time[idx] / 1000.0
+        if chain is None:
+            ax.plot(t_ns, mean[idx], label=label)
+            ax.fill_between(t_ns, (mean - se)[idx], (mean + se)[idx], alpha=0.5, label="± SE")
+            full, line_color = stats.mean, "0.3"
+            full_label = "mean over full runs"
+        else:
+            color = colors[chain]
+            ax.plot(t_ns, mean[idx], color=color, label=f"chain {chain}")
+            ax.fill_between(t_ns, (mean - se)[idx], (mean + se)[idx], color=color, alpha=0.3)
+            full, line_color = stats.chain_mean[group.chains.index(chain)], color
+            full_label = None
+        if np.isfinite(full):
+            ax.axhline(full, color=line_color, linestyle="--", linewidth=0.8, label=full_label)
     _time_axis(ax)
-    return time, mean, se, n, idx
+
+
+def _chain_legend(fig, colors: Dict[str, str], height: float):
+    """Legend of the chain colours, in the top margin of a figure."""
+    from matplotlib.lines import Line2D
+    handles = [Line2D([], [], color=c, lw=2, label=f"chain {ch}") for ch, c in colors.items()]
+    fig.legend(handles=handles, loc="upper right", bbox_to_anchor=(1.0, 1 - 0.05 / height),
+               ncol=len(handles), fontsize=9, frameon=False)
 
 
 def plot_lambda_hist(xvg_data, sites: Sequence[Site], opts: PlotOptions = PlotOptions()):
@@ -278,7 +345,7 @@ def plot_protonation_timeseries(xvg_data, sites: Sequence[Site],
 
 def plot_protonation_convergence(replicas: List[XVGData], groups: Sequence[ResidueGroup],
                                  opts: PlotOptions = PlotOptions(), stats=None,
-                                 csv_path: Optional[str] = None):
+                                 csv_path: Optional[str] = None, per_chain: bool = False):
     """
     Running protonated fraction of each residue over replicas: one panel per
     residue group, with the mean +- SE over replicas (group_convergence)
@@ -292,7 +359,10 @@ def plot_protonation_convergence(replicas: List[XVGData], groups: Sequence[Resid
         stats: {group: GroupStats} for the dashed line; computed if omitted.
         csv_path: if given, also write the plotted points there, with columns
             chain, resname, resid, frame (0-based index in the shortest
-            replica), time_ps (elapsed), prot_mean, prot_se, n (replicas).
+            replica), time_ps (elapsed), prot_mean, prot_se, n (replicas);
+            per chain, also sample_chain (convergence_table).
+        per_chain: one curve per chain of each residue, in the chain's colour,
+            instead of the average over the chains.
 
     Returns:
         The Figure.
@@ -300,33 +370,37 @@ def plot_protonation_convergence(replicas: List[XVGData], groups: Sequence[Resid
     if stats is None:
         stats = {g: group_stats(g, replicas) for g in groups}
     dirs = ", ".join(dict.fromkeys(x.analysis_dir for x in replicas))
+    subtitle = (f"Shaded: mean ± SE over replicas for each chain (replicas weighted equally). "
+                f"Dashed: each chain's mean over the full runs." if per_chain else
+                f"Shaded: mean ± SE over replicas ({_stats_note(groups)}). "
+                f"Dashed: mean over the full runs.")
     fig, axes = _grid(len(groups), opts,
                       dirs if opts.quality == "Debug" else "Protonation convergence",
-                      subtitle=f"Shaded: mean ± SE over replicas ({_stats_note(groups)}). "
-                               f"Dashed: mean over the full runs.")
+                      subtitle=subtitle)
     all_chains = _chains_of(groups)
+    colors = _chain_colors(groups)
     frames = []
     for ax, group in zip(axes, groups):
         ax.set_title(_group_name(group, opts.single_letter, all_chains)
                      if opts.quality == "Publication"
                      else _panel_title(group.sites[0], opts, False))
-        time, mean, se, n, idx = _draw_convergence(ax, group, replicas, stats[group],
-                                                   opts.max_points)
+        curves = _convergence_curves(group, replicas, per_chain)
+        _draw_convergence(ax, group, curves, stats[group], opts.max_points, colors)
         ax.set_ylim(-0.1, 1.1)
         if csv_path:
-            frames.append(pd.DataFrame({
-                "chain": _chain_label(group), "resname": group.resname,
-                "resid": group.resid, "frame": idx, "time_ps": time[idx],
-                "prot_mean": mean[idx], "prot_se": se[idx], "n": n[idx]}))
+            frames += _curves_frames(group, curves, opts.max_points)
     if csv_path:
         _write_csv(frames, csv_path)
+    if per_chain:
+        _chain_legend(fig, colors, fig.get_figheight())
     return _finish(fig, axes, opts.cols, "Time (ns)", top=SUBTITLE_TOP)
 
 
 def plot_protonation_fraction(replicas: List[XVGData], groups: Sequence[ResidueGroup],
                               stats=None, labels: Optional[Sequence[str]] = None,
                               npz_dir: Optional[str] = None, single_letter=False,
-                              max_bars_per_subplot=25, show_replicas=True, csv_output=None):
+                              max_bars_per_subplot=25, show_replicas=True, csv_output=None,
+                              per_chain: bool = False):
     """
     Protonated fraction of each residue group: mean +- SE over replicas
     (fraction_stats: chains averaged within each replica, replicas weighted
@@ -345,6 +419,9 @@ def plot_protonation_fraction(replicas: List[XVGData], groups: Sequence[ResidueG
         csv_output: if given, also write protonation_fractions.csv (one row per
             residue) and protonation_fractions_long.csv (one row per residue,
             replica and chain) in this folder; see analyses.fraction_tables.
+        per_chain: one bar per chain of each residue, side by side in the
+            chains' colours (each chain's mean +- SE over replicas, dots: its
+            replicas), instead of one bar for the average over the chains.
 
     Returns:
         The list of Figures.
@@ -362,16 +439,22 @@ def plot_protonation_fraction(replicas: List[XVGData], groups: Sequence[ResidueG
     if npz_dir:
         os.makedirs(npz_dir, exist_ok=True)
 
-    # Collect per-type data first so we can size the figure
-    group_data = OrderedDict()  # {resname: (labels, avgs, ses, reps)}
+    colors = _chain_colors(groups)
+    bar_color = CHAIN_COLORS[0]
+
+    # Collect per-type data first so we can size the figure: for each residue,
+    # its label and its bars (avg, se, replica values, colour)
+    group_data = OrderedDict()  # {resname: [(label, [bar, ...]), ...]}
     for resname, members in by_type.items():
-        names, avgs, ses, reps = [], [], [], []
+        entries = []
         for group in members:
             s = stats[group]
-            names.append(_group_name(group, single_letter, all_chains))
-            avgs.append(s.mean)
-            ses.append(s.se)
-            reps.append(s.replica_values)
+            if per_chain:
+                bars_ = [(s.chain_mean[k], s.chain_se[k], s.values[:, k], colors[ch])
+                         for k, ch in enumerate(group.chains)]
+            else:
+                bars_ = [(s.mean, s.se, s.replica_values, bar_color)]
+            entries.append((_group_name(group, single_letter, all_chains), bars_))
 
             if npz_dir:
                 stem = f"{group.resname}_{group.resid}"
@@ -382,7 +465,7 @@ def plot_protonation_fraction(replicas: List[XVGData], groups: Sequence[ResidueG
                          replica_values=s.replica_values, values=s.values,
                          chains=np.array(group.chains))
 
-        group_data[resname] = (names, avgs, ses, reps)
+        group_data[resname] = entries
 
     if csv_output:
         wide, long = fraction_tables(groups, stats, labels)
@@ -390,29 +473,41 @@ def plot_protonation_fraction(replicas: List[XVGData], groups: Sequence[ResidueG
         wide.to_csv(os.path.join(csv_output, "protonation_fractions.csv"), index=False)
         long.to_csv(os.path.join(csv_output, "protonation_fractions_long.csv"), index=False)
 
+    # --- Bar positions: one slot per residue; with per-chain bars, the chains
+    # of a residue sit side by side and the residue takes one slot more ---
+    bar_width = 0.5
+
+    def positions(entries):
+        """x of every bar, x of every residue's tick, and the slots used."""
+        xs, ticks, cursor = [], [], 0.0
+        for _, bars_ in entries:
+            xs += [cursor + k * bar_width for k in range(len(bars_))]
+            ticks.append(cursor + (len(bars_) - 1) * bar_width / 2)
+            cursor += (len(bars_) - 1) * bar_width + 1.0
+        return xs, ticks, cursor
+
     # --- Layout: bin-pack groups into rows so small groups share a line ---
-    # Split large groups into chunks so no subplot has more than max_bars_per_subplot bars
+    # Split large groups into chunks so no subplot has more than
+    # max_bars_per_subplot slots (a residue is never split)
     groups_list = []
 
-    for rn, (lbl, avg, se, rep) in group_data.items():
-        n = len(lbl)
-        if n <= max_bars_per_subplot:
-            groups_list.append((rn, lbl, avg, se, rep))
-        else:
-            for i in range(0, n, max_bars_per_subplot):
-                groups_list.append((rn, lbl[i:i+max_bars_per_subplot],
-                                    avg[i:i+max_bars_per_subplot],
-                                    se[i:i+max_bars_per_subplot],
-                                    rep[i:i+max_bars_per_subplot]))
+    for rn, entries in group_data.items():
+        chunk = []
+        for entry in entries:
+            if chunk and positions(chunk + [entry])[2] > max_bars_per_subplot:
+                groups_list.append((rn, chunk))
+                chunk = []
+            chunk.append(entry)
+        groups_list.append((rn, chunk))
 
-    max_slots = max(len(g[1]) for g in groups_list)
+    max_slots = max(positions(g[1])[2] for g in groups_list)
 
-    # each element: list of (resname, labels, avgs, ses, reps)
+    # each element: list of (resname, entries)
     layout_rows = []
     current_row = []
     current_slots = 0
     for g in groups_list:
-        n_bars = len(g[1])
+        n_bars = positions(g[1])[2]
         if current_slots + n_bars > max_slots and current_row:
             layout_rows.append(current_row)
             current_row = [g]
@@ -472,8 +567,6 @@ def plot_protonation_fraction(replicas: List[XVGData], groups: Sequence[ResidueG
 
     # --- Render each figure page ---
     figures = []
-    bar_color = "#4472C4"
-    bar_width = 0.5
     dot_color = "#333333"
     dot_spread = 0.12
     y_top = 1.15
@@ -487,26 +580,38 @@ def plot_protonation_fraction(replicas: List[XVGData], groups: Sequence[ResidueG
         outer_gs = GridSpec(n_fig_rows, 1, figure=fig, hspace=0.55,
                             top=1.0 - 0.02, bottom=0.08)
         # caption above the page (kept by bbox_inches='tight' when saving)
-        fig.text(0.0, 1.0, f"Bars: mean ± SE over replicas (n ≤ {len(replicas)}; "
-                           f"{_stats_note(groups)})." +
-                           (" Dots: replicas." if show_replicas else ""),
+        what = ("each chain's mean ± SE over replicas (n ≤ {n}; replicas weighted equally)"
+                if per_chain else
+                "mean ± SE over replicas (n ≤ {n}; " + _stats_note(groups) + ")")
+        fig.text(0.0, 1.0, "Bars: " + what.format(n=len(replicas)) + "." +
+                 (" Dots: replicas." if show_replicas else ""),
                  ha="left", va="bottom", fontsize=7, color="0.3")
+        if per_chain:
+            from matplotlib.patches import Patch
+            fig.legend(handles=[Patch(color=c, label=f"chain {ch}") for ch, c in colors.items()],
+                       loc="lower right", bbox_to_anchor=(1.0, 1.0), ncol=len(colors),
+                       fontsize=7, frameon=False)
 
         for row_idx, row_groups in enumerate(fig_rows):
             # Width ratios proportional to bar count → equal physical bar width
-            width_ratios = [len(g[1]) + 1 for g in row_groups]
+            width_ratios = [positions(g[1])[2] + 1 for g in row_groups]
             # Make the gap between subplots match the gap between bars within a subplot
             avg_data_range = np.mean(width_ratios)
             wspace = (1.0 - bar_width) / avg_data_range
             inner_gs = outer_gs[row_idx].subgridspec(
                 1, len(row_groups), width_ratios=width_ratios, wspace=wspace)
 
-            for col_idx, (resname, labels, avgs, ses, reps) in enumerate(row_groups):
+            for col_idx, (resname, entries) in enumerate(row_groups):
                 ax = fig.add_subplot(inner_gs[0, col_idx])
+                x, ticks, n_slots = positions(entries)
+                bar_list = [b for _, bars_ in entries for b in bars_]
+                avgs = [b[0] for b in bar_list]
+                ses = [b[1] for b in bar_list]
+                reps = [b[2] for b in bar_list]
+                bar_colors = [b[3] for b in bar_list]
                 n = len(avgs)
-                x = np.arange(n)
-                bars = ax.bar(x, avgs, yerr=ses, capsize=3, width=bar_width,
-                              color=bar_color, edgecolor=bar_color,
+                bars = ax.bar(x, avgs, yerr=ses, capsize=3 if not per_chain else 2,
+                              width=bar_width, color=bar_colors, edgecolor=bar_colors,
                               error_kw=dict(lw=0.8, capthick=0.8))
 
                 # Per-replica averages as a dot plot on top of each bar
@@ -518,7 +623,8 @@ def plot_protonation_fraction(replicas: List[XVGData], groups: Sequence[ResidueG
                         rep_vals = rep_vals[np.isfinite(rep_vals)]   # undefined replicas: no dot
                         if rep_vals.size == 0:
                             continue
-                        offsets = (np.linspace(-dot_spread, dot_spread, rep_vals.size)
+                        spread = dot_spread * (0.6 if per_chain else 1.0)
+                        offsets = (np.linspace(-spread, spread, rep_vals.size)
                                    if rep_vals.size > 1 else np.zeros(1))
                         dot_x.extend(xi + offsets)
                         dot_y.extend(rep_vals)
@@ -535,22 +641,23 @@ def plot_protonation_fraction(replicas: List[XVGData], groups: Sequence[ResidueG
                 r_pts = np.sqrt(6.0 / np.pi)
                 clash = (dot_top - cap) * pts_per_unit + r_pts > label_pad
 
+                # side-by-side bars are narrow: their values are written upright
+                text_kw = dict(fontsize=5, rotation=90) if per_chain else dict(fontsize=6)
                 ax.bar_label(bars,
-                             labels=["" if c else f"{a:.2f}"
+                             labels=["" if c or not np.isfinite(a) else f"{a:.2f}"
                                      for a, c in zip(avgs, clash)],
-                             padding=label_pad, fontsize=6)
+                             padding=label_pad, **text_kw)
                 for xi, a, t, c in zip(x, avgs, dot_top, clash):
                     if c:
                         ax.annotate(f"{a:.2f}", (xi, t),
                                     textcoords="offset points",
                                     xytext=(0, label_pad),
-                                    ha="center", va="bottom", fontsize=6)
+                                    ha="center", va="bottom", **text_kw)
 
-                res_labels = labels
-                ax.set_xticks(x)
-                ax.set_xticklabels(res_labels, fontsize=8,
+                ax.set_xticks(ticks)
+                ax.set_xticklabels([name for name, _ in entries], fontsize=8,
                                    rotation=45, ha='right')
-                ax.set_xlim(-1.0, n)
+                ax.set_xlim(-1.0, n_slots)
                 ax.set_ylim(0.0, y_top)
                 ax.set_yticks([0.0, 0.2, 0.4, 0.6, 0.8, 1.0])
                 ax.spines['top'].set_visible(False)
@@ -570,7 +677,7 @@ def plot_protonation_fraction(replicas: List[XVGData], groups: Sequence[ResidueG
 
 def single_residue_convergence(group: ResidueGroup, replicas: List[XVGData],
                                single_letter=True, all_chains=None, stats=None,
-                               max_points=2000):
+                               max_points=2000, per_chain: bool = False):
     """
     Convergence of one residue, as one panel of plot_protonation_convergence:
     the mean +- SE over replicas of its running protonated fraction against
@@ -586,6 +693,7 @@ def single_residue_convergence(group: ResidueGroup, replicas: List[XVGData],
             residue's chains when they differ.
         stats: the group's GroupStats for the dashed line; computed if omitted.
         max_points: about this many points are drawn (always including the last frame).
+        per_chain: one curve per chain, in the chain's colour.
 
     Returns:
         The Figure.
@@ -594,7 +702,11 @@ def single_residue_convergence(group: ResidueGroup, replicas: List[XVGData],
     if stats is None:
         stats = group_stats(group, replicas)
     fig, ax = plt.subplots()
-    _draw_convergence(ax, group, replicas, stats, max_points, label=name)
+    _draw_convergence(ax, group, _convergence_curves(group, replicas, per_chain), stats,
+                      max_points, _chain_colors([group]), label=name)
+    if per_chain:
+        ax.plot([], [], color="0.3", linestyle="--", linewidth=0.8,
+                label="mean over full runs")       # legend entry for the dashed lines
     ax.set_ylim(0, 1.1)
     ax.set_ylabel("Protonation fraction")
     ax.set_xlabel("Time (ns)")

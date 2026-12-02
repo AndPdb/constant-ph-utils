@@ -74,6 +74,7 @@ def main(args):
     THREADS = args.threads
     XVG_ROWS = args.xvg_rows
     CHAINS = args.chains
+    CHAIN_PLOTS = args.chain_plots
     LAMBDAREF_PATH = args.lambdaref_path
     PATHS_MD = args.paths_md
 
@@ -162,42 +163,64 @@ def main(args):
         stats = {g: group_stats(g, replicas) for g in groups}
         report_statistics(groups, stats, replicas, labels)
 
+        # ## Averaged and/or per-chain figures (--chain-plots); the per-chain
+        # ones carry a _chains suffix. Without pooled chains there is only one view.
+        pooled = any(len(g.sites) > 1 for g in groups)
+        if CHAIN_PLOTS != "average" and not pooled:
+            print(f"Note: --chain-plots {CHAIN_PLOTS} needs chains pooled with "
+                  f"--chains; plotting the averaged figures only.", flush=True)
+        views = ({"average": [False], "separate": [True], "both": [False, True]}[CHAIN_PLOTS]
+                 if pooled else [False])
+
         # ## Protonation convergence: one panel per residue group
         print("Plotting protonation convergence", flush=True)
 
-        fig = plot_protonation_convergence(
-            replicas, groups, opts, stats=stats,
-            csv_path=(os.path.join(CSV_OUTPUT, "protonation_convergence.csv")
-                      if CSV_OUTPUT else None))
-        fig.savefig(os.path.join(
-            OUTPUT_DIR_PLOT, f"{CONVERG_PREFIX}_convergence.png"), dpi=300)
-        plt.close(fig)
+        for per_chain in views:
+            suffix = "_chains" if per_chain else ""
+            fig = plot_protonation_convergence(
+                replicas, groups, opts, stats=stats, per_chain=per_chain,
+                csv_path=(os.path.join(CSV_OUTPUT, f"protonation_convergence{suffix}.csv")
+                          if CSV_OUTPUT else None))
+            fig.savefig(os.path.join(
+                OUTPUT_DIR_PLOT, f"{CONVERG_PREFIX}_convergence{suffix}.png"), dpi=300)
+            plt.close(fig)
+        if pooled and CSV_OUTPUT and True not in views:
+            # the CSV files always hold the per-chain values too
+            convergence_table(replicas, groups, per_chain=True,
+                              max_points=opts.max_points).to_csv(
+                os.path.join(CSV_OUTPUT, "protonation_convergence_chains.csv"), index=False)
 
         # ## Protonation fraction
         print("Plotting protonation fractions", flush=True)
 
-        figures = plot_protonation_fraction(
-            replicas, groups, stats=stats, labels=labels,
-            npz_dir=os.path.join(OUTPUT_DIR_PLOT, "npz_protfrac") if NPZ_OUTPUT else None,
-            single_letter=SINGLE_LETTER, show_replicas=SHOW_REPLICAS,
-            csv_output=CSV_OUTPUT)
-        for i, fig in enumerate(figures):
-            suffix = f"_{i+1}" if len(figures) > 1 else ""
-            fig.savefig(os.path.join(OUTPUT_DIR_PLOT,
-                                     f"{CONVERG_PREFIX}_protonfraction{suffix}.png"), bbox_inches='tight', dpi=300)
-            plt.close(fig)
+        for k, per_chain in enumerate(views):
+            first = k == 0                     # CSV and NPZ files are written once
+            figures = plot_protonation_fraction(
+                replicas, groups, stats=stats, labels=labels, per_chain=per_chain,
+                npz_dir=(os.path.join(OUTPUT_DIR_PLOT, "npz_protfrac")
+                         if NPZ_OUTPUT and first else None),
+                single_letter=SINGLE_LETTER, show_replicas=SHOW_REPLICAS,
+                csv_output=CSV_OUTPUT if first else None)
+            for i, fig in enumerate(figures):
+                suffix = ("_chains" if per_chain else "") + (f"_{i+1}" if len(figures) > 1 else "")
+                fig.savefig(os.path.join(OUTPUT_DIR_PLOT,
+                                         f"{CONVERG_PREFIX}_protonfraction{suffix}.png"),
+                            bbox_inches='tight', dpi=300)
+                plt.close(fig)
 
         # ## Sigle residue protonation fraction time series
         if RES_IDS:
             print("Plotting single-residue convergence", flush=True)
 
             for res_id, group in res_groups:
-                fig = single_residue_convergence(
-                    group, replicas, single_letter=SINGLE_LETTER, all_chains=all_chains,
-                    stats=stats[group])
-                fig.savefig(os.path.join(
-                    OUTPUT_DIR_PLOT, f"Res_{res_id}.png"), dpi=300)
-                plt.close(fig)
+                for per_chain in views:
+                    fig = single_residue_convergence(
+                        group, replicas, single_letter=SINGLE_LETTER, all_chains=all_chains,
+                        stats=stats[group], per_chain=per_chain)
+                    suffix = "_chains" if per_chain else ""
+                    fig.savefig(os.path.join(
+                        OUTPUT_DIR_PLOT, f"Res_{res_id}{suffix}.png"), dpi=300)
+                    plt.close(fig)
 
     print("Done", flush=True)
 
@@ -264,6 +287,11 @@ if __name__ == "__main__":
                              "Default: read everything")
 
     # --- Multi-chain ---
+    parser.add_argument('--chain-plots', choices=['average', 'separate', 'both'],
+                        default='average',
+                        help="With --chains: plot the protonation fractions and "
+                             "convergence averaged over the chains, separately for "
+                             "each chain (files with a _chains suffix), or both")
     parser.add_argument('--chains', nargs='+', default=None,
                         help="Chains of a homomer to pool (e.g. A B): residues "
                              "are paired by name and number, allowing for a "

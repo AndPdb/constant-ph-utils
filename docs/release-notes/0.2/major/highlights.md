@@ -16,7 +16,8 @@ what you can expect, with more detail on the pages linked from the
 - **Error bars you can trust.** The replica is the independent sample: with
   `--chains`, the chains of a replica are averaged first, and the standard error
   comes with its n, its degrees of freedom and a 95 % interval from Student's t.
-  Chains that differ consistently are flagged.
+  Chains that differ consistently are flagged, and `--chain-plots` draws the
+  chains averaged, separately, or both.
 - **CSV export.** Every number behind the figures can be written to CSV files
   with `--csv-output`.
 - **Homomers with any number of chains.** `--chains` pairs the equivalent

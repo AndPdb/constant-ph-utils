@@ -225,6 +225,7 @@ usage: run_analysis.py [-h]
     [--threads THREADS]
     [--xvg-rows XVG_ROWS]
     [--chains CHAINS [CHAINS ...]]
+    [--chain-plots {average,separate,both}]
     [--profile]
 ```
 
@@ -244,6 +245,7 @@ usage: run_analysis.py [-h]
 | `--threads` | `8` | Parallel worker processes for XVG loading |
 | `--xvg-rows` | `None` | Read at most this many rows per XVG file (truncates the trajectories; for quick tests only) |
 | `--chains` | `None` | Chains of a homomer to pool (e.g. `A B`): equivalent residues are paired by name and number; see [Multi-Chain Systems](#multi-chain-homomeric-systems) |
+| `--chain-plots` | `average` | With `--chains`: plot the fractions and convergence averaged over the chains (`average`), one bar / curve per chain (`separate`, files with a `_chains` suffix), or `both` |
 | `--profile` | `False` | Enable cProfile profiling |
 | `--version` | | Print version number |
 
@@ -307,6 +309,7 @@ All figures are saved in the directory specified by `--dir-plot`. The directory 
 | `<dir-plot>/{prefix}_convergence.png` | `plot_protonation_convergence` | Publication |
 | `<dir-plot>/{prefix}_protonfraction{_N}.png` | `plot_protonation_fraction` | Publication |
 | `<dir-plot>/Res_{resid}.png` | `single_residue_convergence` | Publication + `--res-ids` |
+| `<dir-plot>/{prefix}_convergence_chains.png`, `{prefix}_protonfraction_chains{_N}.png`, `Res_{resid}_chains.png` | the same, per chain | Publication + `--chains` + `--chain-plots separate` or `both` |
 | `<dir-plot>/npz_protfrac/*.npz` | statistics export | Publication + `--npz-output` |
 
 Where `{prefix}` is automatically derived by joining the parent directory names of `--paths-md` (e.g. `MD1-MD2-MD3`).
@@ -371,9 +374,10 @@ Where `{prefix}` is automatically derived by joining the parent directory names 
 | `PlotOptions(rows, cols, quality, single_letter, max_points)` | — | Layout and titles shared by the three overview grids below. A grid too small for its panels gets the rows it needs; `rows=None` sizes it to the panels. |
 | `plot_lambda_hist(xvg_data, sites, opts)` | `Figure` | Grid of λ-value histograms of one replica, one panel per λ coordinate (one per state for a histidine). |
 | `plot_protonation_timeseries(xvg_data, sites, opts, csv_path, npz_dir)` | `Figure` | Grid of running protonated fractions of one replica against simulated time (ns), one panel per site. |
-| `plot_protonation_convergence(replicas, groups, opts, stats, csv_path)` | `Figure` | Grid of mean ± SE over replicas of the running fraction (`group_convergence`) against elapsed time (ns), with the mean over the full runs as a dashed line; one panel per residue group. |
-| `plot_protonation_fraction(replicas, groups, stats, labels, npz_dir, ...)` | `list[fig]` | Publication-ready bar charts with one axis per residue type, showing mean ± SE bars plus one dot per replica, and a caption stating the statistics. Uses `GridSpec` bin-packing so that all bars have equal physical width and small groups share a row; splits across multiple figures when there are more panels than fit (a residue type with more rows than a page continues on the next page). To fit more rows on a page increase the `max_fig_height` constant. |
-| `single_residue_convergence(group, replicas, single_letter, all_chains, stats)` | `Figure` | Convergence plot of one residue group (single-site residue or histidine), as in the convergence grid. |
+| `plot_protonation_convergence(replicas, groups, opts, stats, csv_path, per_chain)` | `Figure` | Grid of mean ± SE over replicas of the running fraction (`group_convergence`) against elapsed time (ns), with the mean over the full runs as a dashed line; one panel per residue group. `per_chain=True` draws one curve per chain in the chain's colour. |
+| `convergence_table(replicas, groups, per_chain, max_points)` | `DataFrame` | The plotted points of the convergence curves (averaged, or per chain with a `sample_chain` column). |
+| `plot_protonation_fraction(replicas, groups, stats, labels, npz_dir, ..., per_chain)` | `list[fig]` | Publication-ready bar charts with one axis per residue type, showing mean ± SE bars plus one dot per replica, and a caption stating the statistics; `per_chain=True` draws the chains of each residue side by side, in the chains' colours. Uses `GridSpec` bin-packing so that all bars have equal physical width and small groups share a row; splits across multiple figures when there are more panels than fit (a residue type with more rows than a page continues on the next page). To fit more rows on a page increase the `max_fig_height` constant. |
+| `single_residue_convergence(group, replicas, single_letter, all_chains, stats, per_chain)` | `Figure` | Convergence plot of one residue group (single-site residue or histidine), as in the convergence grid. |
 
 **Helper functions:**
 
@@ -415,6 +419,7 @@ python run_analysis.py \
 - **Chains not listed** are analysed on their own.
 - **Checks.** The run stops with an error if fewer than two chains are listed, a chain is listed twice or is not in `lambdareference.dat`, fewer than half of the residues pair up, or two different offsets pair equally well.
 - **Outputs.** λ histograms and time series are written per replica and chain (`{MD}_{chain}_*.png`). In the convergence and fraction outputs, the `chain` column of the CSV files names the pooled chains (`A+B`), and the label of a residue missing from some chains is prefixed by the chains that have it (`B:E70`).
+- **Averaged or per-chain plots.** `--chain-plots` chooses how the fractions and the convergence are drawn: averaged over the chains (`average`, the default), one bar and one curve per chain in the chain's colour (`separate`; each chain's mean ± SE over replicas, files with a `_chains` suffix), or `both`. The CSV files always hold both: per-chain columns and `protonation_fractions_long.csv` for the fractions, `protonation_convergence_chains.csv` for the convergence.
 
 ---
 
