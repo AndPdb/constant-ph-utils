@@ -20,6 +20,7 @@ this program.  If not, see <https://www.gnu.org/licenses/>.
 __version__ = "0.2.0"
 
 from dataclasses import dataclass, field
+import functools
 import math
 import numpy as np
 import pandas as pd
@@ -373,6 +374,36 @@ def t_quantile(q: float, df: float) -> float:
     return 0.5 * (lo + hi)
 
 
+#: Release that removes the deprecated functions of 0.1 below.
+REMOVED_IN = "0.3"
+_deprecated_depth = 0          # calls of deprecated functions in progress
+
+
+def _deprecated(replacement: str):
+    """
+    Mark a function of constant-ph-utils 0.1 as deprecated: every call warns
+    (FutureWarning, shown by default) and names its replacement. A deprecated
+    function called by another one does not warn again.
+    """
+    def decorate(fn):
+        @functools.wraps(fn)
+        def wrapper(*args, **kwargs):
+            global _deprecated_depth
+            if _deprecated_depth == 0:
+                warnings.warn(f"{fn.__name__} is deprecated since constant-ph-utils 0.2 and "
+                              f"will be removed in {REMOVED_IN}; use {replacement} instead.",
+                              FutureWarning, stacklevel=2)
+            _deprecated_depth += 1
+            try:
+                return fn(*args, **kwargs)
+            finally:
+                _deprecated_depth -= 1
+        wrapper.__doc__ = (f"Deprecated since 0.2, removed in {REMOVED_IN}: use {replacement}.\n"
+                           + (fn.__doc__ or ""))
+        return wrapper
+    return decorate
+
+
 def _lookup(coord_id: int, xvg_data: XVGData, chain_mapping) -> Optional[np.ndarray]:
     """The coordinate's data in this XVGData, else its chain-mapped equivalent, else None."""
     try:
@@ -384,6 +415,7 @@ def _lookup(coord_id: int, xvg_data: XVGData, chain_mapping) -> Optional[np.ndar
             return None
 
 
+@_deprecated("site_fraction(site, replica) for each replica, or group_fractions(group, replicas)")
 def get_replica_fractions(coord_id: int, xvg_data_list: List[XVGData], chain_mapping={}) -> Tuple[List[float], List[float]]:
     """
     Per-replica protonated/deprotonated fractions of a single-site coordinate:
@@ -401,6 +433,7 @@ def get_replica_fractions(coord_id: int, xvg_data_list: List[XVGData], chain_map
     return prot_fractions, deprot_fractions
 
 
+@_deprecated("group_stats(group, replicas)")
 def get_statistics(coord_id: int, xvg_data_list: List[XVGData], chain_mapping={}) -> Tuple[float, float, float, float]:
     """
     Mean and standard error over replicas of a single-site coordinate's
@@ -416,6 +449,7 @@ def get_statistics(coord_id: int, xvg_data_list: List[XVGData], chain_mapping={}
     return prot_avg, deprot_avg, prot_se, deprot_se
 
 
+@_deprecated("site_timeseries(site, replica)")
 def get_protonation_timeseries(coord_id: int, xvg_data: XVGData, chain_mapping={}) -> np.ndarray:
     """
     Running protonated fraction of a single-site coordinate in one replica.
@@ -439,12 +473,14 @@ def _histidine_arrays(coord_ids: List[int], xvg_data: XVGData, chain_mapping) ->
         return {cid: xvg_data[chain_mapping[cid]] for cid in coord_ids}
 
 
+@_deprecated("site_fraction(site, replica) for each replica, or group_fractions(group, replicas)")
 def get_histidine_replica_fractions(coord_ids: List[int], xvg_data_list: List[XVGData], chain_mapping={}) -> List[float]:
     """Per-replica protonated fraction of a multistate histidine (NaN if undefined)."""
     return [site_fraction(coord_ids, _histidine_arrays(coord_ids, xvg_data, chain_mapping))
             for xvg_data in xvg_data_list]
 
 
+@_deprecated("group_stats(group, replicas)")
 def get_histidine_statistics(coord_ids: List[int], xvg_data_list: List[XVGData], chain_mapping={}) -> Tuple[float, float]:
     """Mean and standard error over replicas of a histidine's protonated fraction."""
     prot_avg, prot_se, _ = mean_se(
@@ -452,6 +488,7 @@ def get_histidine_statistics(coord_ids: List[int], xvg_data_list: List[XVGData],
     return prot_avg, prot_se
 
 
+@_deprecated("site_timeseries(site, replica)")
 def get_histidine_protonation_timeseries(coord_ids: List[int], xvg_data: XVGData, chain_mapping={}) -> np.ndarray:
     """Running protonated fraction of a multistate histidine in one replica."""
     return site_timeseries(coord_ids, _histidine_arrays(coord_ids, xvg_data, chain_mapping))[1]
@@ -998,6 +1035,7 @@ def fraction_tables(groups: Sequence[ResidueGroup], stats: Dict[ResidueGroup, Gr
     return wide, pd.DataFrame(long)
 
 
+@_deprecated("the coords of the site from build_sites(table)")
 def resid2coordid(resid: int, lambda_ref: pd.DataFrame) -> int:
     """
     Converts a residue ID to a coordinate ID using the lambda reference DataFrame.

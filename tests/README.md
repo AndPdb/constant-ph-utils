@@ -220,7 +220,7 @@ can be inspected afterwards:
 | File | Tests | What it checks |
 |---|---|---|
 | [`test_harness.py`](test_harness.py) | 22 | **The tooling itself**, before anything is judged against it: see below. |
-| [`test_audit_units.py`](test_audit_units.py) | 58 | **The science at function level**, on in-memory data: see below. |
+| [`test_audit_units.py`](test_audit_units.py) | 59 | **The science at function level**, on in-memory data: see below. |
 | [`test_audit_cli.py`](test_audit_cli.py) | 20 | **End to end on synthetic systems**: see below. |
 | [`test_audit_golden.py`](test_audit_golden.py) (`slow`) | 5 | **The reference system** `reference_data/GTR1I_IF_cph6/` (GTR1/NPF2.10 at pH 6: 85 coordinates, 77 sites, three replicas of ~564, ~404 and ~512 ns every 100 ps; see [`reference_data/README.md`](reference_data/README.md)): see below. |
 | [`test_findings_loading.py`](test_findings_loading.py) | 8 | **Regression tests** for the input-reading bugs F02–F07 and F53, all fixed (they started as `known_bug` specs: see [Known bugs](#known-bugs)). |
@@ -261,7 +261,10 @@ can be inspected afterwards:
 - which residues of a homomer are pooled (`build_groups`, `chain_offsets`):
   pairing by residue identity with per-chain numbering offsets, residues
   missing from some chains, chains not listed, ties and invalid chain lists;
-- residue labels, including Amber's `ASHT`, `GLHT` and `HIPT` (Asp, Glu, His).
+- residue labels, including Amber's `ASHT`, `GLHT` and `HIPT` (Asp, Glu, His);
+- the deprecated functions of 0.1: each call warns once, at the caller's line,
+  naming its replacement, and the numbers still equal the site and group
+  functions'.
 
 **`test_audit_cli.py`** checks that:
 - all outputs are written;

@@ -69,7 +69,8 @@ Finding F23
 per-frame counts, its protonated fraction and its running fraction (with the
 time in ps) in one replica, for single-site residues and histidines alike.
 `mean_se` gives the mean, standard error and number of defined values over
-replicas. The `get_*` functions remain, built on these.
+replicas. The `get_*` functions remain, built on these, but are deprecated:
+see [Deprecated functionality](deprecated-functionality.md).
 
 ## Undefined fractions are NaN
 
