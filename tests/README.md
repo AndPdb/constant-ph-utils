@@ -100,7 +100,8 @@ right fraction is already known.
   - `header="state#"` (phbuilder ≥ 1.3);
   - `blank_chain=True` (old phbuilder);
   - `layout="flat"` (no `analysis/` subfolder);
-  - `table_tail` (e.g. trailing blank lines).
+  - `table_tail` (e.g. trailing blank lines, or a charge-buffer row);
+  - `file_prefix="lambda"` (XVG files named `lambda-coord-N.xvg`, as with phbuilder 1.5).
 
   Files are needed only by tests that drive the CLI or a file parser.
 - `make_fixture(root, rows, ...)` is `write(generate(...))`.
@@ -134,7 +135,8 @@ nothing from the tool. Its docstring states where each rule comes from:
 **Functions:**
 - **Reading:**
   - `read_xvg` parses an XVG in plain Python, deliberately not with the tool's parser.
-  - `read_table` handles both headers and blank-chain rows.
+  - `read_table` handles both headers and blank-chain rows, skips charge-buffer
+    (`BUF`) rows, and keeps each row's file name, which `analyse` reads.
   - `sites` groups table rows into sites (a new site starts at every state-1 row).
 - **Per frame:** `frame_counts` returns per-frame protonated / deprotonated
   counts (for histidine, the number of states 2..k above 0.8, i.e. N₂ + N₃).
@@ -218,13 +220,13 @@ can be inspected afterwards:
 | File | Tests | What it checks |
 |---|---|---|
 | [`test_harness.py`](test_harness.py) | 22 | **The tooling itself**, before anything is judged against it: see below. |
-| [`test_audit_units.py`](test_audit_units.py) | 45 | **The science at function level**, on in-memory data: see below. |
-| [`test_audit_cli.py`](test_audit_cli.py) | 16 | **End to end on synthetic systems**: see below. |
+| [`test_audit_units.py`](test_audit_units.py) | 54 | **The science at function level**, on in-memory data: see below. |
+| [`test_audit_cli.py`](test_audit_cli.py) | 19 | **End to end on synthetic systems**: see below. |
 | [`test_audit_golden.py`](test_audit_golden.py) (`slow`) | 5 | **The reference system** `reference_data/GTR1I_IF_cph6/` (GTR1/NPF2.10 at pH 6: 85 coordinates, 77 sites, three replicas of ~564, ~404 and ~512 ns every 100 ps; see [`reference_data/README.md`](reference_data/README.md)): see below. |
 | [`test_findings_loading.py`](test_findings_loading.py) | 8 | **Regression tests** for the input-reading bugs F02–F07 and F53, all fixed (they started as `known_bug` specs: see [Known bugs](#known-bugs)). |
 | [`test_findings_multichain.py`](test_findings_multichain.py) | 12 | **Regression tests** for the multi-chain bugs F09–F16, F20, F32 and C01, all fixed. |
 | [`test_findings_histidine_stats.py`](test_findings_histidine_stats.py) | 5 | **Regression tests** for the histidine and statistics bugs F17–F19 and F25, all fixed. |
-| [`test_findings_cli_plots.py`](test_findings_cli_plots.py) | 15 | **Known bugs** F35 and F38 of the command line, and regression tests for the fixed F01, F28–F31, F34, F36, F37, C03 and C04. |
+| [`test_findings_cli_plots.py`](test_findings_cli_plots.py) | 15 | **Regression tests** for the command-line and plot bugs F01, F28–F31, F34–F38, C03 and C04, all fixed. |
 
 **`test_harness.py`** checks that:
 - the reference implementation reproduces the synthetic truth exactly
@@ -248,7 +250,10 @@ can be inspected afterwards:
 - intermediate frames excluded and excursions beyond [0, 1] counted;
 - `calculate_fractions` and `calculate_histidine_fractions` bit-identical to the truth and the reference;
 - state 1 being the protonated histidine state;
-- `XVGData` reading exactly what is in the files;
+- `XVGData` reading exactly what is in the files, under the file names of the
+  table or the default ones (`cphmd-coord-N.xvg`, `lambda-coord-N.xvg`);
+- a phbuilder 1.5 table (`state#`, `_` for an empty chain, a `BUF` row);
+- the replica names derived from the folders, and a folder given twice rejected;
 - the replica statistics: Student's t, chains averaged within each replica,
   undefined values left out, the chain-difference flag (two and three chains),
   and convergence on elapsed time for replicas written at different spacing;
@@ -277,7 +282,12 @@ can be inspected afterwards:
 - `--chain-plots both` adds per-chain figures (bars at each chain's mean,
   one convergence curve per chain equal to the reference), the default keeps
   the averaged figures while the CSV still holds each chain, and the option
-  has no effect without `--chains`.
+  has no effect without `--chains`;
+- a phbuilder 1.5 system (files `lambda-coord-N.xvg`, `_` chain, `BUF` row)
+  gives the exact fractions;
+- bad inputs (missing replica folders or table, a replica given twice,
+  `--threads 0`) stop the run before any data is loaded;
+- without `--plot-rows`, each grid has exactly the rows its panels need.
 
 **`test_audit_golden.py`** runs the CLI on the reference system and checks that
 fractions, SE, time series and convergence equal the reference computed from
@@ -285,9 +295,9 @@ the raw XVG files, for every site.
 
 ## Known bugs
 
-The code review of December 2026 found bugs that are being fixed on a separate
-branch. Each one is pinned by a test that asserts the **correct** behaviour and
-is marked with `known_bug`:
+The code review of December 2026 found bugs that were then fixed one commit at a
+time. Each one was pinned by a test that asserts the **correct** behaviour and
+is marked with `known_bug` until the fix:
 
 ```python
 @known_bug("F01", "--res-ids writes Res_*.png instead of crashing")
@@ -306,11 +316,12 @@ failed `assert`, `pytest.raises` or `pytest.fail` (`SPEC_FAILURES` in `conftest.
 
 So `pytest -ra` lists the open bugs, with their finding IDs, as `XFAIL` lines.
 When a bug is fixed, its marker is removed in the fixing commit and the test stays
-as a regression test; the table below lists the bugs that are still open.
+as a regression test.
 
-Fixed so far: C01, C03, C04, F01, F02, F03, F04, F05, F06, F07, F09, F10, F11,
-F12, F13, F14, F15, F16, F17, F18, F19, F20, F25, F28, F29, F30, F31, F32, F34,
-F36, F37, F53.
+**Every bug pinned by the review of December 2026 is fixed**: C01, C03, C04, F01,
+F02, F03, F04, F05, F06, F07, F09, F10, F11, F12, F13, F14, F15, F16, F17, F18,
+F19, F20, F25, F28, F29, F30, F31, F32, F34, F35, F36, F37, F38, F53. Their tests
+stay as regression tests. To pin a new bug, mark its test with `known_bug`.
 
 When the bug's symptom is itself an exception (e.g. a `TypeError` from a
 function call), wrap the call in `no_crash(TypeError, fn, ...)`. That exact
@@ -321,11 +332,6 @@ as an error. CLI runs never raise, because `run_cli` records the exception in
 Before a spec is committed it is checked from both sides. On the buggy code it
 must fail with the bug's documented symptom (`pytest --runxfail` shows why); on
 code with the fix it must pass.
-
-| File | Findings | Expected behaviour |
-|---|---|---|
-| `test_findings_cli_plots.py` | F35 | replica folders without a parent work, and siblings in one parent get distinct outputs |
-| | F38 | a missing `--dir-plot` folder, including missing parents, is created |
 
 Output contract assumed by the specs: with `--chains`, a residue paired across
 chains is reported in **one** row; λ histograms stay one panel per λ

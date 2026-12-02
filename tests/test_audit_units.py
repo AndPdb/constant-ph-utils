@@ -3,7 +3,8 @@ Audit of the scientific core at function level, on in-memory data.
 
 Only functions that are part of the stable API are used here:
 calculate_fractions (eq 18), calculate_histidine_fractions (eq 19),
-XVGData (file loading), build_groups / chain_offsets (which residues of a
+XVGData and read_lambda_reference (file loading, phbuilder 1.5 tables),
+replica_labels (output names), build_groups / chain_offsets (which residues of a
 homomer are pooled), the replica statistics (t_quantile, fraction_stats,
 group_convergence) and _display_resname (labels).
 """
@@ -88,6 +89,62 @@ def test_xvgdata_reads_exactly_what_is_in_the_files(tmp_path):
         expected = ref.read_xvg(tmp_path / f"cphmd-coord-{c}.xvg")
         assert np.array_equal(data[c], expected)
         assert list(data[c][:, 0]) == [0.0, 2.0, 4.0, 6.0]
+
+
+def _write_xvg(path, values):
+    with open(path, "w") as f:
+        f.write("@    title \"Lambda\"\n")
+        for t, v in enumerate(values):
+            f.write(f"{t * 2.0:10.4f} {v:10.4f}\n")
+
+
+def test_xvg_file_names_come_from_the_table(tmp_path):
+    """phbuilder 1.5 names the files lambda-coord-N.xvg; gmx cphmd's default is cphmd-coord-N.xvg."""
+    _write_xvg(tmp_path / "lambda-coord-1.xvg", [0.1, 0.9])        # named in the table
+    _write_xvg(tmp_path / "cphmd-coord-2.xvg", [0.9, 0.9])         # table name absent: default
+    _write_xvg(tmp_path / "lambda-coord-3.xvg", [0.1, 0.1])        # no table name: other default
+    data = analyses.XVGData(str(tmp_path), coordids=[1, 2, 3], num_threads=1,
+                            filenames={1: "lambda-coord-1.xvg", 2: "lambda-coord-2.xvg"})
+    assert list(data[1][:, 1]) == [0.1, 0.9] and list(data[2][:, 1]) == [0.9, 0.9]
+    assert list(data[3][:, 1]) == [0.1, 0.1]
+    with pytest.raises(FileNotFoundError, match=r"lambda-coord-4\.xvg"):
+        analyses.XVGData(str(tmp_path), coordids=[4], num_threads=1,
+                         filenames={4: "lambda-coord-4.xvg"})
+
+
+def test_phbuilder_15_table(tmp_path):
+    """phbuilder 1.5: 'state#' header, '_' for an empty chain, a trailing charge-buffer row."""
+    path = tmp_path / "lambdareference.dat"
+    path.write_text("resname state# resid chain coordinateFile\n"
+                    "GLUT 1 20 _ lambda-coord-1.xvg\n"
+                    "HSPT 1 30 _ lambda-coord-2.xvg\nHSPT 2 30 _ lambda-coord-3.xvg\n"
+                    "HSPT 3 30 _ lambda-coord-4.xvg\n"
+                    "BUF 1 - _ lambda-coord-5.xvg\n")
+    table = analyses.read_lambda_reference(str(path))
+    assert list(table["chain"]) == ["", "", "", ""], "'_' is the empty chain"
+    assert list(table["coordinateFile"]) == [f"lambda-coord-{c}.xvg" for c in range(1, 5)]
+    sites = analyses.build_sites(table)
+    assert [(s.resname, s.resid, s.coords) for s in sites] == [("GLUT", 20, (1,)),
+                                                              ("HSPT", 30, (2, 3, 4))]
+
+
+@pytest.mark.parametrize("paths, labels", [
+    (["MD1/analysis", "MD2/analysis", "MD3/analysis"], ["MD1", "MD2", "MD3"]),
+    (["MD1", "MD2", "MD3"], ["MD1", "MD2", "MD3"]),
+    (["pH7/MD1", "pH7/MD2", "pH7/MD3"], ["MD1", "MD2", "MD3"]),
+    (["pH7/MD1/analysis", "pH8/MD1/analysis", "pH9/MD1/analysis"], ["pH7", "pH8", "pH9"]),
+    (["pH7/MD1", "pH8/MD1", "pH8/MD2"], ["pH7-MD1", "pH8-MD1", "pH8-MD2"]),
+    (["x/MD1/analysis"], ["MD1"]),
+])
+def test_replica_labels(tmp_path, monkeypatch, paths, labels):
+    monkeypatch.chdir(tmp_path)
+    assert analyses.replica_labels(paths) == labels
+
+
+def test_replica_given_twice_is_rejected(tmp_path, monkeypatch):
+    monkeypatch.chdir(tmp_path)
+    with pytest.raises(ValueError, match="twice"):
+        analyses.replica_labels(["MD1", "MD2", "./MD1/"])
 
 
 # ------------------------------------------------------------- labels ------

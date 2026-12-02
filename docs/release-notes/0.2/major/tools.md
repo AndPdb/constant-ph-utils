@@ -52,6 +52,12 @@ chain's values are in the CSV files.
 Time-series and convergence panels carry a "Time (ns)" label under the lowest
 panel of each column, and their ticks are chosen from the data.
 
+## Grids have as many rows as their panels need
+
+`--plot-rows` defaults to the rows the panels need (it was 21), so a small
+system no longer gets a tall figure with empty rows. A given number of rows
+still applies, and grows when the panels do not fit.
+
 ## Figure size follows the grid
 
 Each cell of an overview grid is 3 × 2 inches, so the figures follow

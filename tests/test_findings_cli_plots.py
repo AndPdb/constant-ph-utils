@@ -1,12 +1,10 @@
 """
-Known bugs of the command line and the plots, pinned as executable
-specifications.
+Bugs of the command line and the plots, pinned as executable specifications.
 
-Each test asserts the CORRECT behaviour and is marked ``known_bug``: it is
-expected to fail until the bug is fixed (see tests/README.md, "Known bugs").
-Once fixed, the marker is removed and the test stays as a regression test.
-The assertions check observable behaviour (files, panel contents, what the
-axis labels say), not one particular way of fixing the bug.
+Each test asserts the CORRECT behaviour. All these bugs are fixed now, so the
+known_bug markers are gone and the tests guard against regressions. The
+assertions check observable behaviour (files, panel contents, what the axis
+labels say), not one particular way of fixing the bug.
 """
 
 import re
@@ -15,7 +13,7 @@ import numpy as np
 import pytest
 
 import plot
-from tests.conftest import cli_args, known_bug, run_cli
+from tests.conftest import cli_args, run_cli
 from tests.outputs import tick_time_ns
 from tests.synth import basic_rows, make_fixture
 
@@ -179,7 +177,7 @@ def test_plot_flags_reach_every_grid(make_run):
 
 # ---------------------------------------------------------- output locations ---
 
-@known_bug("F35", "replica directories without a parent folder are accepted")
+# F35, fixed: kept as a regression test.
 def test_replica_paths_without_parent(tmp_path):
     """`--paths-md MD1 MD2 MD3` (run from the folder holding them) must work."""
     fx = make_fixture(tmp_path, basic_rows(), layout="flat")      # tmp_path/MD1, MD2, MD3
@@ -192,7 +190,7 @@ def test_replica_paths_without_parent(tmp_path):
     assert len(hist) == 3, hist
 
 
-@known_bug("F35", "replicas sharing a parent folder do not overwrite each other's outputs")
+# F35, fixed: kept as a regression test.
 def test_sibling_replicas_get_distinct_outputs(tmp_path):
     """
     pH7/MD1, pH7/MD2 and pH7/MD3: three histogram figures, time-series figures
@@ -222,7 +220,7 @@ def test_npz_files_go_to_the_output_folder(tmp_path):
     assert not stray, f"NPZ files outside --dir-plot: {[str(p.relative_to(tmp_path.resolve())) for p in stray]}"
 
 
-@known_bug("F38", "a missing --dir-plot folder, including missing parents, is created")
+# F38, fixed: kept as a regression test.
 def test_missing_output_folder_is_created(tmp_path):
     fx = make_fixture(tmp_path / "data", basic_rows())
     args = cli_args(fx, out="new/plots", run_type="Debug")

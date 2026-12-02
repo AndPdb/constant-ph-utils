@@ -124,7 +124,7 @@ def generate(rows: Sequence[Row], replicas: Sequence[str] = ("MD1", "MD2", "MD3"
 
 
 def write(data: SynthData, root, header: str = "coord#", blank_chain: bool = False,
-          layout: str = "analysis", table_tail: str = "") -> Fixture:
+          layout: str = "analysis", table_tail: str = "", file_prefix: str = "cphmd") -> Fixture:
     """
     Write a generated system to ``root``.
 
@@ -133,6 +133,8 @@ def write(data: SynthData, root, header: str = "coord#", blank_chain: bool = Fal
         blank_chain: write rows without a chain identifier (old phbuilder).
         layout: 'analysis' -> <root>/<rep>/analysis/, 'flat' -> <root>/<rep>/.
         table_tail: text appended verbatim to the table (e.g. blank lines).
+        file_prefix: XVG files are '<file_prefix>-coord-N.xvg', in the table and
+            on disk ('cphmd': gmx cphmd's default; 'lambda': phbuilder 1.5).
     """
     root = Path(root)
     root.mkdir(parents=True, exist_ok=True)
@@ -140,7 +142,7 @@ def write(data: SynthData, root, header: str = "coord#", blank_chain: bool = Fal
     for row in table_rows(data.rows):
         chain_field = "" if blank_chain else f" {row['chain']}"
         lines.append(f"{row['resname']} {row['state']} {row['resid']}{chain_field} "
-                     f"cphmd-coord-{row['coord']}.xvg")
+                     f"{file_prefix}-coord-{row['coord']}.xvg")
     (root / "lambdareference.dat").write_text("\n".join(lines) + "\n" + table_tail)
 
     names = {row["coord"]: row["resname"] for row in table_rows(data.rows)}
@@ -151,15 +153,17 @@ def write(data: SynthData, root, header: str = "coord#", blank_chain: bool = Fal
         d.mkdir(parents=True, exist_ok=True)
         fx.replica_dirs[rep] = d
         for coord, lam in data.lam[rep].items():
-            _write_xvg(d / f"cphmd-coord-{coord}.xvg", data.time[rep], lam, names[coord], coord)
+            _write_xvg(d / f"{file_prefix}-coord-{coord}.xvg", data.time[rep], lam,
+                       names[coord], coord)
     return fx
 
 
 def make_fixture(root, rows: Sequence[Row], header: str = "coord#", blank_chain: bool = False,
-                 layout: str = "analysis", table_tail: str = "", **gen) -> Fixture:
+                 layout: str = "analysis", table_tail: str = "", file_prefix: str = "cphmd",
+                 **gen) -> Fixture:
     """``write(generate(rows, **gen), root, ...)``."""
     return write(generate(rows, **gen), root, header=header, blank_chain=blank_chain,
-                 layout=layout, table_tail=table_tail)
+                 layout=layout, table_tail=table_tail, file_prefix=file_prefix)
 
 
 def _noise(rng, shape, scale=0.02):

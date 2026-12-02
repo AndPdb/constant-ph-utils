@@ -172,6 +172,32 @@ with a message naming the problem.
 
 Finding F11
 
+## Replicas are named after their own folder
+
+Output files were named after the folder above each replica folder: replica
+folders given without a parent (`--paths-md MD1 MD2 MD3`) crashed the run, and
+replicas in one folder (`pH7/MD1`, `pH7/MD2`) all got that folder's name and
+overwrote each other's figures and CSV files. Each replica is now named after
+its own folder, skipping a trailing `analysis` folder and the folders all
+replicas share, with as much of the path as tells the replicas apart.
+
+Finding F35
+
+## A missing output folder is created
+
+`--dir-plot` had to exist; a missing folder stopped the run when the first
+figure was saved, after all the data had been loaded. It is now created, with
+any missing parent folders.
+
+Finding F38
+
+## Bad arguments stop the run at once
+
+A missing replica folder, a missing `lambdareference.dat`, an unknown residue
+in `--res-ids` or a replica given twice were found only during or after the
+loading of the data, some as crashes. Every argument is now checked first, and
+the run stops with a message naming the problem.
+
 ## Clear errors for unusable XVG files
 
 A missing `cphmd-coord-N.xvg` file was skipped silently and surfaced later as

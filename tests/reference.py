@@ -63,8 +63,9 @@ def read_table(path) -> List[dict]:
     Rows of lambdareference.dat; row i (1-based) is coordinate i.
 
     Handles both headers ('coord#' / 'state#') and rows written with an empty
-    chain identifier by old phbuilder. Residue numbers with insertion codes
-    (phbuilder >= 1.5) are not supported.
+    chain identifier by old phbuilder. The charge-buffer rows of phbuilder
+    >= 1.5 (resname BUF) are not titratable and are skipped; residue numbers
+    with insertion codes are not supported. Each row keeps its file name.
     """
     out = []
     lines = [l for l in Path(path).read_text().splitlines() if l.strip()]
@@ -72,9 +73,11 @@ def read_table(path) -> List[dict]:
         tok = line.split()
         if len(tok) == 4:                    # old phbuilder: empty chain identifier
             tok = tok[:3] + [""] + tok[3:]
-        resname, state, resid, chain, _file = tok[:5]
+        resname, state, resid, chain, file = tok[:5]
+        if resname == "BUF":
+            continue
         out.append(dict(resname=resname, state=int(state), resid=int(resid),
-                        chain=chain, coord=coord))
+                        chain=chain, coord=coord, file=file))
     return out
 
 
@@ -228,7 +231,7 @@ def analyse_arrays(table: List[dict], lam_by_rep: Dict[str, Dict[int, np.ndarray
 def analyse(table_path, replica_dirs: Dict[str, Path]) -> Dict[tuple, dict]:
     """Reference analysis of a system on disk (see ``analyse_arrays``)."""
     table = read_table(table_path)
-    lam_by_rep = {label: {row["coord"]: read_xvg(Path(d) / f"cphmd-coord-{row['coord']}.xvg")[:, 1]
+    lam_by_rep = {label: {row["coord"]: read_xvg(Path(d) / row["file"])[:, 1]
                           for row in table}
                   for label, d in replica_dirs.items()}
     return analyse_arrays(table, lam_by_rep)

@@ -11,7 +11,7 @@ import pandas as pd
 import pytest
 
 from tests import reference as ref
-from tests.conftest import cli_args
+from tests.conftest import assert_user_error, cli_args, run_cli
 from tests.outputs import find, histogram_total, read_fractions, read_series, tick_time_ns
 from tests.synth import basic_rows, make_fixture
 
@@ -313,3 +313,71 @@ def test_chain_plots_need_pooled_chains(make_run):
     assert "--chain-plots separate needs chains" in res.output
     assert f"{'-'.join(fx.replicas)}_convergence.png" in res.figures
     assert not any("_chains" in n for n in res.figures)
+
+
+# ------------------------------------------------------ inputs and outputs ---
+
+def build_phbuilder_15(base):
+    # phbuilder 1.5: 'state#' header, '_' for an empty chain, a charge-buffer row
+    # last, files named lambda-coord-N.xvg (gmx cphmd -o lambda.xvg -numplot 1)
+    rows = basic_rows(chain="_")
+    n_coords = sum(k for *_, k in rows)
+    fx = make_fixture(base / "data", rows, seed=18, header="state#", file_prefix="lambda",
+                      table_tail=f"BUF 1 - _ lambda-coord-{n_coords + 1}.xvg\n")
+    return fx, cli_args(fx, extra=["--plot-type", "Publication"])
+
+
+def test_phbuilder_15_system(make_run):
+    """A phbuilder 1.5 system is analysed like any other: same numbers, no chain label."""
+    fx, res = make_run("audit_phbuilder_15", build_phbuilder_15)
+    res.check()
+    assert "charge-buffer" in res.output
+    rows = read_fractions(res.cwd / "out/csv/protonation_fractions.csv", labels=fx.replicas)
+    assert len(rows) == len(fx.rows)
+    for s, (resname, resid, chain, _) in enumerate(fx.rows):
+        row = find(rows, resname, resid, chain="")
+        truth = [fx.truth[(s, chain, rep)] for rep in fx.replicas]
+        np.testing.assert_allclose(row.replicas, truth, rtol=RTOL)
+    titles = [ax.get_title() for ax in res.figures["MD1_timeseries.png"].axes]
+    assert titles and not any(":" in t for t in titles), titles
+
+
+def run_args(tmp_path, args):
+    (tmp_path / "out").mkdir(exist_ok=True)
+    return run_cli(args, cwd=tmp_path)
+
+
+def test_bad_inputs_stop_the_run_before_loading(tmp_path):
+    """Every input is checked first: nothing is loaded when one of them is wrong."""
+    fx = make_fixture(tmp_path / "data", basic_rows())
+    args = cli_args(fx)
+    paths = [str(fx.replica_dirs[r]) for r in fx.replicas]
+
+    missing = [a if a != paths[1] else paths[1] + "_gone" for a in map(str, args)]
+    missing = [a if a != paths[2] else paths[2] + "_gone" for a in missing]
+    res = run_args(tmp_path, missing)
+    assert_user_error(res, match=r"MD2/analysis_gone.*MD3/analysis_gone")
+    assert "Loading XVG data" not in res.output
+
+    no_table = [a if a != str(fx.root) else str(tmp_path) for a in map(str, args)]
+    assert_user_error(run_args(tmp_path, no_table), match="lambdareference.dat")
+
+    twice = list(map(str, args))
+    twice[twice.index(paths[2])] = paths[0]
+    assert_user_error(run_args(tmp_path, twice), match="twice")
+
+    threads = list(map(str, args))
+    threads[threads.index("--threads") + 1] = "0"
+    assert_user_error(run_args(tmp_path, threads), match="--threads")
+
+
+def test_grid_rows_follow_the_panels_by_default(tmp_path):
+    """Without --plot-rows a grid has exactly the rows its panels need (2 in per row)."""
+    fx = make_fixture(tmp_path / "data", basic_rows())
+    args = list(map(str, cli_args(fx, run_type="Debug")))
+    i = args.index("--plot-rows")
+    del args[i:i + 2]                                          # default: automatic
+    res = run_args(tmp_path, args)
+    res.check()
+    assert res.figures["MD1_histograms.png"].get_figheight() == pytest.approx(4.0)   # 7 panels, 5 cols
+    assert res.figures["MD1_timeseries.png"].get_figheight() == pytest.approx(2.0)   # 5 panels

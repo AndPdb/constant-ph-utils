@@ -77,6 +77,16 @@ one curve per chain with its own full-run mean. These figures carry a
 `_chains` suffix (e.g. `MD1-MD2-MD3_convergence_chains.png`). The CSV files
 hold both views whatever the option.
 
+## phbuilder 1.5 systems
+
+The XVG file of each coordinate is the one named in the `coordinateFile` column
+of `lambdareference.dat`, or else `cphmd-coord-N.xvg` or `lambda-coord-N.xvg`:
+the files written by `gmx cphmd -o lambda.xvg -numplot 1`, as in phbuilder
+1.5's instructions, are found. The `_` that phbuilder 1.5 writes for an empty
+chain identifier is read as an empty chain. Residue numbers with insertion
+codes, which phbuilder 1.5 keeps, are not supported: the run stops with an
+error naming the row.
+
 ## Charge-buffer rows in lambdareference.dat are skipped
 
 When the total charge is kept constant with buffers, phbuilder 1.5 and later

@@ -59,6 +59,34 @@ def report_statistics(groups, stats, replicas, labels):
               f"see the per-chain columns of protonation_fractions.csv.", flush=True)
 
 
+def check_inputs(args):
+    """
+    Check the command line before any data is read, so that a bad argument
+    stops the run at once with a clear message (ValueError or
+    FileNotFoundError) instead of after minutes of loading.
+
+    Returns:
+        The path of lambdareference.dat and the replica labels.
+    """
+    table = os.path.join(args.lambdaref_path, "lambdareference.dat")
+    if not os.path.isfile(table):
+        raise FileNotFoundError(
+            f"--lambdaref-path {args.lambdaref_path}: no lambdareference.dat in "
+            f"this folder (phbuilder writes it next to the topology).")
+    missing = [p for p in args.paths_md if not os.path.isdir(p)]
+    if missing:
+        raise FileNotFoundError(
+            "--paths-md: replica folder(s) not found: " + ", ".join(missing))
+    for name, value in (("--threads", args.threads), ("--xvg-rows", args.xvg_rows),
+                        ("--plot-rows", args.plot_rows), ("--plot-cols", args.plot_cols)):
+        if value is not None and value < 1:
+            raise ValueError(f"{name} must be at least 1 (got {value}).")
+    if args.res_ids and args.run_type != "Publication":
+        print("Note: --res-ids plots are made in Publication runs only "
+              "(--run-type Publication).", flush=True)
+    return table, replica_labels(args.paths_md)
+
+
 def main(args):
     # Unpack arguments into local variables
     RUN_TYPE = args.run_type
@@ -80,16 +108,20 @@ def main(args):
 
     VERBOSE = (RUN_TYPE == "Debug")
 
+    # Check the arguments; name each replica after its folder
+    table_path, labels = check_inputs(args)
+
     # Layout and titles of the overview grids (histograms, time series, convergence)
     opts = PlotOptions(rows=PLOT_ROWS, cols=PLOT_COLS, quality=PLOT_TYPE,
                        single_letter=SINGLE_LETTER)
 
-    # Derive convergence prefix from MD paths
-    CONVERG_PREFIX = "-".join([x.rstrip("/").split("/")[-2] for x in PATHS_MD])
+    # Prefix of the figures that combine replicas
+    CONVERG_PREFIX = "-".join(labels)
     # Load the lambda reference table once and group its rows into sites
-    lambda_ref = read_lambda_reference(
-        os.path.join(LAMBDAREF_PATH, 'lambdareference.dat'))
+    lambda_ref = read_lambda_reference(table_path)
     sites = build_sites(lambda_ref)
+    # XVG file of each coordinate, as named in the table
+    xvg_files = dict(zip(lambda_ref["coord"].astype(int), lambda_ref["coordinateFile"]))
 
     # The residues reported in the results: with --chains, the equivalent
     # sites of those chains are paired by residue identity and pooled
@@ -120,21 +152,21 @@ def main(args):
         order += [c for c in all_chains if c not in order]
         panels = [(c, [s for s in sites if s.chain == c]) for c in order]
 
+    # Every input checked: create the output folders (with their parents)
+    os.makedirs(OUTPUT_DIR_PLOT, exist_ok=True)
+    if CSV_OUTPUT:
+        os.makedirs(CSV_OUTPUT, exist_ok=True)
+
     # Load the XVG data of each replica once, with every site; one figure
     # entry per (replica, chain), with its output label, its data and its sites
     print("Loading XVG data", flush=True)
 
-    replicas, labels, runs = [], [], []
-    for path in PATHS_MD:
-        if not os.path.exists(path):
-            raise FileNotFoundError(
-                f"Directory {path} does not exist. Please check the path and try again.")
-
-        title = path.rstrip("/").split("/")[-2]
+    replicas, runs = [], []
+    for path, title in zip(PATHS_MD, labels):
         data = XVGData(path, coordids=[c for s in sites for c in s.coords],
-                       num_rows=XVG_ROWS, num_threads=THREADS, verbose=VERBOSE)
+                       num_rows=XVG_ROWS, num_threads=THREADS, verbose=VERBOSE,
+                       filenames=xvg_files)
         replicas.append(data)
-        labels.append(title)
         for chain, panel_sites in panels:
             label = title if chain is None else f"{title}_{chain}"
             runs.append((label, data, panel_sites))
@@ -234,9 +266,11 @@ if __name__ == "__main__":
     parser.add_argument('--lambdaref-path', type=str, required=True,
                         help="Directory containing lambdareference.dat")
     parser.add_argument('--paths-md', type=str, nargs='+', required=True,
-                        help="One or more paths to MD analysis directories")
+                        help="One folder per replica, holding its XVG files; "
+                             "outputs are named after the folders (MD1/analysis "
+                             "-> MD1)")
     parser.add_argument('--dir-plot', type=str, required=True,
-                        help="Output folder for plots")
+                        help="Output folder for plots (created if missing)")
     # --- Single-residue convergence ---
     parser.add_argument('--res-ids', nargs='+', type=int, default=None,
                         help="Residue IDs for single-residue convergence plots")
@@ -252,9 +286,10 @@ if __name__ == "__main__":
                              "panel titles; Publication shows residue names")
 
     # --- Grid dimensions ---
-    parser.add_argument('--plot-rows', type=int, default=21,
-                        help="Number of rows in the overview plot grids "
-                             "(more are added when the panels do not fit)")
+    parser.add_argument('--plot-rows', type=int, default=None,
+                        help="Number of rows in the overview plot grids; more "
+                             "are added when the panels do not fit. Default: "
+                             "as many as the panels need")
     parser.add_argument('--plot-cols', type=int, default=5,
                         help="Number of columns in the overview plot grids")
 

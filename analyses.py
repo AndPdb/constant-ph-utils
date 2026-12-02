@@ -25,6 +25,7 @@ import numpy as np
 import pandas as pd
 import operator
 import os
+from pathlib import Path
 import warnings
 from typing import Dict, Tuple, List, Optional, Sequence
 from collections import Counter
@@ -69,16 +70,22 @@ def _load_for_pool(filepath: str, coord_id: int,
 @dataclass
 class XVGData:
     """
-    Lambda-coordinate data of one MD directory (``cphmd-coord-N.xvg`` files),
-    loaded in parallel and indexed by coordinate id.
+    Lambda-coordinate data of one MD directory (one XVG file per coordinate,
+    as written by ``gmx cphmd -numplot 1``), loaded in parallel and indexed by
+    coordinate id.
 
     Args:
-        analysis_dir: Directory containing the ``cphmd-coord-N.xvg`` files.
+        analysis_dir: Directory containing the XVG files.
         coordids: Coordinate ids to load. Every file must exist.
         num_rows: Optional cap on the data rows read per file (truncates the
             trajectory; a warning is printed when it does). None reads all.
         num_threads: Number of worker processes used for loading.
         verbose: Print each file path as it is queued.
+        filenames: Optional file name of each coordinate (the coordinateFile
+            column of lambdareference.dat). The file of coordinate N is the
+            first that exists of: this name, cphmd-coord-N.xvg (gmx cphmd's
+            default) and lambda-coord-N.xvg (``gmx cphmd -o lambda.xvg``, as
+            in phbuilder 1.5's instructions).
     """
 
     analysis_dir: str
@@ -86,6 +93,7 @@ class XVGData:
     num_rows: Optional[int] = None
     num_threads: int = 2
     verbose: bool = False
+    filenames: Optional[Dict[int, str]] = None
     data: Dict[int, np.ndarray] = field(
         default_factory=dict, init=False, repr=False)
 
@@ -93,8 +101,19 @@ class XVGData:
         # safe place to call the loader after the instance exists
         self.load_all_data()
 
+    def _candidates(self, coord_id: int) -> List[str]:
+        names = []
+        if self.filenames and coord_id in self.filenames:
+            names.append(os.path.basename(str(self.filenames[coord_id])))
+        for default in (f"cphmd-coord-{coord_id}.xvg", f"lambda-coord-{coord_id}.xvg"):
+            if default not in names:
+                names.append(default)
+        return [os.path.join(self.analysis_dir, n) for n in names]
+
     def _path(self, coord_id: int) -> str:
-        return os.path.join(self.analysis_dir, f"cphmd-coord-{coord_id}.xvg")
+        """The coordinate's file: the first candidate that exists, else the first."""
+        candidates = self._candidates(coord_id)
+        return next((c for c in candidates if os.path.exists(c)), candidates[0])
 
     def load_all_data(self):
         """
@@ -113,8 +132,9 @@ class XVGData:
             raise FileNotFoundError(
                 f"{len(missing)} lambda-coordinate file(s) missing in "
                 f"{self.analysis_dir}:\n  {shown}{more}\n"
-                f"(gmx cphmd writes one cphmd-coord-N.xvg per coordinate only "
-                f"with -numplot 1)")
+                f"(gmx cphmd writes one file per coordinate only with -numplot 1; "
+                f"the names are taken from the coordinateFile column of "
+                f"lambdareference.dat, or else cphmd-coord-N.xvg / lambda-coord-N.xvg)")
 
         truncated = []
         with ProcessPoolExecutor(max_workers=self.num_threads) as executor:
@@ -156,9 +176,9 @@ class XVGData:
         for coord_id, arr in self.data.items():
             if len(arr) != len(ref_time) or not np.array_equal(arr[:, 0], ref_time):
                 raise ValueError(
-                    f"{self.analysis_dir}: cphmd-coord-{coord_id}.xvg has "
+                    f"{self.analysis_dir}: {os.path.basename(self._path(coord_id))} has "
                     f"{len(arr)} frames ({span(arr[:, 0])}) but "
-                    f"cphmd-coord-{ref_id}.xvg has {len(ref_time)} frames "
+                    f"{os.path.basename(self._path(ref_id))} has {len(ref_time)} frames "
                     f"({span(ref_time)}). All coordinates of one simulation "
                     f"must share the same time column.")
 
@@ -458,7 +478,7 @@ def read_lambda_reference(path: str) -> pd.DataFrame:
 
     Old phbuilder versions write nothing for an empty chain identifier, which
     shifts the coordinate file into the 'chain' column; such rows are repaired
-    (chain = ''). Trailing charge-buffer rows (resname BUF, phbuilder >= 1.5)
+    (chain = ''). phbuilder >= 1.5 writes '_' instead, read as '' too. Trailing charge-buffer rows (resname BUF, phbuilder >= 1.5)
     are not titratable sites and are dropped with a note.
 
     Raises:
@@ -477,6 +497,8 @@ def read_lambda_reference(path: str) -> pd.DataFrame:
     shifted = ref["chain"].str.endswith(".xvg") & (ref["coordinateFile"] == "")
     ref.loc[shifted, "coordinateFile"] = ref.loc[shifted, "chain"]
     ref.loc[shifted, "chain"] = ""
+    # phbuilder >= 1.5 writes '_' for an empty chain identifier
+    ref.loc[ref["chain"] == "_", "chain"] = ""
 
     ref["coord"] = np.arange(1, len(ref) + 1)
     file_num = pd.to_numeric(
@@ -884,6 +906,42 @@ def group_convergence(group: ResidueGroup, replicas: Sequence[XVGData]):
         sd = np.nanstd(stack, axis=0, ddof=1)
     se = np.where(n >= 2, sd / np.sqrt(np.maximum(n, 1)), np.nan)
     return grid, mean, se, n
+
+
+def replica_labels(paths: Sequence[str]) -> List[str]:
+    """
+    Short, distinct names of replica folders, used in output file names and
+    CSV columns.
+
+    A trailing 'analysis' folder (the layout <replica>/analysis/) and trailing
+    folders shared by every replica name nothing and are skipped; then the
+    shortest tail of the path that tells the replicas apart is used, joined by
+    '-': MD1/analysis -> MD1; pH7/MD1, pH7/MD2 -> MD1, MD2; pH7/MD1/analysis,
+    pH8/MD1/analysis -> pH7, pH8; pH7/MD1, pH8/MD1, pH8/MD2 -> pH7-MD1, ...
+
+    Raises:
+        ValueError: if the same folder is given twice.
+    """
+    resolved = [Path(p).resolve() for p in paths]
+    seen = {}
+    for path, given in zip(resolved, paths):
+        if path in seen:
+            raise ValueError(f"--paths-md lists the same replica twice: "
+                             f"{seen[path]} and {given}.")
+        seen[path] = given
+    parts = [list(p.parts[1:]) or [p.anchor] for p in resolved]     # without the root
+    for comp in parts:
+        if len(comp) > 1 and comp[-1] == "analysis":
+            comp.pop()
+    while (len(parts) > 1 and all(len(c) > 1 for c in parts)
+           and len({c[-1] for c in parts}) == 1):
+        for comp in parts:
+            comp.pop()
+    k = 1
+    while (k < max(len(c) for c in parts)
+           and len({tuple(c[-k:]) for c in parts}) < len(parts)):
+        k += 1
+    return _unique_labels(["-".join(c[-k:]) for c in parts])
 
 
 def _unique_labels(labels: Sequence[str]) -> List[str]:
