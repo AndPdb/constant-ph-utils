@@ -19,10 +19,6 @@ fraction n_prot / (n_prot + n_deprot) of every (site, chain, replica) is known
 exactly by construction. Some protonated and deprotonated frames are pushed to
 lambda ~ -0.08 / 1.08, as in real lambda-dynamics, so values outside [0, 1]
 are covered. The three histidine coordinates always sum to 1.
-
-Note: with the current tool, runs whose last time is <= 5000 ps crash in the
-tick computation (finding F29). Fixtures for tests about anything else must
-end after MIN_LAST_TIME_PS (the default 6000 frames x 1 ps does).
 """
 
 from dataclasses import dataclass, field
@@ -35,7 +31,6 @@ import numpy as np
 Row = Tuple[str, int, str, int]
 
 MAX_NOISE = 0.05            # |noise| never exceeds this: far from 0.2 / 0.8
-MIN_LAST_TIME_PS = 5001.0   # shorter runs hit F29 on the current code
 
 
 def basic_rows(chain: str = "A", offset: int = 0, his: str = "HSPT") -> List[Row]:

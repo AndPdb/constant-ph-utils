@@ -4,6 +4,7 @@ multi-chain tables analysed without it), pinned as executable specifications.
 
 Each test asserts the CORRECT behaviour and is marked ``known_bug``: it is
 expected to fail until the bug is fixed (see tests/README.md, "Known bugs").
+Once fixed, the marker is removed and the test stays as a regression test.
 
 Statistics follow the current tool on purpose: with --chains, every chain of
 every replica is one sample (pooled mean and SE). How chains should enter the
@@ -109,7 +110,7 @@ def build_f12(base):
                       ["A", "B"], seed=24)
 
 
-@known_bug("F12", "chains of the table not listed in --chains do not break the A/B outputs")
+# F12, fixed: kept as a regression test.
 def test_unlisted_chain_does_not_scramble_outputs(make_run):
     """
     A dimer (A, B) inside a table that also has chain C, analysed with
@@ -186,7 +187,7 @@ def build_offset_dimer(base):
     return chains_run(base, small_rows("A") + small_rows("B", offset=1000), ["A", "B"], seed=28)
 
 
-@known_bug("F16", "the second chain's time series carry that chain's residues")
+# F16, fixed: kept as a regression test.
 def test_second_chain_timeseries_have_its_own_residues(make_run):
     """
     Chain B is numbered 1010-1040. Its time-series CSV must list chain B's
@@ -204,7 +205,7 @@ def test_second_chain_timeseries_have_its_own_residues(make_run):
             assert df["prot_fraction"].to_numpy() == pytest.approx(expected, rel=RTOL, nan_ok=True)
 
 
-@known_bug("F32", "the second chain's figures have no empty panels")
+# F32, fixed: kept as a regression test.
 def test_second_chain_figures_have_no_empty_panels(make_run):
     """Unused grid cells are removed for every chain, not only for the first one."""
     fx, res = make_run("offset_dimer", build_offset_dimer, render=False)

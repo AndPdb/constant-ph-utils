@@ -102,7 +102,7 @@ def test_time_axes_at_1_ps_spacing(single):
     """
     With lambda written every 1 ps (phbuilder's default), the last point of
     each time-series and convergence panel is labelled at the run's end time.
-    (The 2 ps case is the known bug F28.)
+    (The 2 ps case is the F28 regression test.)
     """
     fx, res = single
     ends = {rep: fx.time[rep][-1] / 1000 for rep in fx.replicas}

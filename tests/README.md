@@ -107,9 +107,6 @@ right fraction is already known.
 - `basic_rows()` is the standard test protein: ASP, GLU, a 3-state His, LYS
   and ARG, i.e. acids, bases and a multistate site.
 - `table_rows()` returns the table rows in memory.
-- `MIN_LAST_TIME_PS` documents a limit of the current code: runs ending at or
-  before 5 ns crash in the tick computation. Fixtures for unrelated tests must
-  be longer.
 
 ### [`reference.py`](reference.py): the independent reference implementation
 
@@ -216,9 +213,9 @@ can be inspected afterwards:
 | [`test_audit_cli.py`](test_audit_cli.py) | 9 | **End to end on synthetic systems**: see below. |
 | [`test_audit_golden.py`](test_audit_golden.py) (`slow`) | 5 | **The reference system** `reference_data/GTR1I_IF_cph6/` (GTR1/NPF2.10 at pH 6: 85 coordinates, 77 sites, three replicas of ~564, ~404 and ~512 ns every 100 ps; see [`reference_data/README.md`](reference_data/README.md)): see below. |
 | [`test_findings_loading.py`](test_findings_loading.py) | 8 | **Regression tests** for the input-reading bugs F02–F07 and F53, all fixed (they started as `known_bug` specs: see [Known bugs](#known-bugs)). |
-| [`test_findings_multichain.py`](test_findings_multichain.py) | 12 | **Known bugs** of multi-chain systems (F09–F16, F20, F32, C01). |
-| [`test_findings_histidine_stats.py`](test_findings_histidine_stats.py) | 5 | **Known bugs** in histidine handling and replica statistics (F17–F19, F25). |
-| [`test_findings_cli_plots.py`](test_findings_cli_plots.py) | 15 | **Known bugs** of the command line and the plots (F01, F28–F31, F34–F38, C03, C04). |
+| [`test_findings_multichain.py`](test_findings_multichain.py) | 12 | **Known bugs** of multi-chain systems (F09–F11, F13–F15, F20, C01), and regression tests for the fixed F12, F16 and F32. |
+| [`test_findings_histidine_stats.py`](test_findings_histidine_stats.py) | 5 | **Known bug** F17 of Amber histidines, and regression tests for the fixed F18, F19 and F25. |
+| [`test_findings_cli_plots.py`](test_findings_cli_plots.py) | 15 | **Known bugs** of the command line and the plots (F35–F38, C04), and regression tests for the fixed F01, F28–F31, F34 and C03. |
 
 **`test_harness.py`** checks that:
 - the reference implementation reproduces the synthetic truth exactly
@@ -283,7 +280,8 @@ So `pytest -ra` lists the open bugs, with their finding IDs, as `XFAIL` lines.
 When a bug is fixed, its marker is removed in the fixing commit and the test stays
 as a regression test; the table below lists the bugs that are still open.
 
-Fixed so far: F01, F02, F03, F04, F05, F06, F07, F25, F53.
+Fixed so far: C03, F01, F02, F03, F04, F05, F06, F07, F12, F16, F18, F19, F25,
+F28, F29, F30, F31, F32, F34, F53.
 
 When the bug's symptom is itself an exception (e.g. a `TypeError` from a
 function call), wrap the call in `no_crash(TypeError, fn, ...)`. That exact
@@ -300,26 +298,15 @@ code with the fix it must pass.
 | `test_findings_multichain.py` | F09 | a histidine present in one chain only is analysed from that chain |
 | | F10 | `--chains A B C` uses all three chains |
 | | F11 | an invalid `--chains` list (one chain, unknown chain) is rejected with a clear message |
-| | F12 | chains of the table that are not listed in `--chains` do not scramble the listed chains' outputs |
 | | F13 | `--chains` works whichever chain comes first |
 | | F14 | a residue present only in the second chain is kept |
 | | F15 | chains are paired by residue identity, not by position (a gap in the middle is fine) |
-| | F16 | the second chain's time series carry that chain's residues and data |
-| | F32 | the second chain's figures have no empty panels |
 | | F20 | without `--chains`, same-numbered histidines of different chains are both analysed |
 | | C01 | outputs identify the chain of every residue (CSV `chain` column, distinct NPZ files) |
-| `test_findings_histidine_stats.py` | F17 | Amber `HIPT` histidines are one multistate residue |
-| | F18 | each histidine appears once in time-series and convergence outputs |
-| | F19 | `--res-ids` on a histidine plots its protonated fraction |
-| `test_findings_cli_plots.py` | F28 | time axes are in ns of simulated time at any output spacing (checked at 2 ps) |
-| | F29 | runs of 5 ns or less are analysed |
-| | F30 | every λ coordinate gets a histogram, whatever `--plot-rows`/`--plot-cols` |
-| | F31 | single-row and single-column grids work |
-| | F34 | `--plot-type`, `--plot-cols` and `--no-single-letter` reach every grid |
-| | F35 | replica folders without a parent work, and siblings in one parent get distinct outputs |
+| `test_findings_histidine_stats.py` | F17 | Amber `HIPT` histidines are one multistate residue (in the fraction outputs) |
+| `test_findings_cli_plots.py` | F35 | replica folders without a parent work, and siblings in one parent get distinct outputs |
 | | F36 | every NPZ file is written inside `--dir-plot`, never in the working directory or the input folders |
 | | F38 | a missing `--dir-plot` folder, including missing parents, is created |
-| | C03 | cysteine and tyrosine get their one-letter codes |
 | | C04 | more than 75 residues of one type keep readable bar-chart rows (`slow`) |
 | | F37 | Publication mode with a single replica warns that the SE is undefined |
 
@@ -342,7 +329,6 @@ three-replica rule.
 - **Running the CLI:**
   - Share a CLI run between tests with `make_run(name, build)`, where `build(base)`
     returns `(fixture, args)` (see `test_audit_cli.py`).
-  - Keep fixtures longer than `MIN_LAST_TIME_PS` unless the test is about short runs.
   - Use `res.check()` when the run must succeed, and `assert_user_error(res, match=...)`
     when bad input must be rejected.
 - **Checking results:**

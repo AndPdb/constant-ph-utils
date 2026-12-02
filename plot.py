@@ -5,31 +5,32 @@ Copyright (C) 2026  Andrea Pasquadibisceglie
 Licensed under GPL-3.0-or-later; see LICENSE for the full text.
 """
 
+from dataclasses import dataclass
+from typing import List, Optional, Sequence
+
 import matplotlib.pyplot as plt
 from matplotlib.gridspec import GridSpec
+from matplotlib.ticker import MaxNLocator
 from analyses import *
-import copy
 from collections import OrderedDict
+
+#: One-letter codes of the titratable residue types.
+ONE_LETTER = {"Arg": "R", "Lys": "K", "Glu": "E", "Asp": "D", "His": "H",
+              "Cys": "C", "Tyr": "Y"}
 
 
 def _display_resname(resname, single_letter=False):
-    """Clean residue name for publication labels: strip trailing T, HSP -> HIS, title case.
+    """Clean residue name for publication labels: strip the trailing T of
+    phbuilder group names, HSP/HIP -> HIS, title case.
     If single_letter=True, convert to one-letter amino acid code.
     """
     name = resname.rstrip("T")
-    if name == "HSP":
+    if name in ("HSP", "HIP"):
         name = "HIS"
     name = name[0] + name[1:].lower()
 
     if single_letter:
-        one_letter_map = {
-            "Arg": "R",
-            "Lys": "K",
-            "Glu": "E",
-            "Asp": "D",
-            "His": "H",
-        }
-        return one_letter_map.get(name, name)
+        return ONE_LETTER.get(name, name)
 
     return name
 
@@ -62,283 +63,276 @@ def _write_fraction_csv(group_data, path):
     pd.DataFrame(rows).to_csv(path, index=False)
 
 
-def plot_lambda_hist(xvg_data, coord2lambda_dict, lambda_ref, rows=20, cols=5,
-                     quality='Debug', single_letter=False):
-    """Plot histogram of lambda values"""
-    # Set up the grid size
-    # Create a figure with subplots
-    # Adjusted figure size for 5x20 layout
-    fig, axes = plt.subplots(rows, cols, figsize=(15, 40))
-    coordid = xvg_data.coordids[0]
-    # Create a copy of the coordid list to iterate through
-    index_coordid = copy.deepcopy(xvg_data.coordids[0])
+# ------------------------------------------------------------ grid figures ---
 
-    # Generate and plot data for each subplot
-    if quality == 'Debug':
-        fig.suptitle(xvg_data.analysis_dir, fontsize=16,
-                     y=0.995)  # Moved suptitle up
-    elif quality == 'Publication':
-        fig.suptitle("Lambda distributions", fontsize=16,
-                     y=0.995)  # Moved suptitle up
+@dataclass(frozen=True)
+class PlotOptions:
+    """
+    Layout and labels of the overview grids (lambda histograms, time series,
+    convergence).
 
-    # Adjust layout to leave space for suptitle
-    fig.tight_layout(rect=[0, 0, 1, 0.99], pad=2.0)
+    Attributes:
+        rows: rows of the grid. None sizes the grid to its panels. A grid too
+            small for its panels gets the rows it needs, so no panel is dropped.
+        cols: columns of the grid.
+        quality: 'Debug' titles each panel with its coordinate and site
+            ('lambda') ids; 'Publication' with the residue name.
+        single_letter: one-letter residue codes in Publication titles.
+        max_points: about this many points per curve are drawn and exported
+            (a regular stride, always including the last frame).
+    """
+    rows: Optional[int] = None
+    cols: int = 5
+    quality: str = "Debug"
+    single_letter: bool = False
+    max_points: int = 2000
 
-    for i in range(rows):
-        for j in range(cols):
-            index = coordid - index_coordid
+    def __post_init__(self):
+        if self.cols < 1 or (self.rows is not None and self.rows < 1):
+            raise ValueError(f"plot grids need at least one row and one column "
+                             f"(rows={self.rows}, cols={self.cols}).")
+        if self.quality not in ("Debug", "Publication"):
+            raise ValueError(f"plot quality must be 'Debug' or 'Publication', "
+                             f"not {self.quality!r}.")
+        if self.max_points < 2:
+            raise ValueError(f"max_points must be at least 2, not {self.max_points}.")
 
-            if index < len(xvg_data.coordids):
-                ax = axes[i, j]
-                data = xvg_data[coordid]
-                ax.hist(data[:, 1], bins=500)
-                ax.set_xlim(-0.125, 1.125)
 
-                # Decide whether to use residue name or coordid in title
-                if quality == 'Debug':
-                    ax.set_title(
-                        f'coord_{coordid}-lambda_{coord2lambda_dict[coordid]}')
-                elif quality == 'Publication':
-                    rn = _display_resname(
-                        lambda_ref.iloc[coordid-1]["resname"], single_letter)
-                    ax.set_title(f'{rn}{lambda_ref.iloc[coordid-1]["resid"]}')
-            else:
-                continue
+#: Size in inches of one grid cell (5 x 21 cells: about the former 15 x 40 in page).
+PANEL_INCHES = (3.0, 2.0)
 
-            coordid += 1
 
-    for ax in axes.flat[coordid-1:]:
+def _grid(n_panels: int, opts: PlotOptions, suptitle: str):
+    """
+    A figure with an opts.cols-column grid, and its first ``n_panels`` axes in
+    reading order. The grid has opts.rows rows, or more if those cannot hold
+    every panel; unused cells are removed.
+    """
+    cols = opts.cols
+    rows = max(opts.rows or 0, -(-n_panels // cols), 1)
+    fig, axes = plt.subplots(rows, cols, squeeze=False,
+                             figsize=(PANEL_INCHES[0] * cols, PANEL_INCHES[1] * rows))
+    axes = list(axes.flat)
+    for ax in axes[n_panels:]:
         ax.remove()
-
-# Show the plot
-    return plt
-
-
-def plot_protonation_timeseries(time, xvg_data, coord2lambda_dict, lambda_ref, rows=20,
-                                cols=5, quality='Debug', npz_output=False, single_letter=False,
-                                csv_output=None, csv_label=None):
-    """"Plot protonation time-series"""
-    # Set up the grid size
-    # Create a figure with subplots
-    # Adjusted figure size for 5x20 layout
-    fig, axes = plt.subplots(rows, cols, figsize=(15, 40))
-
-    coordid = xvg_data.coordids[0]
-    index_coordid = copy.deepcopy(xvg_data.coordids[0])
-    prv_resid = 0
-    plot_points = 2000
-    csv_frames = []
-
-    # Generate and plot data for each subplot
-    if quality == 'Debug':
-        fig.suptitle(xvg_data.analysis_dir, fontsize=16,
-                     y=0.995)  # Moved suptitle up
-    elif quality == 'Publication':
-        fig.suptitle("Protonation time-series", fontsize=16,
-                     y=0.995)  # Moved suptitle up
-
-    # Adjust layout to leave space for suptitle
-    fig.tight_layout(rect=[0, 0, 1, 0.99], pad=2.0)
-
-    for i in range(rows):
-        for j in range(cols):
-            index = coordid - index_coordid
-
-            if index < len(xvg_data.coordids):
-                ax = axes[i, j]
-
-                if lambda_ref.iloc[index]['resname'] == "HSPT":  # If histidine
-                    # If this is histidine lambda1
-                    if lambda_ref.iloc[index]['resid'] != prv_resid:
-
-                        coordids = [coordid, coordid+1, coordid+2]
-
-                        res_prot_ts = get_histidine_protonation_timeseries(
-                            coordids, xvg_data)
-
-                        prv_resid = lambda_ref.iloc[index]['resid']
-                    else:
-                        res_prot_ts = get_histidine_protonation_timeseries(
-                            coordids, xvg_data)
-
-                else:
-                    res_prot_ts = get_protonation_timeseries(
-                        coordid, xvg_data)
-
-                if npz_output:
-                    # Save output in npz file named after the residue
-                    resname = lambda_ref.iloc[index]['resname']
-                    resid = lambda_ref.iloc[index]['resid']
-                    np.savez(
-                        f"{xvg_data.analysis_dir}/{resname}_{resid}_protonation_timeseries.npz",
-                          res_prot_ts=res_prot_ts)
-
-                stride = max(1, len(res_prot_ts) // plot_points)
-                xs = np.arange(0, len(res_prot_ts), stride)
-
-                if csv_output:
-                    csv_frames.append(pd.DataFrame({
-                        "resname": lambda_ref.iloc[index]['resname'],
-                        "resid": lambda_ref.iloc[index]['resid'],
-                        "frame": xs,
-                        "prot_fraction": res_prot_ts[::stride]}))
-
-                ax.plot(xs, res_prot_ts[::stride], label="MD1")
-                ax.set_ylim(-0.1, 1.1)
-
-                # Set xticks and labels aaccording to the simulation time
-                length = round(time/10000)*10000
-                xticks = np.arange(0, length, length/3)
-                xticks = np.round(xticks/10000)*10000
-                xticks = np.concatenate((xticks, [length]))
-                ax.set_xticks(xticks.astype(int))
-                ax.set_xticklabels((xticks/1000).astype(int))
-
-                if quality == 'Debug':
-                    ax.set_title(
-                        f'coord_{coordid}-lambda_{coord2lambda_dict[coordid]}')
-                elif quality == 'Publication':
-                    rn = _display_resname(
-                        lambda_ref.iloc[coordid-1]["resname"], single_letter)
-                    ax.set_title(f'{rn}{lambda_ref.iloc[coordid-1]["resid"]}')
-
-            else:
-                continue
-
-            coordid += 1
-
-    for ax in axes.flat[coordid-1:]:
-        ax.remove()
-
-    if csv_output and csv_frames:
-        os.makedirs(csv_output, exist_ok=True)
-        if csv_label is None:
-            parts = xvg_data.analysis_dir.rstrip("/").split("/")
-            csv_label = parts[-2] if len(parts) > 1 else (parts[-1] or "MD")
-        pd.concat(csv_frames, ignore_index=True).to_csv(
-            os.path.join(csv_output, f"{csv_label}_protonation_timeseries.csv"),
-            index=False)
-
-    return plt
+    fig.suptitle(suptitle, fontsize=16, va="top", y=1 - 0.08 / fig.get_figheight())
+    return fig, axes[:n_panels]
 
 
-def plot_protonation_convergence(PATH_ANALYSIS, time, xvg_data_list: List[XVGData],
-                                 coord2lambda_dict, lambda_ref, chain_mapping={},
-                                 rows=20, cols=5, quality='Debug', single_letter=False,
-                                 csv_output=None):
-    """Plot protonation avg and standard error time-series."""
-    # Set up the grid size
-    # Create a figure with subplots
-    # Adjusted figure size for 5x20 layout
-    fig, axes = plt.subplots(rows, cols, figsize=(15, 40))
-    dimensions = len(xvg_data_list[0].coordids)
-    coordid = 1
-    prv_resid = 0
-    plot_points = 2000
-    csv_frames = []
+def _finish(fig, axes, cols: int, xlabel: Optional[str] = None):
+    """
+    Label the x axis under the lowest panel of each column, and lay the grid
+    out keeping a fixed margin (in inches) for the figure title.
+    """
+    if xlabel:
+        for i, ax in enumerate(axes):
+            if i + cols >= len(axes):
+                ax.set_xlabel(xlabel)
+    fig.tight_layout(rect=[0, 0, 1, 1 - 0.4 / fig.get_figheight()],
+                     pad=1.0, h_pad=2.0, w_pad=2.0)
+    return fig
 
-    # Generate and plot data for each subplot
-    if quality == 'Debug':
-        fig.suptitle(PATH_ANALYSIS, fontsize=16, y=0.995)  # Moved suptitle up
-    elif quality == 'Publication':
-        fig.suptitle("Protonation convergence", fontsize=16,
-                     y=0.995)  # Moved suptitle up
 
-    # Adjust layout to leave space for suptitle
-    fig.tight_layout(rect=[0, 0, 1, 0.99], pad=2.0)
-    length = round(time/10000)*10000
-    xticks = np.arange(0, length, length/3)
-    xticks = np.round(xticks/10000)*10000
-    xticks = np.concatenate((xticks, [length]))
+def _panel_title(site: Site, opts: PlotOptions, show_chain: bool,
+                 coord: Optional[int] = None) -> str:
+    """
+    Title of a site's panel, or of one of its coordinates (histograms).
 
-    for i in range(rows):
-        for j in range(cols):
-            list_residues = []
+    Publication: residue name ('Glu20', 'E20'), prefixed by the chain ('A:E20')
+    when the figure holds several chains, and suffixed by the state for each
+    coordinate of a multistate residue. Debug: coordinate and site ids.
+    """
+    if opts.quality == "Publication":
+        title = f"{_display_resname(site.resname, opts.single_letter)}{site.resid}"
+        if show_chain and site.chain:
+            title = f"{site.chain}:{title}"
+        if coord is not None and site.multistate:
+            title += f" state {site.coords.index(coord) + 1}"
+        return title
+    if coord is None and site.multistate:
+        coords = f"{site.coords[0]}-{site.coords[-1]}"
+    else:
+        coords = str(coord if coord is not None else site.coords[0])
+    return f"coord_{coords}-lambda_{site.index + 1}"
 
-            index = coordid-1
 
-            if index < dimensions:
-                ax = axes[i, j]
+def _spans_chains(sites: Sequence[Site]) -> bool:
+    return len({s.chain for s in sites}) > 1
 
-                if lambda_ref.iloc[index]['resname'] == "HSPT":  # If histidine
-                    # If this is histidine lambda1
-                    if lambda_ref.iloc[index]['resid'] != prv_resid:
 
-                        coordids = [coordid, coordid+1, coordid+2]
+def _sample(n: int, max_points: int) -> np.ndarray:
+    """Frames drawn and exported: a regular stride of about max_points frames, plus the last."""
+    if n == 0:
+        return np.arange(0)
+    idx = np.arange(0, n, max(1, n // max_points))
+    return idx if idx[-1] == n - 1 else np.append(idx, n - 1)
 
-                        for xvg_data in xvg_data_list:
-                            list_residues.append(get_histidine_protonation_timeseries(
-                                coordids, xvg_data, chain_mapping))
 
-                        prv_resid = lambda_ref.iloc[index]['resid']
-                    else:
-                        for xvg_data in xvg_data_list:
-                            list_residues.append(get_histidine_protonation_timeseries(
-                                coordids, xvg_data, chain_mapping))
-                else:
-                    for xvg_data in xvg_data_list:
-                        list_residues.append(get_protonation_timeseries(
-                            coordid, xvg_data, chain_mapping))
-                # Drop chains/replicas with no data for this coordinate
-                list_residues = [r for r in list_residues if len(r) > 0]
-                min_length = min(map(len, list_residues))
-                total_protarray = np.vstack(
-                    [res_array[:min_length] for res_array in list_residues])
-                total_protonse = np.std(
-                    total_protarray, axis=0, ddof=1) / np.sqrt(len(total_protarray))
+def _time_axis(ax):
+    """x axis in ns of simulated time: a few round ticks, never an offset."""
+    ax.xaxis.set_major_locator(MaxNLocator(nbins=4))
+    ax.ticklabel_format(axis="x", useOffset=False)
 
-                total_protmean = np.mean(total_protarray, axis=0)
 
-                # Draw at most `plot_points` vertices per panel. x stays in
-                # frame units, so the tick positions below remain valid.
-                stride = max(1, min_length // plot_points)
-                xs = np.arange(0, min_length, stride)
+def _write_csv(frames: List[pd.DataFrame], path: str):
+    if frames:
+        os.makedirs(os.path.dirname(path) or ".", exist_ok=True)
+        pd.concat(frames, ignore_index=True).to_csv(path, index=False)
 
-                if csv_output:
-                    csv_frames.append(pd.DataFrame({
-                        "resname": lambda_ref.iloc[index]['resname'],
-                        "resid": lambda_ref.iloc[index]['resid'],
-                        "frame": xs,
-                        "prot_mean": total_protmean[::stride],
-                        "prot_se": total_protonse[::stride]}))
-                    
-                ax.plot(xs, total_protmean[::stride])
-                ax.fill_between(xs,
-                                (total_protmean - total_protonse)[::stride],
-                                (total_protmean + total_protonse)[::stride],
-                                alpha=0.5)
 
-                # Set xticks and labels according to the simulation time
+def _site_series(site: Site, xvg_data, chain_mapping=None):
+    """
+    (time in ps, running protonated fraction) of a site in one replica, read
+    directly or, for another chain, through ``chain_mapping``; None if this
+    XVGData holds neither.
+    """
+    coords = site.coords
+    if all(c in xvg_data for c in coords):
+        source = coords
+    elif chain_mapping and all(chain_mapping.get(c) in xvg_data for c in coords):
+        source = [chain_mapping[c] for c in coords]
+    else:
+        return None
+    return site_timeseries(coords, {c: xvg_data[s] for c, s in zip(coords, source)})
 
-                ax.set_xticks(xticks.astype(int))
-                ax.set_xticklabels((xticks/1000).astype(int))
 
-                ax.set_ylim(-0.1, 1.1)
+def _convergence(site: Site, xvg_data_list, chain_mapping=None):
+    """
+    Mean and SE over replicas (and chains) of a site's running fraction, frame
+    by frame up to the end of the shortest replica.
 
-                # Decide whether to use residue name or coordid in title
-                if quality == 'Debug':
-                    ax.set_title(
-                        f'coord_{coordid}-lambda_{coord2lambda_dict[coordid]}')
-                elif quality == 'Publication':
-                    rn = _display_resname(
-                        lambda_ref.iloc[coordid-1]["resname"], single_letter)
-                    ax.set_title(f'{rn}{lambda_ref.iloc[coordid-1]["resid"]}')
+    Returns:
+        (time in ps of the shortest replica, mean, se), or None if no replica
+        holds the site.
+    """
+    series = [s for s in (_site_series(site, x, chain_mapping) for x in xvg_data_list)
+              if s is not None]
+    if not series:
+        return None
+    n = min(len(t) for t, _ in series)
+    time = min(series, key=lambda s: len(s[0]))[0]
+    stack = np.vstack([frac[:n] for _, frac in series])
+    mean = np.mean(stack, axis=0)
+    se = np.std(stack, axis=0, ddof=1) / np.sqrt(len(stack))
+    return time[:n], mean, se
 
-            else:
-                continue
 
-            coordid += 1
+def plot_lambda_hist(xvg_data, sites: Sequence[Site], opts: PlotOptions = PlotOptions()):
+    """
+    Histograms of lambda in one replica: one panel per lambda coordinate (a
+    multistate histidine has one panel per state).
 
-    for ax in axes.flat[coordid-1:]:
-        ax.remove()
+    Args:
+        xvg_data: the replica's XVGData.
+        sites: the sites to show; all their coordinates must be in xvg_data.
+        opts: grid layout and titles.
 
-    if csv_output and csv_frames:
-        os.makedirs(csv_output, exist_ok=True)
-        pd.concat(csv_frames, ignore_index=True).to_csv(
-            os.path.join(csv_output, "protonation_convergence.csv"),
-            index=False)
+    Returns:
+        The Figure.
+    """
+    panels = [(site, coord) for site in sites for coord in site.coords]
+    fig, axes = _grid(len(panels), opts,
+                      xvg_data.analysis_dir if opts.quality == "Debug" else "Lambda distributions")
+    show_chain = _spans_chains(sites)
+    for ax, (site, coord) in zip(axes, panels):
+        ax.hist(xvg_data[coord][:, 1], bins=500)
+        ax.set_xlim(-0.125, 1.125)
+        ax.set_title(_panel_title(site, opts, show_chain, coord))
+    return _finish(fig, axes, opts.cols)
 
-    return plt
+
+def plot_protonation_timeseries(xvg_data, sites: Sequence[Site],
+                                opts: PlotOptions = PlotOptions(),
+                                csv_path: Optional[str] = None,
+                                npz_dir: Optional[str] = None):
+    """
+    Running protonated fraction of each site in one replica against simulated
+    time: one panel per site (a histidine is one site, eq 19).
+
+    Args:
+        xvg_data: the replica's XVGData.
+        sites: the sites to show; all their coordinates must be in xvg_data.
+        opts: grid layout and titles.
+        csv_path: if given, also write the plotted points there, with columns
+            chain, resname, resid, frame (0-based index), time_ps, prot_fraction.
+        npz_dir: if given, also save each site's full series there, as
+            [<chain>_]<resname>_<resid>_protonation_timeseries.npz.
+
+    Returns:
+        The Figure.
+    """
+    fig, axes = _grid(len(sites), opts,
+                      xvg_data.analysis_dir if opts.quality == "Debug" else "Protonation time-series")
+    show_chain = _spans_chains(sites)
+    frames = []
+    for ax, site in zip(axes, sites):
+        time, frac = site_timeseries(site, xvg_data)
+        idx = _sample(len(frac), opts.max_points)
+        ax.plot(time[idx] / 1000.0, frac[idx])
+        ax.set_ylim(-0.1, 1.1)
+        _time_axis(ax)
+        ax.set_title(_panel_title(site, opts, show_chain))
+        if csv_path:
+            frames.append(pd.DataFrame({
+                "chain": site.chain, "resname": site.resname, "resid": site.resid,
+                "frame": idx, "time_ps": time[idx], "prot_fraction": frac[idx]}))
+        if npz_dir:
+            stem = f"{site.resname}_{site.resid}"
+            stem = f"{site.chain}_{stem}" if site.chain else stem
+            os.makedirs(npz_dir, exist_ok=True)
+            np.savez(os.path.join(npz_dir, f"{stem}_protonation_timeseries.npz"),
+                     time_ps=time, res_prot_ts=frac)
+    if csv_path:
+        _write_csv(frames, csv_path)
+    return _finish(fig, axes, opts.cols, "Time (ns)")
+
+
+def plot_protonation_convergence(xvg_data_list: List[XVGData], sites: Sequence[Site],
+                                 opts: PlotOptions = PlotOptions(), chain_mapping=None,
+                                 csv_path: Optional[str] = None):
+    """
+    Mean +- SE over replicas of each site's running protonated fraction,
+    against simulated time up to the end of the shortest replica: one panel
+    per site.
+
+    Args:
+        xvg_data_list: one XVGData per replica (per replica and chain with
+            --chains: every chain of every replica is one sample).
+        sites: the sites to show, with their coordinate ids in the first chain.
+        opts: grid layout and titles.
+        chain_mapping: coordinate id in the first chain -> the equivalent id in
+            another chain, for the XVGData of the other chains.
+        csv_path: if given, also write the plotted points there, with columns
+            resname, resid, frame (0-based index), time_ps, prot_mean, prot_se.
+
+    Returns:
+        The Figure.
+    """
+    dirs = ", ".join(dict.fromkeys(x.analysis_dir for x in xvg_data_list))
+    fig, axes = _grid(len(sites), opts,
+                      dirs if opts.quality == "Debug" else "Protonation convergence")
+    show_chain = _spans_chains(sites)
+    frames = []
+    for ax, site in zip(axes, sites):
+        ax.set_title(_panel_title(site, opts, show_chain))
+        conv = _convergence(site, xvg_data_list, chain_mapping)
+        if conv is None:
+            ax.text(0.5, 0.5, "no data", ha="center", va="center", transform=ax.transAxes)
+            continue
+        time, mean, se = conv
+        idx = _sample(len(mean), opts.max_points)
+        t_ns = time[idx] / 1000.0
+        ax.plot(t_ns, mean[idx])
+        ax.fill_between(t_ns, (mean - se)[idx], (mean + se)[idx], alpha=0.5)
+        ax.set_ylim(-0.1, 1.1)
+        _time_axis(ax)
+        if csv_path:
+            frames.append(pd.DataFrame({
+                "resname": site.resname, "resid": site.resid, "frame": idx,
+                "time_ps": time[idx], "prot_mean": mean[idx], "prot_se": se[idx]}))
+    if csv_path:
+        _write_csv(frames, csv_path)
+    return _finish(fig, axes, opts.cols, "Time (ns)")
 
 
 def plot_protonation_fraction(xvg_data_list: List[XVGData], lambda_ref,
@@ -575,49 +569,39 @@ def plot_protonation_fraction(xvg_data_list: List[XVGData], lambda_ref,
     return figures
 
 
-def single_residue_convergence(coordid, xvg_data_list: List[XVGData], time, lambda_ref,
-                               chain_mapping={}, single_letter=True):
-    """THIS WORKS ONLY FOR NON HISTIDINES! Plot convergence of single residue."""
+def single_residue_convergence(site: Site, xvg_data_list: List[XVGData], chain_mapping=None,
+                               single_letter=True, max_points=2000):
+    """
+    Convergence of one site: mean +- SE over replicas (and chains) of its
+    running protonated fraction, against simulated time up to the end of the
+    shortest replica. Single-site residues and multistate histidines alike.
 
-    res_fractions = []
+    Args:
+        site: the residue (a Site).
+        xvg_data_list, chain_mapping: as for plot_protonation_convergence.
+        single_letter: one-letter residue code in the title and legend.
+        max_points: about this many points are drawn (always including the last frame).
 
-    display_name = _display_resname(
-        lambda_ref.iloc[coordid-1]["resname"], single_letter)
-    display_id = lambda_ref.iloc[coordid-1]["resid"]
-    for xvg_data in xvg_data_list:
-        res_fractions.append(get_protonation_timeseries(
-            coordid, xvg_data, chain_mapping=chain_mapping))
-
-    # Drop chains/replicas with no data for this coordinate
-    res_fractions = [r for r in res_fractions if len(r) > 0]
-    if not res_fractions:
+    Returns:
+        The Figure.
+    """
+    name = f"{_display_resname(site.resname, single_letter)}{site.resid}"
+    conv = _convergence(site, xvg_data_list, chain_mapping)
+    if conv is None:
         raise ValueError(
-            f"No data for residue {display_name}{display_id} (coord {coordid}) "
+            f"No data for residue {name} (coordinates {list(site.coords)}) "
             f"in any replica or chain.")
-    min_length = min(map(len, res_fractions))
+    time, mean, se = conv
+    idx = _sample(len(mean), max_points)
+    t_ns = time[idx] / 1000.0
 
-    total_protarray = np.vstack(
-        [res_frac[:min_length] for res_frac in res_fractions])
-
-    total_protonse = np.std(total_protarray, axis=0, ddof=1) / \
-        np.sqrt(len(total_protarray))
-
-    plt.plot(np.mean(total_protarray, axis=0),
-             label=f'{display_name}{display_id}')
-    plt.fill_between(np.arange(len(total_protarray[0, :])), np.mean(
-        total_protarray, axis=0) - total_protonse, np.mean(total_protarray, axis=0) + total_protonse, alpha=0.5)
-
-    length = round(time/10000)*10000
-    xticks = np.arange(0, length, length/3)
-    xticks = np.round(xticks/10000)*10000
-    xticks = np.concatenate((xticks, [length]))
-    title = f"Convergence {display_name}{display_id}"
-
-    plt.xticks(xticks.astype(int), (xticks/1000).astype(int))
-    plt.ylim(0, 1.1)
-    plt.ylabel("Protonation fraction")
-    plt.xlabel("Time (ns)")
-    plt.legend()
-    plt.title(title)
-
-    return plt
+    fig, ax = plt.subplots()
+    ax.plot(t_ns, mean[idx], label=name)
+    ax.fill_between(t_ns, (mean - se)[idx], (mean + se)[idx], alpha=0.5)
+    _time_axis(ax)
+    ax.set_ylim(0, 1.1)
+    ax.set_ylabel("Protonation fraction")
+    ax.set_xlabel("Time (ns)")
+    ax.legend()
+    ax.set_title(f"Convergence {name}")
+    return fig

@@ -4,6 +4,7 @@ specifications.
 
 Each test asserts the CORRECT behaviour and is marked ``known_bug``: it is
 expected to fail until the bug is fixed (see tests/README.md, "Known bugs").
+Once fixed, the marker is removed and the test stays as a regression test.
 The assertions check observable behaviour (files, panel contents, what the
 axis labels say), not one particular way of fixing the bug.
 """
@@ -79,7 +80,7 @@ def build_2ps(base):
     return fx, cli_args(fx)
 
 
-@known_bug("F28", "time axes are in ns of simulated time, whatever the output spacing")
+# F28, fixed: kept as a regression test.
 def test_time_axes_with_2_ps_spacing(make_run):
     """
     With lambda written every 2 ps, the last point of a 12 ns run must sit at
@@ -103,7 +104,7 @@ def build_short(base):
     return fx, cli_args(fx)
 
 
-@known_bug("F29", "runs of 5 ns or less are analysed")
+# F29, fixed: kept as a regression test.
 def test_short_runs_are_analysed(make_run):
     """The tick computation divided by zero for runs ending at or before 5 ns."""
     fx, res = make_run("short_run", build_short, render=False)
@@ -124,7 +125,7 @@ def assert_every_panel_kept(fx, res):
     assert len(drawn_panels(res.figures[conv])) >= len(fx.rows), conv
 
 
-@known_bug("F30", "a grid too small for the data grows instead of dropping panels")
+# F30, fixed: kept as a regression test.
 def test_too_small_grid_drops_nothing(tmp_path):
     """
     --plot-rows 2 --plot-cols 2 leaves 4 cells for 7 coordinates (5
@@ -136,7 +137,7 @@ def test_too_small_grid_drops_nothing(tmp_path):
     assert_every_panel_kept(fx, res)
 
 
-@known_bug("F31", "single-row or single-column grids work")
+# F31, fixed: kept as a regression test.
 @pytest.mark.parametrize("rows, cols", [(1, 8), (8, 1)], ids=["one-row", "one-column"])
 def test_single_row_or_column_grid(tmp_path, rows, cols):
     """plt.subplots squeezes a 1-row/1-column grid to a 1-D array; indexing it as 2-D crashed."""
@@ -153,7 +154,7 @@ def build_flags(base):
     return fx, cli_args(fx, cols=3, extra=["--plot-type", "Publication", "--no-single-letter"])
 
 
-@known_bug("F34", "--plot-type, --plot-cols and --no-single-letter reach every grid")
+# F34, fixed: kept as a regression test.
 def test_plot_flags_reach_every_grid(make_run):
     """
     With --plot-type Publication --no-single-letter --plot-cols 3, the
@@ -232,7 +233,7 @@ def test_missing_output_folder_is_created(tmp_path):
 
 # --------------------------------------------------------------------- labels ---
 
-@known_bug("C03", "cysteine and tyrosine get their one-letter codes")
+# C03, fixed: kept as a regression test.
 @pytest.mark.parametrize("resname, one, three", [("CYST", "C", "Cys"), ("TYRT", "Y", "Tyr")])
 def test_cys_and_tyr_labels(resname, one, three):
     assert plot._display_resname(resname, single_letter=False) == three

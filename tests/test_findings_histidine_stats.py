@@ -4,6 +4,7 @@ pinned as executable specifications.
 
 Each test asserts the CORRECT behaviour and is marked ``known_bug``: it is
 expected to fail until the bug is fixed (see tests/README.md, "Known bugs").
+Once fixed, the marker is removed and the test stays as a regression test.
 """
 
 import math
@@ -51,7 +52,7 @@ def build_single(base):
     return fx, cli_args(fx)
 
 
-@known_bug("F18", "each histidine appears once in the time-series and convergence outputs")
+# F18, fixed: kept as a regression test.
 def test_histidine_appears_once_in_series_outputs(make_run):
     """
     A histidine has 3 lambda coordinates but is one residue: one block in the
@@ -80,7 +81,7 @@ def build_res_ids_his(base):
     return fx, cli_args(fx, extra=["--res-ids", 30])
 
 
-@known_bug("F19", "--res-ids on a histidine plots its protonated fraction")
+# F19, fixed: kept as a regression test.
 def test_single_residue_plot_of_a_histidine(make_run):
     """
     The single-residue convergence plot of His 30 must end at the replica mean

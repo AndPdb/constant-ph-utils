@@ -231,8 +231,8 @@ usage: run_analysis.py [-h]
 | `--dir-plot` | *required* | Output directory for all generated plots |
 | `--res-ids` | `None` | Residue IDs for single-residue convergence plots |
 | `--run-type` | `Publication` | `Debug` = single-replica plots only; `Publication` = adds convergence + fraction plots |
-| `--plot-type` | `Debug` | `Debug` = coord IDs in titles; `Publication` = residue names |
-| `--plot-rows` | `21` | Rows in the overview plot grids |
+| `--plot-type` | `Debug` | Panel titles of the overview grids: `Debug` = coordinate and site IDs; `Publication` = residue names (prefixed by the chain when a figure holds several chains) |
+| `--plot-rows` | `21` | Rows in the overview plot grids; more are added when the panels do not fit |
 | `--plot-cols` | `5` | Columns in the overview plot grids |
 | `--no-single-letter` | *(off)* | Use three-letter amino acid codes (default is one-letter) |
 | `--no-replica-dots` | *(off)* | Hide the per-replica dots on the protonation fraction bars |
@@ -349,24 +349,25 @@ Where `{prefix}` is automatically derived by joining the parent directory names 
 |---|---|
 | `read_lambda_reference(path)` | Reads `lambdareference.dat` once (row *i* = coordinate *i*); repairs rows written with an empty chain and drops trailing charge-buffer (`BUF`) rows. |
 | `build_sites(lambda_ref)` | Groups the rows into titratable `Site`s (chain, resid, resname, coordinates of states 1..k); validates multistate groups. |
-| `lambda_ids(sites)` | Maps each coordinate ID to its site number (used in Debug titles). |
+| `lambda_ids(sites)` | Maps each coordinate ID to its site number (the `lambda_N` of Debug panel titles). |
 | `resid2coordid(resid, lambda_ref)` | Converts a residue number to its coordinate ID using the lambda reference DataFrame. |
 
 ### plot.py
 
 | Function | Returns | Description |
 |---|---|---|
-| `plot_lambda_hist(...)` | `plt` | Grid of λ-value histograms, one subplot per coordinate. |
-| `plot_protonation_timeseries(...)` | `plt` | Grid of cumulative protonation fraction time series. |
-| `plot_protonation_convergence(...)` | `plt` | Grid of mean ± SE convergence curves across replicas. |
+| `PlotOptions(rows, cols, quality, single_letter, max_points)` | — | Layout and titles shared by the three overview grids below. A grid too small for its panels gets the rows it needs; `rows=None` sizes it to the panels. |
+| `plot_lambda_hist(xvg_data, sites, opts)` | `Figure` | Grid of λ-value histograms of one replica, one panel per λ coordinate (one per state for a histidine). |
+| `plot_protonation_timeseries(xvg_data, sites, opts, csv_path, npz_dir)` | `Figure` | Grid of running protonated fractions of one replica against simulated time (ns), one panel per site. |
+| `plot_protonation_convergence(xvg_data_list, sites, opts, chain_mapping, csv_path)` | `Figure` | Grid of mean ± SE over replicas of the running fraction against simulated time (ns), up to the end of the shortest replica; one panel per site. |
 | `plot_protonation_fraction(...)` | `list[fig]` | Publication-ready bar charts with one axis per residue type, showing mean ± SE bars plus one dot per replica. Uses `GridSpec` bin-packing so that all bars have equal physical width and small groups share a row; splits across multiple figures when there are more panels than fit. To fit all panels in one figure increase the `max_fig_height` constant. |
-| `single_residue_convergence(...)` | `plt` | Single-panel convergence plot for a specific (non-histidine) residue. |
+| `single_residue_convergence(site, xvg_data_list, chain_mapping, single_letter)` | `Figure` | Convergence plot of one site (single-site residue or histidine), as in the convergence grid. |
 
 **Helper functions:**
 
 | Function | Description |
 |---|---|
-| `_display_resname(resname, single_letter)` | Cleans residue names for labels (strips trailing `T`, converts `HSP` → `HIS`, optionally maps to one-letter codes). |
+| `_display_resname(resname, single_letter)` | Cleans residue names for labels (strips trailing `T`, converts `HSP`/`HIP` → `HIS`, optionally maps to one-letter codes, including `C` and `Y`). |
 | `_group_coordids_by_resname(coordids, lambda_ref)` | Groups coordinate IDs by residue type, preserving insertion order. |
 
 ---
@@ -380,8 +381,6 @@ Histidine has three protonation micro-states in GROMACS constant-pH, each tracke
 3. **HSE** (neutral, proton on Nε)
 
 The toolkit identifies histidines by checking for `resname == "HSPT"` in the lambda reference and always processes three consecutive coordinate IDs as a group. A histidine is counted as **protonated** when the HSP coordinate is > 0.8, and **deprotonated** when either HSD or HSE is > 0.8.
-
-> **Note:** `single_residue_convergence` currently does **not** support histidines. Use the grid-based convergence plot for those.
 
 ---
 

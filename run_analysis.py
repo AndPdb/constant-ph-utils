@@ -40,21 +40,16 @@ def main(args):
 
     VERBOSE = (RUN_TYPE == "Debug")
 
+    # Layout and titles of the overview grids (histograms, time series, convergence)
+    opts = PlotOptions(rows=PLOT_ROWS, cols=PLOT_COLS, quality=PLOT_TYPE,
+                       single_letter=SINGLE_LETTER)
+
     # Derive convergence prefix from MD paths
     CONVERG_PREFIX = "-".join([x.rstrip("/").split("/")[-2] for x in PATHS_MD])
     # Load the lambda reference table once and group its rows into sites
     lambda_ref = read_lambda_reference(
         os.path.join(LAMBDAREF_PATH, 'lambdareference.dat'))
     sites = build_sites(lambda_ref)
-
-    # Map coordinate IDs to site ('lambda') numbers, used in Debug titles
-    coord2lambda_dict = lambda_ids(sites)
-
-    # Get the list of coordinate IDs
-    coordids = list(coord2lambda_dict.keys())
-
-    # Create an instance of XVGData for the directories
-    xvg_data_list = []
 
     # In case of multiple homomeric chains
     if CHAINS is not None:
@@ -106,109 +101,63 @@ def main(args):
                   f"rest on half as many samples as the paired residues.",
                   flush=True)
 
-        coordids_chain = {}
-        for chain in CHAINS:
-            coordids_chain[str(chain)] = [
-                index+1 for index, row in lambda_ref_chains.get_group(str(chain)).iterrows()]
-
     # In case of single chain
     else:
         mapping = {}
 
-    # Load XVGdata for each path and chain
+    # Load XVGdata for each path and chain: one entry per loaded (replica,
+    # chain), with its output label, its data and the sites it holds
     print("Loading XVG data", flush=True)
 
+    runs = []
     for path in PATHS_MD:
         if not os.path.exists(path):
             raise FileNotFoundError(
                 f"Directory {path} does not exist. Please check the path and try again.")
 
-        if CHAINS is not None:
-            for chain in CHAINS:
-                xvg_data_list.append(XVGData(path, coordids=coordids_chain[str(
-                    chain)], num_rows=XVG_ROWS, num_threads=THREADS, verbose=VERBOSE))
-        else:
-            xvg_data_list.append(
-                XVGData(path, coordids=coordids, num_rows=XVG_ROWS, num_threads=THREADS,
-                        verbose=VERBOSE))
-
-    # Get last time of MD1 for plotting time series
-    time_MD1 = xvg_data_list[0][1][-1, 0]
-
-    # In case we have replicas
-    if RUN_TYPE == "Publication":
-        time_MDs = []
-
-        for data in xvg_data_list:
-            try:
-                time_MDs.append(data[1][-1, 0])
-            except KeyError:
-                continue
-        # Find common minimal time across all simulations for convergence analysis
-        min_time = min(time_MDs)
+        title = path.rstrip("/").split("/")[-2]
+        for chain in (CHAINS if CHAINS is not None else [None]):
+            if chain is None:
+                label, run_sites = title, sites
+            else:
+                label = f"{title}_{chain}"
+                run_sites = [s for s in sites if s.chain == str(chain)]
+            data = XVGData(path, coordids=[c for s in run_sites for c in s.coords],
+                           num_rows=XVG_ROWS, num_threads=THREADS, verbose=VERBOSE)
+            runs.append((label, data, run_sites))
+    xvg_data_list = [data for _, data, _ in runs]
 
     # Overview lambda distributions
     print("Plotting lambda distributions", flush=True)
 
-    i = 0
-    for path in PATHS_MD:
-        title = path.rstrip("/").split("/")[-2]
-        if CHAINS is not None:
-            for chain in lambda_ref_chains.groups.keys():
-                lambda_hist = plot_lambda_hist(
-                    xvg_data_list[i], coord2lambda_dict, lambda_ref, rows=PLOT_ROWS,
-                    cols=PLOT_COLS, single_letter=SINGLE_LETTER)
-                lambda_hist.savefig(os.path.join(
-                    OUTPUT_DIR_PLOT, f"{title}_{chain}_histograms.png"))
-                lambda_hist.close()
-                i += 1
-        else:
-            lambda_hist = plot_lambda_hist(
-                xvg_data_list[i], coord2lambda_dict, lambda_ref, rows=PLOT_ROWS,
-                cols=PLOT_COLS,  single_letter=SINGLE_LETTER)
-            lambda_hist.savefig(os.path.join(
-                OUTPUT_DIR_PLOT, f"{title}_histograms.png"))
-            lambda_hist.close()
-            i += 1
+    for label, data, run_sites in runs:
+        fig = plot_lambda_hist(data, run_sites, opts)
+        fig.savefig(os.path.join(OUTPUT_DIR_PLOT, f"{label}_histograms.png"))
+        plt.close(fig)
 
     # Protonation fraction time series
     print("Plotting protonation time series", flush=True)
 
-    i = 0
-    for path in PATHS_MD:
-        title = path.rstrip("/").split("/")[-2]
-        if CHAINS is not None:
-            for chain in CHAINS:
-                proton_ts = plot_protonation_timeseries(
-                    time_MD1, xvg_data_list[i], coord2lambda_dict, lambda_ref,
-                    rows=PLOT_ROWS, single_letter=SINGLE_LETTER,
-                    csv_output=CSV_OUTPUT, csv_label=f"{title}_{chain}")
-                proton_ts.savefig(os.path.join(
-                    OUTPUT_DIR_PLOT, f"{title}_{chain}_timeseries.png"))
-                proton_ts.close()
-                i += 1
-        else:
-            proton_ts = plot_protonation_timeseries(
-                time_MD1, xvg_data_list[i], coord2lambda_dict, lambda_ref,
-                rows=PLOT_ROWS, single_letter=SINGLE_LETTER,
-                csv_output=CSV_OUTPUT)
-            proton_ts.savefig(os.path.join(
-                OUTPUT_DIR_PLOT, f"{title}_timeseries.png"))
-            proton_ts.close()
-            i += 1
+    for label, data, run_sites in runs:
+        csv_path = (os.path.join(CSV_OUTPUT, f"{label}_protonation_timeseries.csv")
+                    if CSV_OUTPUT else None)
+        fig = plot_protonation_timeseries(data, run_sites, opts, csv_path=csv_path)
+        fig.savefig(os.path.join(OUTPUT_DIR_PLOT, f"{label}_timeseries.png"))
+        plt.close(fig)
 
     if RUN_TYPE == "Publication":     # In case we have replicas
 
-        # ## Protonation convergence
+        # ## Protonation convergence: the sites of the first chain, every
+        # chain of every replica pooled through the chain mapping
         print("Plotting protonation convergence", flush=True)
 
-        proton_conv = plot_protonation_convergence(
-            PATHS_MD, min_time, xvg_data_list, coord2lambda_dict, lambda_ref,
-            chain_mapping=mapping, rows=PLOT_ROWS, quality=PLOT_TYPE,
-            single_letter=SINGLE_LETTER, csv_output=CSV_OUTPUT)
-        proton_conv.savefig(os.path.join(
+        fig = plot_protonation_convergence(
+            xvg_data_list, runs[0][2], opts, chain_mapping=mapping,
+            csv_path=(os.path.join(CSV_OUTPUT, "protonation_convergence.csv")
+                      if CSV_OUTPUT else None))
+        fig.savefig(os.path.join(
             OUTPUT_DIR_PLOT, f"{CONVERG_PREFIX}_convergence.png"), dpi=300)
-        proton_conv.close('all')
+        plt.close(fig)
 
         # ## Protonation fraction
         print("Plotting protonation fractions", flush=True)
@@ -227,13 +176,14 @@ def main(args):
         if RES_IDS:
             print("Plotting single-residue convergence", flush=True)
 
+            site_of = {coord: site for site in sites for coord in site.coords}
             for res_id in RES_IDS:
-                res_coord = resid2coordid(res_id, lambda_ref)
-                res_conv = single_residue_convergence(
-                    res_coord, xvg_data_list, min_time, lambda_ref, chain_mapping=mapping, single_letter=SINGLE_LETTER)
-                res_conv.savefig(os.path.join(
+                site = site_of[resid2coordid(res_id, lambda_ref)]
+                fig = single_residue_convergence(
+                    site, xvg_data_list, chain_mapping=mapping, single_letter=SINGLE_LETTER)
+                fig.savefig(os.path.join(
                     OUTPUT_DIR_PLOT, f"Res_{res_id}.png"), dpi=300)
-                res_conv.close()
+                plt.close(fig)
 
     print("Done", flush=True)
 
@@ -261,12 +211,13 @@ if __name__ == "__main__":
                              "Publication adds convergence and fraction plots")
     parser.add_argument('--plot-type', choices=['Debug', 'Publication'],
                         default='Debug',
-                        help="Debug shows coord IDs in titles; "
-                             "Publication shows residue names")
+                        help="Debug shows coordinate and site IDs in the "
+                             "panel titles; Publication shows residue names")
 
     # --- Grid dimensions ---
     parser.add_argument('--plot-rows', type=int, default=21,
-                        help="Number of rows in the overview plot grids")
+                        help="Number of rows in the overview plot grids "
+                             "(more are added when the panels do not fit)")
     parser.add_argument('--plot-cols', type=int, default=5,
                         help="Number of columns in the overview plot grids")
 
