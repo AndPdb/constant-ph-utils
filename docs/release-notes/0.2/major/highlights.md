@@ -3,8 +3,8 @@
 
 # Highlights
 
-constant-ph-utils 0.2 has not been released yet. Here are the highlights of
-what you can expect, with more detail on the pages linked from the
+constant-ph-utils 0.2.0 was released on December 2nd, 2026 (tag `v0.2.0`).
+Here are its highlights, with more detail on the pages linked from the
 [release notes](../../README.md):
 
 - **No silent limits on the data.** Every frame of every trajectory is read

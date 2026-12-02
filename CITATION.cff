@@ -16,6 +16,7 @@ abstract: >-
 repository-code: "https://github.com/AndPdb/constant-ph-utils"
 license: GPL-3.0-or-later
 version: 0.2.0
+date-released: "2026-12-02"
 keywords:
   - constant-pH
   - molecular-dynamics

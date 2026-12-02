@@ -109,14 +109,18 @@ The thresholds are the module constants `PROT_BELOW = 0.2` and
 `DEPROT_ABOVE = 0.8`, and the chain-difference threshold is
 `CHAIN_DIFF_MIN = 0.1`.
 
-### Coordinate-based functions
+### Deprecated: the coordinate-based functions of 0.1
 
-These functions of 0.1 still work, one coordinate (or one histidine's
-coordinates) at a time: `get_replica_fractions`, `get_statistics`,
-`get_protonation_timeseries`, `get_histidine_replica_fractions`,
-`get_histidine_statistics`, `get_histidine_protonation_timeseries`, and
-`resid2coordid(resid, table)`. New code should use the site and group
-functions above.
+These functions work one λ coordinate (or one histidine's coordinates) at a
+time. They still work in 0.2 but are deprecated: every call warns
+(`FutureWarning`) and names its replacement, and they will be removed in 0.3.
+
+| 0.1 | Use instead |
+|---|---|
+| `get_replica_fractions`, `get_histidine_replica_fractions` | `site_fraction(site, replica)` for each replica, or `group_fractions(group, replicas)` |
+| `get_statistics`, `get_histidine_statistics` | `group_stats(group, replicas)`: its `mean`, `se` and `n` (the deprotonated fraction is one minus the protonated one) |
+| `get_protonation_timeseries`, `get_histidine_protonation_timeseries` | `site_timeseries(site, replica)` |
+| `resid2coordid(resid, table)` | the `coords` of the site with that `resid` (and chain) in `build_sites(table)` |
 
 ## `plot.py`
 

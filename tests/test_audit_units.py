@@ -350,3 +350,58 @@ def test_convergence_on_elapsed_time():
     np.testing.assert_allclose(mean, expected)
     assert list(n) == [2] * 7
     np.testing.assert_allclose(se, np.abs(run1 - run2[at]) / 2)   # std(ddof=1)/sqrt(2) of two values
+
+
+# ---------------------------------------------------- deprecated 0.1 functions ---
+
+def test_0_1_functions_warn_and_still_agree(tmp_path):
+    """
+    The coordinate-based functions of 0.1 are deprecated: each call warns once
+    (FutureWarning, at the caller's line) naming its replacement and the
+    release that removes it, and still gives the numbers of the site and
+    group functions.
+    """
+    import warnings
+    fx = make_fixture(tmp_path / "data", basic_rows())
+    table = analyses.read_lambda_reference(str(fx.table))
+    sites = analyses.build_sites(table)
+    coords = [c for s in sites for c in s.coords]
+    replicas = [analyses.XVGData(str(fx.replica_dirs[r]), coordids=coords, num_threads=2)
+                for r in fx.replicas]
+    single = next(s for s in sites if not s.multistate)
+    his = next(s for s in sites if s.multistate)
+    group = {s: analyses.ResidueGroup(s.resname, s.resid, (s,)) for s in (single, his)}
+
+    calls = {
+        "get_replica_fractions": (lambda: analyses.get_replica_fractions(single.coords[0], replicas), "site_fraction"),
+        "get_statistics": (lambda: analyses.get_statistics(single.coords[0], replicas), "group_stats"),
+        "get_protonation_timeseries": (lambda: analyses.get_protonation_timeseries(single.coords[0], replicas[1]), "site_timeseries"),
+        "get_histidine_replica_fractions": (lambda: analyses.get_histidine_replica_fractions(list(his.coords), replicas), "site_fraction"),
+        "get_histidine_statistics": (lambda: analyses.get_histidine_statistics(list(his.coords), replicas), "group_stats"),
+        "get_histidine_protonation_timeseries": (lambda: analyses.get_histidine_protonation_timeseries(list(his.coords), replicas[1]), "site_timeseries"),
+        "resid2coordid": (lambda: analyses.resid2coordid(single.resid, table), "build_sites"),
+    }
+    got = {}
+    for name, (call, replacement) in calls.items():
+        with warnings.catch_warnings(record=True) as caught:
+            warnings.simplefilter("always")
+            got[name] = call()
+        future = [w for w in caught if issubclass(w.category, FutureWarning)]
+        assert len(future) == 1, (name, [str(w.message) for w in caught])
+        message = str(future[0].message)
+        assert name in message and replacement in message and "removed in 0.3" in message, message
+        assert future[0].filename == __file__, f"{name}: the warning should point at the caller"
+
+    stats = {s: analyses.group_stats(group[s], replicas) for s in (single, his)}
+    prot, deprot = got["get_replica_fractions"]
+    assert prot == [analyses.site_fraction(single, r) for r in replicas]
+    assert np.allclose(np.add(prot, deprot), 1.0)
+    prot_avg, deprot_avg, prot_se, deprot_se = got["get_statistics"]
+    assert (prot_avg, prot_se) == (stats[single].mean, stats[single].se)
+    assert got["get_histidine_replica_fractions"] == [analyses.site_fraction(his, r) for r in replicas]
+    assert got["get_histidine_statistics"] == (stats[his].mean, stats[his].se)
+    np.testing.assert_array_equal(got["get_protonation_timeseries"],
+                                  analyses.site_timeseries(single, replicas[1])[1])
+    np.testing.assert_array_equal(got["get_histidine_protonation_timeseries"],
+                                  analyses.site_timeseries(his, replicas[1])[1])
+    assert got["resid2coordid"] == single.coords[0]
