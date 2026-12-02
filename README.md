@@ -38,7 +38,7 @@ This toolkit loads those files in parallel, classifies frames as protonated (λ 
 
 - **Lambda histograms** — distribution of λ values per residue.
 - **Protonation time series** — cumulative protonation fraction over time.
-- **Convergence plots** — mean ± SE across replicas as a function of simulation time.
+- **Convergence plots** — mean ± SE across replicas as a function of simulation time, with the mean over the full runs for comparison.
 - **Protonation fraction bar charts** — publication-ready panels grouped by residue type, with mean ± SE error bars and one dot per replica overlaid on each bar.
 - **Single-residue convergence** — focused convergence view for residues of interest.
 
@@ -240,7 +240,7 @@ usage: run_analysis.py [-h]
 | `--plot-cols` | `5` | Columns in the overview plot grids |
 | `--no-single-letter` | *(off)* | Use three-letter amino acid codes (default is one-letter) |
 | `--no-replica-dots` | *(off)* | Hide the per-replica dots on the protonation fraction bars |
-| `--npz-output` | `False` | Save protonation data as `.npz` files |
+| `--npz-output` | `False` | Save each residue's statistics as `.npz` files in `<dir-plot>/npz_protfrac/` |
 | `--threads` | `8` | Parallel worker processes for XVG loading |
 | `--xvg-rows` | `None` | Read at most this many rows per XVG file (truncates the trajectories; for quick tests only) |
 | `--chains` | `None` | Chains of a homomer to pool (e.g. `A B`): equivalent residues are paired by name and number; see [Multi-Chain Systems](#multi-chain-homomeric-systems) |
@@ -307,7 +307,7 @@ All figures are saved in the directory specified by `--dir-plot`. The directory 
 | `<dir-plot>/{prefix}_convergence.png` | `plot_protonation_convergence` | Publication |
 | `<dir-plot>/{prefix}_protonfraction{_N}.png` | `plot_protonation_fraction` | Publication |
 | `<dir-plot>/Res_{resid}.png` | `single_residue_convergence` | Publication + `--res-ids` |
-| `npz_protfrac/*.npz` | statistics export | `--npz-output` |
+| `<dir-plot>/npz_protfrac/*.npz` | statistics export | Publication + `--npz-output` |
 
 Where `{prefix}` is automatically derived by joining the parent directory names of `--paths-md` (e.g. `MD1-MD2-MD3`).
 
@@ -358,7 +358,11 @@ Where `{prefix}` is automatically derived by joining the parent directory names 
 | `ResidueGroup` | One residue as reported in the results: the equivalent `Site`s of the chains pooled together, or a single site; `resid` is in the numbering of the first chain listed. |
 | `chain_offsets(sites, chains)` | Residue-number offset of each chain relative to the first, found from the residues that pair up. |
 | `build_groups(sites, chains)` | The residues reported in the results: every site on its own, or, with `chains`, equivalent sites paired by residue identity (validates the chain list). |
-| `group_fractions(group, replicas)` | Protonated fraction of a group in every (replica, chain) sample. |
+| `group_fractions(group, replicas)` | Protonated fraction of a group per replica and chain, as a (replicas, chains) array. |
+| `fraction_stats(values)` / `group_stats(group, replicas)` | `GroupStats` of a residue: chains averaged within each replica, then mean, SE, n and the 95 % interval (Student's t, n − 1 degrees of freedom) over the replicas, weighted equally; each chain's own mean ± SE; and the chain-difference test. |
+| `group_convergence(group, replicas)` | Running fraction over replicas against the time elapsed since each replica's start, up to the end of the shortest: elapsed time, mean, SE and n. |
+| `fraction_tables(groups, stats, labels)` | The protonation fractions as a wide table (one row per residue) and a long table (one row per residue, replica and chain). |
+| `t_quantile(q, df)` | Quantile of Student's t (no SciPy needed). |
 
 ### plot.py
 
@@ -367,9 +371,9 @@ Where `{prefix}` is automatically derived by joining the parent directory names 
 | `PlotOptions(rows, cols, quality, single_letter, max_points)` | — | Layout and titles shared by the three overview grids below. A grid too small for its panels gets the rows it needs; `rows=None` sizes it to the panels. |
 | `plot_lambda_hist(xvg_data, sites, opts)` | `Figure` | Grid of λ-value histograms of one replica, one panel per λ coordinate (one per state for a histidine). |
 | `plot_protonation_timeseries(xvg_data, sites, opts, csv_path, npz_dir)` | `Figure` | Grid of running protonated fractions of one replica against simulated time (ns), one panel per site. |
-| `plot_protonation_convergence(replicas, groups, opts, csv_path)` | `Figure` | Grid of mean ± SE over every (replica, chain) sample of the running fraction against simulated time (ns), up to the end of the shortest replica; one panel per residue group. |
-| `plot_protonation_fraction(replicas, groups, ...)` | `list[fig]` | Publication-ready bar charts with one axis per residue type, showing mean ± SE bars plus one dot per (replica, chain) sample. Uses `GridSpec` bin-packing so that all bars have equal physical width and small groups share a row; splits across multiple figures when there are more panels than fit. To fit all panels in one figure increase the `max_fig_height` constant. |
-| `single_residue_convergence(group, replicas, single_letter, all_chains)` | `Figure` | Convergence plot of one residue group (single-site residue or histidine), as in the convergence grid. |
+| `plot_protonation_convergence(replicas, groups, opts, stats, csv_path)` | `Figure` | Grid of mean ± SE over replicas of the running fraction (`group_convergence`) against elapsed time (ns), with the mean over the full runs as a dashed line; one panel per residue group. |
+| `plot_protonation_fraction(replicas, groups, stats, labels, npz_dir, ...)` | `list[fig]` | Publication-ready bar charts with one axis per residue type, showing mean ± SE bars plus one dot per replica, and a caption stating the statistics. Uses `GridSpec` bin-packing so that all bars have equal physical width and small groups share a row; splits across multiple figures when there are more panels than fit (a residue type with more rows than a page continues on the next page). To fit more rows on a page increase the `max_fig_height` constant. |
+| `single_residue_convergence(group, replicas, single_letter, all_chains, stats)` | `Figure` | Convergence plot of one residue group (single-site residue or histidine), as in the convergence grid. |
 
 **Helper functions:**
 
@@ -405,7 +409,8 @@ python run_analysis.py \
 ```
 
 - **Pairing.** Residues are paired by name and number. Each chain may be numbered with a constant offset from the first chain listed (e.g. `10, 20, …` and `1010, 1020, …`); the offset is found from the residues that pair up. Results use the numbering of the first chain listed. Any number of chains can be listed, in any order.
-- **Statistics.** Every chain of every replica is one sample: with 3 replicas and 2 chains, mean ± SE are taken over 6 values.
+- **Statistics.** The replica is the independent sample, because the chains of one simulation share its box and its history and are not independent. Each replica's value is the mean of its chains; mean ± SE are taken over the replicas (with 3 replicas: n = 3, 2 degrees of freedom), and replicas are weighted equally. The CSV also gives each chain's own mean ± SE.
+- **Chain differences.** A chain is flagged when it differs from the mean of the other chains consistently across replicas (paired t test, 95 %) and by more than 0.1 in fraction. Flagged residues are listed in a warning and in the `chains_differ` column of `protonation_fractions.csv`: their mean over the chains hides a real asymmetry.
 - **Residues missing from some chains** are kept, averaged over the chains that have them, with a warning.
 - **Chains not listed** are analysed on their own.
 - **Checks.** The run stops with an error if fewer than two chains are listed, a chain is listed twice or is not in `lambdareference.dat`, fewer than half of the residues pair up, or two different offsets pair equally well.

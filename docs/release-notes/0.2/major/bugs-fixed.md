@@ -24,6 +24,19 @@ reported as undefined and left out of the mean and the standard error.
 
 Finding F25
 
+## `--chains`: standard errors no longer treat chains as independent
+
+Every chain of every replica counted as an independent sample, so a dimer
+simulated three times gave a standard error over six values. The chains of one
+simulation share its box, its charge constraint and its conformational history,
+so they are not independent, and the standard error came out too small. The
+replica is now the sample: the chains of each replica are averaged first, and
+the mean and standard error are taken over the replicas. The mean is
+unchanged; standard errors with `--chains` are larger. Single-chain results
+are unchanged.
+
+Finding F23
+
 ## Amber histidines are analysed as one residue
 
 The three states of an Amber histidine (`HIPT`) were analysed as three
@@ -58,6 +71,12 @@ residues of different chains could not be told apart in the outputs. Every
 residue of every chain now gets its own result, labelled with its chain.
 
 Findings F20, C01
+
+## Convergence of replicas written at different spacing
+
+The convergence plots averaged the replicas frame by frame, so replicas written
+every 1 ps and every 2 ps were combined at different times. Replicas are now
+aligned on the time elapsed since their start.
 
 ## Time axes show simulated time
 
@@ -120,6 +139,30 @@ panels. Each listed chain now gets its own figures, with its own residues and
 no empty panels.
 
 Findings F12, F32
+
+## Bar charts with many residues of one type stay readable
+
+When the rows of one residue type did not fit on a 170 mm page, all of them
+were squeezed onto it. The rows now keep their height and continue on the next
+page.
+
+Finding C04
+
+## A single replica gives a clear warning
+
+In Publication mode with one replica, the standard errors are undefined: the
+run drew no error bars and printed numpy warnings about degrees of freedom. It
+now says that the standard errors need several replicas, without numpy
+warnings.
+
+Finding F37
+
+## NPZ files are written in the output folder
+
+`--npz-output` wrote `npz_protfrac/` into the working directory. It is now
+written inside `--dir-plot`.
+
+Finding F36
 
 ## Invalid `--chains` lists are rejected with a clear message
 

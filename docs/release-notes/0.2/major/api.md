@@ -42,6 +42,22 @@ chains that `run_analysis.py` built by position.
 
 Findings F09, F10, F11, F13, F14, F15
 
+## Replica statistics
+
+`group_stats(group, replicas)` and `fraction_stats(values)` return a
+`GroupStats`: the values per replica and chain, each replica's value (the mean
+of its chains), the mean, standard error, `n`, `df` and `ci95` over replicas,
+each chain's mean and standard error, and the chain-difference test.
+`group_convergence(group, replicas)` gives the running fraction over replicas
+against elapsed time, with `n` at each time. `fraction_tables(groups, stats,
+labels)` builds the wide and long fraction tables, and `t_quantile(q, df)` gives
+Student's t without SciPy. `group_fractions` returns a (replicas, chains)
+array. `plot_protonation_fraction` and the convergence plots accept these
+statistics as `stats`, and `plot_protonation_fraction` takes the replica
+`labels` and an `npz_dir` in place of its `npz_output` flag.
+
+Finding F23
+
 ## Site-level statistics
 
 `site_frame_counts`, `site_fraction` and `site_timeseries` give a site's

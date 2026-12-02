@@ -7,6 +7,7 @@ independent reference implementation (tests/reference.py).
 """
 
 import numpy as np
+import pandas as pd
 import pytest
 
 from tests import reference as ref
@@ -142,24 +143,109 @@ def test_debug_mode_makes_only_per_replica_plots(make_run):
     assert not (res.cwd / "out/csv/protonation_fractions.csv").exists()
 
 
-def test_dimer_pools_every_chain_of_every_replica(make_run):
+def test_statistics_report_n_df_and_t_interval(single):
+    """Every SE comes with n, its degrees of freedom and a 95 % interval from Student's t."""
+    fx, res = single
+    table = pd.read_csv(res.cwd / "out/csv/protonation_fractions.csv")
+    for (chain, resname, resid), site in ref.analyse(fx.table, fx.replica_dirs).items():
+        line = table[(table.resname == resname) & (table.resid == resid)].iloc[0]
+        assert (line["n"], line["df"]) == (3, 2)
+        half = ref.t975(2) * site["se"]
+        assert (line["ci95_low"], line["ci95_high"]) == \
+            (pytest.approx(site["mean"] - half, rel=1e-9), pytest.approx(site["mean"] + half, rel=1e-9))
+    assert "weighted equally" in res.output
+
+
+def test_dimer_averages_chains_within_each_replica(make_run):
     """
-    --chains A B, as the current tool does it: every chain of every replica is
-    one sample, so mean and SE are taken over replicas x chains values. (How
-    chains should enter the STD/SE is still open and will be revisited.)
+    --chains A B: the replica is the independent sample. Each replica's value
+    is the mean of its two chains; mean and SE are taken over the 3 replica
+    values (n = 3, df = 2). Each chain also gets its own mean and SE, and every
+    (replica, chain) value is in the long table.
     """
     fx, res = make_run("audit_dimer", build_dimer)
     res.check()
-    rows = read_fractions(res.cwd / "out/csv/protonation_fractions.csv", labels=fx.replicas)
+    csv = res.cwd / "out/csv/protonation_fractions.csv"
+    rows = read_fractions(csv, labels=fx.replicas)
     assert len(rows) == len(basic_rows("A")), "one row per residue of the homodimer"
+    table = pd.read_csv(csv)
+    long = pd.read_csv(res.cwd / "out/csv/protonation_fractions_long.csv")
     for resname, resid, _, _ in basic_rows("A"):
         values = {rep: {ch: fx.true_fraction(resname, resid, ch, rep) for ch in ("A", "B")}
                   for rep in fx.replicas}
-        mean, se, n = ref.pooled(values)
+        mean, se, n, rep_values = ref.replica_level(values)
         row = find(rows, resname, resid)
-        assert n == 6 and len(row.replicas) == 6, "3 replicas x 2 chains"
-        np.testing.assert_allclose(sorted(row.replicas),
-                                   sorted(v for by_chain in values.values() for v in by_chain.values()),
-                                   rtol=RTOL)
+        assert row.n == n == 3
+        np.testing.assert_allclose(row.replicas, rep_values, rtol=RTOL)
         assert row.avg == pytest.approx(mean, rel=RTOL)
         assert row.se == pytest.approx(se, rel=RTOL)
+        line = table[(table.resname == resname) & (table.resid == resid)].iloc[0]
+        assert line["chain"] == "A+B" and line["df"] == 2
+        for ch in ("A", "B"):
+            m, s = ref.mean_se([values[rep][ch] for rep in fx.replicas])
+            assert line[f"{ch}_avg"] == pytest.approx(m, rel=RTOL)
+            assert line[f"{ch}_se"] == pytest.approx(s, rel=RTOL)
+            assert line[f"{ch}_diff"] == pytest.approx(ref.chain_difference(values, ch)[0], abs=1e-12)
+        mine = long[(long.resname == resname) & (long.resid == resid)]
+        assert len(mine) == 6, "3 replicas x 2 chains"
+        for r in mine.itertuples():
+            assert r.prot_fraction == pytest.approx(values[r.replica][r.sample_chain], rel=RTOL)
+
+
+def build_asymmetric_dimer(base):
+    # (site, chain, replica) -> fraction; s % 5 is the site within its chain
+    def frac(s, ch, r):
+        s, a = s % 5, 0.30 + 0.05 * r
+        if s == 0:                                   # ASP 10: B is 0.3 higher in every replica
+            return a + (0.30 if ch == "B" else 0.0)
+        if s == 1:                                   # GLU 20: B is 0.04 higher in every replica
+            return a + (0.04 if ch == "B" else 0.0)
+        if s == 3:                                   # LYS 40: large but inconsistent differences
+            return [[0.2, 0.8], [0.8, 0.2], [0.4, 0.6]][r][ch == "B"]
+        return a
+    fx = make_fixture(base / "data", basic_rows("A") + basic_rows("B"), seed=14, frac=frac)
+    return fx, cli_args(fx, extra=["--chains", "A", "B"])
+
+
+def test_chain_differences_are_flagged(make_run):
+    """
+    A chain is flagged only when it differs from the other chain consistently
+    across replicas (paired t test) AND by more than 0.1 in fraction.
+    """
+    fx, res = make_run("audit_asymmetric", build_asymmetric_dimer)
+    res.check()
+    table = pd.read_csv(res.cwd / "out/csv/protonation_fractions.csv", keep_default_na=False)
+    flagged = {(r.resname, r.resid): r.chains_differ for r in table.itertuples()}
+    for resname, resid, _, _ in basic_rows("A"):
+        values = {rep: {ch: fx.true_fraction(resname, resid, ch, rep) for ch in "AB"}
+                  for rep in fx.replicas}
+        expected = "+".join(ch for ch in "AB" if ref.chain_difference(values, ch)[1])
+        assert flagged[(resname, resid)] == expected, (resname, resid)
+    assert flagged[("ASPT", 10)] == "A+B", "the consistent 0.3 difference is flagged"
+    assert flagged[("GLUT", 20)] == "", "a consistent difference below 0.1 is not"
+    assert flagged[("LYST", 40)] == "", "an inconsistent difference is not"
+    assert "differ between chains" in res.output and "ASPT 10" in res.output
+
+
+def build_unequal_lengths(base):
+    fx = make_fixture(base / "data", basic_rows(), seed=15, lengths=[6000, 8000, 7000])
+    return fx, cli_args(fx)
+
+
+def test_unequal_replicas_are_weighted_equally_and_reported(make_run):
+    """
+    Replicas of different lengths count once each in the fractions, and the run
+    says so; convergence ends at the end of the shortest replica.
+    """
+    fx, res = make_run("audit_unequal", build_unequal_lengths)
+    res.check()
+    assert "differ in length" in res.output and "counts once" in res.output
+    rows = read_fractions(res.cwd / "out/csv/protonation_fractions.csv", labels=fx.replicas)
+    oracle = ref.analyse(fx.table, fx.replica_dirs)
+    for (chain, resname, resid), site in oracle.items():
+        row = find(rows, resname, resid)
+        assert row.avg == pytest.approx(site["mean"], rel=RTOL)      # unweighted mean of full runs
+    conv = read_series(res.cwd / "out/csv/protonation_convergence.csv")
+    shortest = min(fx.time[rep][-1] for rep in fx.replicas)
+    for df in conv.values():
+        assert df["time_ps"].iloc[-1] == pytest.approx(shortest)

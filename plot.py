@@ -57,19 +57,6 @@ def _group_name(group: ResidueGroup, single_letter: bool, all_chains=None) -> st
     return name
 
 
-def _write_fraction_csv(rows, path):
-    """One row per residue group: chain(s), mean, SE, and each sample's value."""
-    n_rep = max((len(r["values"]) for r in rows), default=0)
-    table = []
-    for r in rows:
-        row = {k: v for k, v in r.items() if k != "values"}
-        for k in range(n_rep):
-            row[f"replica_{k+1}"] = r["values"][k] if k < len(r["values"]) else np.nan
-        table.append(row)
-    os.makedirs(os.path.dirname(path) or ".", exist_ok=True)
-    pd.DataFrame(table).to_csv(path, index=False)
-
-
 # ------------------------------------------------------------ grid figures ---
 
 @dataclass(frozen=True)
@@ -109,11 +96,12 @@ class PlotOptions:
 PANEL_INCHES = (3.0, 2.0)
 
 
-def _grid(n_panels: int, opts: PlotOptions, suptitle: str):
+def _grid(n_panels: int, opts: PlotOptions, suptitle: str, subtitle: Optional[str] = None):
     """
     A figure with an opts.cols-column grid, and its first ``n_panels`` axes in
     reading order. The grid has opts.rows rows, or more if those cannot hold
-    every panel; unused cells are removed.
+    every panel; unused cells are removed. ``subtitle`` is a line of smaller
+    text under the title (call _finish with top=SUBTITLE_TOP then).
     """
     cols = opts.cols
     rows = max(opts.rows or 0, -(-n_panels // cols), 1)
@@ -122,11 +110,18 @@ def _grid(n_panels: int, opts: PlotOptions, suptitle: str):
     axes = list(axes.flat)
     for ax in axes[n_panels:]:
         ax.remove()
-    fig.suptitle(suptitle, fontsize=16, va="top", y=1 - 0.08 / fig.get_figheight())
+    height = fig.get_figheight()
+    fig.suptitle(suptitle, fontsize=16, va="top", y=1 - 0.08 / height)
+    if subtitle:
+        fig.text(0.5, 1 - 0.38 / height, subtitle, ha="center", va="top", fontsize=10)
     return fig, axes[:n_panels]
 
 
-def _finish(fig, axes, cols: int, xlabel: Optional[str] = None):
+#: Top margin (inches) kept for the title, and for a title with a subtitle.
+TITLE_TOP, SUBTITLE_TOP = 0.4, 0.65
+
+
+def _finish(fig, axes, cols: int, xlabel: Optional[str] = None, top: float = TITLE_TOP):
     """
     Label the x axis under the lowest panel of each column, and lay the grid
     out keeping a fixed margin (in inches) for the figure title.
@@ -135,9 +130,16 @@ def _finish(fig, axes, cols: int, xlabel: Optional[str] = None):
         for i, ax in enumerate(axes):
             if i + cols >= len(axes):
                 ax.set_xlabel(xlabel)
-    fig.tight_layout(rect=[0, 0, 1, 1 - 0.4 / fig.get_figheight()],
+    fig.tight_layout(rect=[0, 0, 1, 1 - top / fig.get_figheight()],
                      pad=1.0, h_pad=2.0, w_pad=2.0)
     return fig
+
+
+def _stats_note(groups: Sequence[ResidueGroup]) -> str:
+    """How the replica statistics are made, for figure captions."""
+    pooled = any(len(g.sites) > 1 for g in groups)
+    return ("replicas weighted equally" +
+            ("; chains averaged within each replica" if pooled else ""))
 
 
 def _panel_title(site: Site, opts: PlotOptions, show_chain: bool,
@@ -187,21 +189,18 @@ def _write_csv(frames: List[pd.DataFrame], path: str):
         pd.concat(frames, ignore_index=True).to_csv(path, index=False)
 
 
-def _convergence(group: ResidueGroup, replicas):
-    """
-    Mean and SE over every (replica, chain) sample of a group's running
-    fraction, frame by frame up to the end of the shortest replica.
-
-    Returns:
-        (time in ps of the shortest replica, mean, se).
-    """
-    series = [site_timeseries(site, rep) for rep in replicas for site in group.sites]
-    n = min(len(t) for t, _ in series)
-    time = min(series, key=lambda s: len(s[0]))[0]
-    stack = np.vstack([frac[:n] for _, frac in series])
-    mean = np.mean(stack, axis=0)
-    se = np.std(stack, axis=0, ddof=1) / np.sqrt(len(stack))
-    return time[:n], mean, se
+def _draw_convergence(ax, group, replicas, stats, max_points, label="running mean"):
+    """Mean +- SE band against elapsed time (ns), and the full-run mean as a dashed line."""
+    time, mean, se, n = group_convergence(group, replicas)
+    idx = _sample(len(mean), max_points)
+    t_ns = time[idx] / 1000.0
+    ax.plot(t_ns, mean[idx], label=label)
+    ax.fill_between(t_ns, (mean - se)[idx], (mean + se)[idx], alpha=0.5, label="± SE")
+    if stats is not None and np.isfinite(stats.mean):
+        ax.axhline(stats.mean, color="0.3", linestyle="--", linewidth=0.8,
+                   label="mean over full runs")
+    _time_axis(ax)
+    return time, mean, se, n, idx
 
 
 def plot_lambda_hist(xvg_data, sites: Sequence[Site], opts: PlotOptions = PlotOptions()):
@@ -278,106 +277,118 @@ def plot_protonation_timeseries(xvg_data, sites: Sequence[Site],
 
 
 def plot_protonation_convergence(replicas: List[XVGData], groups: Sequence[ResidueGroup],
-                                 opts: PlotOptions = PlotOptions(),
+                                 opts: PlotOptions = PlotOptions(), stats=None,
                                  csv_path: Optional[str] = None):
     """
-    Mean +- SE over replicas of each residue's running protonated fraction,
-    against simulated time up to the end of the shortest replica: one panel
-    per residue group. Every chain of every replica is one sample.
+    Running protonated fraction of each residue over replicas: one panel per
+    residue group, with the mean +- SE over replicas (group_convergence)
+    against the time elapsed since the start of each replica, up to the end of
+    the shortest one, and the mean over the full runs as a dashed line.
 
     Args:
         replicas: one XVGData per replica, holding every site of the groups.
         groups: the residues to show (build_groups).
         opts: grid layout and titles.
+        stats: {group: GroupStats} for the dashed line; computed if omitted.
         csv_path: if given, also write the plotted points there, with columns
-            chain, resname, resid, frame (0-based index), time_ps, prot_mean,
-            prot_se.
+            chain, resname, resid, frame (0-based index in the shortest
+            replica), time_ps (elapsed), prot_mean, prot_se, n (replicas).
 
     Returns:
         The Figure.
     """
+    if stats is None:
+        stats = {g: group_stats(g, replicas) for g in groups}
     dirs = ", ".join(dict.fromkeys(x.analysis_dir for x in replicas))
     fig, axes = _grid(len(groups), opts,
-                      dirs if opts.quality == "Debug" else "Protonation convergence")
+                      dirs if opts.quality == "Debug" else "Protonation convergence",
+                      subtitle=f"Shaded: mean ± SE over replicas ({_stats_note(groups)}). "
+                               f"Dashed: mean over the full runs.")
     all_chains = _chains_of(groups)
     frames = []
     for ax, group in zip(axes, groups):
         ax.set_title(_group_name(group, opts.single_letter, all_chains)
                      if opts.quality == "Publication"
                      else _panel_title(group.sites[0], opts, False))
-        time, mean, se = _convergence(group, replicas)
-        idx = _sample(len(mean), opts.max_points)
-        t_ns = time[idx] / 1000.0
-        ax.plot(t_ns, mean[idx])
-        ax.fill_between(t_ns, (mean - se)[idx], (mean + se)[idx], alpha=0.5)
+        time, mean, se, n, idx = _draw_convergence(ax, group, replicas, stats[group],
+                                                   opts.max_points)
         ax.set_ylim(-0.1, 1.1)
-        _time_axis(ax)
         if csv_path:
             frames.append(pd.DataFrame({
                 "chain": _chain_label(group), "resname": group.resname,
                 "resid": group.resid, "frame": idx, "time_ps": time[idx],
-                "prot_mean": mean[idx], "prot_se": se[idx]}))
+                "prot_mean": mean[idx], "prot_se": se[idx], "n": n[idx]}))
     if csv_path:
         _write_csv(frames, csv_path)
-    return _finish(fig, axes, opts.cols, "Time (ns)")
+    return _finish(fig, axes, opts.cols, "Time (ns)", top=SUBTITLE_TOP)
 
 
 def plot_protonation_fraction(replicas: List[XVGData], groups: Sequence[ResidueGroup],
-                              npz_output=False, single_letter=False,
+                              stats=None, labels: Optional[Sequence[str]] = None,
+                              npz_dir: Optional[str] = None, single_letter=False,
                               max_bars_per_subplot=25, show_replicas=True, csv_output=None):
     """
-    Protonated fraction of each residue group: mean +- SE over every
-    (replica, chain) sample, with one dot per sample. Residues of the same
-    type share an axis; the figures are publication-sized pages.
+    Protonated fraction of each residue group: mean +- SE over replicas
+    (fraction_stats: chains averaged within each replica, replicas weighted
+    equally), with one dot per replica. Residues of the same type share an
+    axis; the figures are publication-sized pages, and a residue type with
+    more rows than a page holds continues on the next page.
 
     Args:
         replicas: one XVGData per replica, holding every site of the groups.
         groups: the residues to show (build_groups).
-        npz_output: also save each residue's mean and SE as an NPZ file in
-            npz_protfrac/.
-        csv_output: if given, also write protonation_fractions.csv in this
-            folder: chain, resname, resid, prot_avg, prot_se and one column per
-            (replica, chain) sample.
+        stats: {group: GroupStats}; computed if omitted.
+        labels: one label per replica for the CSV columns; default: the name
+            of the folder above each replica's analysis directory.
+        npz_dir: if given, also save each residue's statistics there as
+            [<chains>_]<resname>_<resid>_protonation_fraction.npz.
+        csv_output: if given, also write protonation_fractions.csv (one row per
+            residue) and protonation_fractions_long.csv (one row per residue,
+            replica and chain) in this folder; see analyses.fraction_tables.
 
     Returns:
         The list of Figures.
     """
+    if stats is None:
+        stats = {g: group_stats(g, replicas) for g in groups}
+    if labels is None:
+        labels = [os.path.basename(os.path.dirname(x.analysis_dir.rstrip("/"))) or
+                  os.path.basename(x.analysis_dir.rstrip("/")) for x in replicas]
     all_chains = _chains_of(groups)
     by_type = OrderedDict()             # residue type -> its groups, in table order
     for group in groups:
         by_type.setdefault(group.resname, []).append(group)
 
-    if npz_output:
-        npz_dir = "npz_protfrac"
+    if npz_dir:
         os.makedirs(npz_dir, exist_ok=True)
 
     # Collect per-type data first so we can size the figure
     group_data = OrderedDict()  # {resname: (labels, avgs, ses, reps)}
-    csv_rows = []
     for resname, members in by_type.items():
-        labels, avgs, ses, reps = [], [], [], []
+        names, avgs, ses, reps = [], [], [], []
         for group in members:
-            values = group_fractions(group, replicas)
-            proton_avg, proton_se, _ = mean_se(values)
-            labels.append(_group_name(group, single_letter, all_chains))
-            avgs.append(proton_avg)
-            ses.append(proton_se)
-            reps.append(values)
-            csv_rows.append({"chain": _chain_label(group), "resname": group.resname,
-                             "resid": group.resid, "prot_avg": proton_avg,
-                             "prot_se": proton_se, "values": values})
+            s = stats[group]
+            names.append(_group_name(group, single_letter, all_chains))
+            avgs.append(s.mean)
+            ses.append(s.se)
+            reps.append(s.replica_values)
 
-            if npz_output:
+            if npz_dir:
                 stem = f"{group.resname}_{group.resid}"
                 if set(group.chains) != all_chains and any(group.chains):
                     stem = f"{_chain_label(group)}_{stem}"
-                np.savez(f"{npz_dir}/{stem}_protonation_fraction.npz",
-                         res_prot_avg=proton_avg, res_prot_se=proton_se)
+                np.savez(os.path.join(npz_dir, f"{stem}_protonation_fraction.npz"),
+                         res_prot_avg=s.mean, res_prot_se=s.se, n=s.n,
+                         replica_values=s.replica_values, values=s.values,
+                         chains=np.array(group.chains))
 
-        group_data[resname] = (labels, avgs, ses, reps)
+        group_data[resname] = (names, avgs, ses, reps)
 
     if csv_output:
-        _write_fraction_csv(csv_rows, os.path.join(csv_output, "protonation_fractions.csv"))
+        wide, long = fraction_tables(groups, stats, labels)
+        os.makedirs(csv_output, exist_ok=True)
+        wide.to_csv(os.path.join(csv_output, "protonation_fractions.csv"), index=False)
+        long.to_csv(os.path.join(csv_output, "protonation_fractions_long.csv"), index=False)
 
     # --- Layout: bin-pack groups into rows so small groups share a line ---
     # Split large groups into chunks so no subplot has more than max_bars_per_subplot bars
@@ -438,21 +449,24 @@ def plot_protonation_fraction(replicas: List[XVGData], groups: Sequence[ResidueG
         else:
             merged_blocks.append([start, end])
 
-    # 3. Pack merged blocks into figures, never splitting a block
+    # 3. Pack merged blocks into figures, never splitting a block that fits on
+    #    a page; a block taller than a page continues on the following pages
+    #    (squeezing it would shrink every row below its readable height)
     figure_pages = []
     current_page = []
     current_row_count = 0
     for start, end in merged_blocks:
         block_rows = layout_rows[start:end + 1]
-        block_size = len(block_rows)
-        if current_row_count + block_size <= rows_per_figure:
-            current_page.extend(block_rows)
-            current_row_count += block_size
-        else:
-            if current_page:
-                figure_pages.append(current_page)
-            current_page = list(block_rows)
-            current_row_count = block_size
+        for i in range(0, len(block_rows), rows_per_figure):
+            chunk = block_rows[i:i + rows_per_figure]
+            if current_row_count + len(chunk) <= rows_per_figure:
+                current_page.extend(chunk)
+                current_row_count += len(chunk)
+            else:
+                if current_page:
+                    figure_pages.append(current_page)
+                current_page = list(chunk)
+                current_row_count = len(chunk)
     if current_page:
         figure_pages.append(current_page)
 
@@ -472,6 +486,11 @@ def plot_protonation_fraction(replicas: List[XVGData], groups: Sequence[ResidueG
         fig = plt.figure(figsize=(fig_width, fig_height))
         outer_gs = GridSpec(n_fig_rows, 1, figure=fig, hspace=0.55,
                             top=1.0 - 0.02, bottom=0.08)
+        # caption above the page (kept by bbox_inches='tight' when saving)
+        fig.text(0.0, 1.0, f"Bars: mean ± SE over replicas (n ≤ {len(replicas)}; "
+                           f"{_stats_note(groups)})." +
+                           (" Dots: replicas." if show_replicas else ""),
+                 ha="left", va="bottom", fontsize=7, color="0.3")
 
         for row_idx, row_groups in enumerate(fig_rows):
             # Width ratios proportional to bar count → equal physical bar width
@@ -550,11 +569,14 @@ def plot_protonation_fraction(replicas: List[XVGData], groups: Sequence[ResidueG
 
 
 def single_residue_convergence(group: ResidueGroup, replicas: List[XVGData],
-                               single_letter=True, all_chains=None, max_points=2000):
+                               single_letter=True, all_chains=None, stats=None,
+                               max_points=2000):
     """
-    Convergence of one residue: mean +- SE over every (replica, chain) sample
-    of its running protonated fraction, against simulated time up to the end
-    of the shortest replica. Single-site residues and histidines alike.
+    Convergence of one residue, as one panel of plot_protonation_convergence:
+    the mean +- SE over replicas of its running protonated fraction against
+    the time elapsed since the start of each replica, up to the end of the
+    shortest one, and the mean over the full runs as a dashed line.
+    Single-site residues and histidines alike.
 
     Args:
         group: the residue (a ResidueGroup).
@@ -562,23 +584,20 @@ def single_residue_convergence(group: ResidueGroup, replicas: List[XVGData],
         single_letter: one-letter residue code in the title and legend.
         all_chains: the chains of the whole analysis; the label names the
             residue's chains when they differ.
+        stats: the group's GroupStats for the dashed line; computed if omitted.
         max_points: about this many points are drawn (always including the last frame).
 
     Returns:
         The Figure.
     """
     name = _group_name(group, single_letter, all_chains)
-    time, mean, se = _convergence(group, replicas)
-    idx = _sample(len(mean), max_points)
-    t_ns = time[idx] / 1000.0
-
+    if stats is None:
+        stats = group_stats(group, replicas)
     fig, ax = plt.subplots()
-    ax.plot(t_ns, mean[idx], label=name)
-    ax.fill_between(t_ns, (mean - se)[idx], (mean + se)[idx], alpha=0.5)
-    _time_axis(ax)
+    _draw_convergence(ax, group, replicas, stats, max_points, label=name)
     ax.set_ylim(0, 1.1)
     ax.set_ylabel("Protonation fraction")
     ax.set_xlabel("Time (ns)")
     ax.legend()
-    ax.set_title(f"Convergence {name}")
+    ax.set_title(f"Convergence {name} (n = {stats.n} replicas)")
     return fig

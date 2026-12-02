@@ -20,6 +20,45 @@ import pandas as pd
 import os
 
 
+def report_statistics(groups, stats, replicas, labels):
+    """Say how the replica statistics are made, and what to watch out for."""
+    n_rep = len(replicas)
+    pooled = any(len(g.sites) > 1 for g in groups)
+    print(f"Statistics: protonated fraction of each replica"
+          + (" (the mean of its chains)" if pooled else "")
+          + f"; mean ± SE over the {n_rep} replicas, weighted equally, with n - 1 "
+          f"degrees of freedom; 95 % intervals use Student's t.", flush=True)
+    if n_rep < 2:
+        print("Warning: with a single replica (n = 1) the standard errors are "
+              "undefined: error bars and convergence bands are left out. Run "
+              "independent replicas to estimate the uncertainty.", flush=True)
+
+    # Replicas of different lengths: equal weights, convergence to the shortest
+    spans = []
+    for rep in replicas:
+        t = rep[next(iter(rep.data))][:, 0] if rep.data else np.zeros(1)
+        spans.append(float(t[-1] - t[0]) if len(t) else 0.0)
+    if n_rep > 1 and max(spans) - min(spans) > 1e-6 * max(max(spans), 1.0):
+        lengths = ", ".join(f"{label} {span / 1000:g} ns" for label, span in zip(labels, spans))
+        print(f"Note: the replicas differ in length ({lengths}). Each replica "
+              f"counts once in the fractions, whatever its length; the "
+              f"convergence plots end at {min(spans) / 1000:g} ns, the end of the "
+              f"shortest.", flush=True)
+
+    # Chains that differ: paired test over replicas plus a practical threshold
+    flagged = [g for g in groups if stats[g].asymmetric]
+    if flagged:
+        details = "; ".join(
+            f"{g.resname} {g.resid}: " + ", ".join(
+                f"{ch} {m:.2f}" for ch, m in zip(g.chains, stats[g].chain_mean))
+            for g in flagged[:10])
+        more = f"; and {len(flagged) - 10} more" if len(flagged) > 10 else ""
+        print(f"Warning: {len(flagged)} residue(s) differ between chains (paired "
+              f"t test over replicas, and a difference above {CHAIN_DIFF_MIN} in "
+              f"fraction): {details}{more}. Their mean over the chains hides this; "
+              f"see the per-chain columns of protonation_fractions.csv.", flush=True)
+
+
 def main(args):
     # Unpack arguments into local variables
     RUN_TYPE = args.run_type
@@ -84,7 +123,7 @@ def main(args):
     # entry per (replica, chain), with its output label, its data and its sites
     print("Loading XVG data", flush=True)
 
-    replicas, runs = [], []
+    replicas, labels, runs = [], [], []
     for path in PATHS_MD:
         if not os.path.exists(path):
             raise FileNotFoundError(
@@ -94,6 +133,7 @@ def main(args):
         data = XVGData(path, coordids=[c for s in sites for c in s.coords],
                        num_rows=XVG_ROWS, num_threads=THREADS, verbose=VERBOSE)
         replicas.append(data)
+        labels.append(title)
         for chain, panel_sites in panels:
             label = title if chain is None else f"{title}_{chain}"
             runs.append((label, data, panel_sites))
@@ -118,12 +158,15 @@ def main(args):
 
     if RUN_TYPE == "Publication":     # In case we have replicas
 
-        # ## Protonation convergence: one panel per residue group, every
-        # chain of every replica pooled
+        # ## Statistics over replicas: the replica is the independent sample
+        stats = {g: group_stats(g, replicas) for g in groups}
+        report_statistics(groups, stats, replicas, labels)
+
+        # ## Protonation convergence: one panel per residue group
         print("Plotting protonation convergence", flush=True)
 
         fig = plot_protonation_convergence(
-            replicas, groups, opts,
+            replicas, groups, opts, stats=stats,
             csv_path=(os.path.join(CSV_OUTPUT, "protonation_convergence.csv")
                       if CSV_OUTPUT else None))
         fig.savefig(os.path.join(
@@ -134,9 +177,10 @@ def main(args):
         print("Plotting protonation fractions", flush=True)
 
         figures = plot_protonation_fraction(
-            replicas, groups,
-            npz_output=NPZ_OUTPUT,  single_letter=SINGLE_LETTER,
-            show_replicas=SHOW_REPLICAS, csv_output=CSV_OUTPUT)
+            replicas, groups, stats=stats, labels=labels,
+            npz_dir=os.path.join(OUTPUT_DIR_PLOT, "npz_protfrac") if NPZ_OUTPUT else None,
+            single_letter=SINGLE_LETTER, show_replicas=SHOW_REPLICAS,
+            csv_output=CSV_OUTPUT)
         for i, fig in enumerate(figures):
             suffix = f"_{i+1}" if len(figures) > 1 else ""
             fig.savefig(os.path.join(OUTPUT_DIR_PLOT,
@@ -149,7 +193,8 @@ def main(args):
 
             for res_id, group in res_groups:
                 fig = single_residue_convergence(
-                    group, replicas, single_letter=SINGLE_LETTER, all_chains=all_chains)
+                    group, replicas, single_letter=SINGLE_LETTER, all_chains=all_chains,
+                    stats=stats[group])
                 fig.savefig(os.path.join(
                     OUTPUT_DIR_PLOT, f"Res_{res_id}.png"), dpi=300)
                 plt.close(fig)

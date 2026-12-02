@@ -9,10 +9,14 @@
 `--csv-output DIR` writes the numbers behind the figures to CSV files in `DIR`:
 
 - `protonation_fractions.csv`: for each residue, its chain(s), the mean
-  protonated fraction over replicas, its standard error and each replica's
-  value (each replica and chain with `--chains`);
-- `protonation_convergence.csv`: for each residue, its chain(s), and the mean
-  and standard error over replicas of the running protonated fraction;
+  protonated fraction over replicas, its standard error, `n`, the degrees of
+  freedom, the 95 % interval and one column per replica, named after the
+  replica's folder (e.g. `MD1`); with `--chains`, also each chain's mean,
+  standard error and difference from the other chains, and the chains that
+  differ;
+- `protonation_fractions_long.csv`: one row per residue, replica and chain;
+- `protonation_convergence.csv`: for each residue, its chain(s), and the mean,
+  standard error and `n` over replicas of the running protonated fraction;
 - `<replica>_protonation_timeseries.csv` (`<replica>_<chain>_…` with
   `--chains`): for each residue, the running protonated fraction in one
   replica.
@@ -23,7 +27,7 @@ value that is undefined, such as a running fraction before the first frame in
 a defined state, is an empty cell. The `chain` column names the chains pooled
 for a residue, e.g. `A+B` with `--chains A B`.
 
-Commits be8020f and 2ca0b4b
+Commits be8020f and 2ca0b4b; Finding F24
 
 ## `--chains` pairs residues by identity, for any number of chains
 
@@ -39,6 +43,26 @@ residues that pair up, and results use the numbering of the first chain.
 - Chains of the table that are not listed are analysed on their own.
 
 Findings F10, F13, F14, F15
+
+## Standard errors come with n, degrees of freedom and a t interval
+
+Every standard error is reported with the number of replicas it rests on and
+its degrees of freedom (n − 1), and the fractions table gives the 95 %
+confidence interval, mean ± t(0.975, n − 1) · SE. With three replicas the SE
+rests on 2 degrees of freedom, and t(0.975, 2) = 4.30, not 1.96. The run log,
+the convergence plots and the bar charts say how the statistics are made:
+replicas weighted equally, whatever their length, and with `--chains` the
+chains averaged within each replica.
+
+## Chains that differ are flagged
+
+With `--chains`, each chain is compared with the mean of the other chains, replica
+by replica. A chain is flagged when the difference is consistent across
+replicas (paired t test, 95 %) and larger than 0.1 in protonated fraction, so
+that trivial differences of well-converged residues are not flagged. Flagged
+residues are listed in a warning and in the `chains_differ` column, next to
+each chain's own mean and standard error: their mean over the chains hides a
+real asymmetry.
 
 ## Charge-buffer rows in lambdareference.dat are skipped
 

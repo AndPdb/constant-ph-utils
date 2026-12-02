@@ -13,6 +13,10 @@ what you can expect, with more detail on the pages linked from the
   counting as 0.
 - **Time axes in simulated time.** Time-series and convergence plots show ns of
   simulated time, whatever the output spacing and the length of the run.
+- **Error bars you can trust.** The replica is the independent sample: with
+  `--chains`, the chains of a replica are averaged first, and the standard error
+  comes with its n, its degrees of freedom and a 95 % interval from Student's t.
+  Chains that differ consistently are flagged.
 - **CSV export.** Every number behind the figures can be written to CSV files
   with `--csv-output`.
 - **Homomers with any number of chains.** `--chains` pairs the equivalent

@@ -32,6 +32,21 @@ instead of crashing after every other figure was written. A number that
 matches residues of several chains is plotted for the first of them, with a
 note.
 
+## Convergence plots show the mean over the full runs
+
+The convergence curves end at the end of the shortest replica, while the bar
+charts use every replica in full, so the last point of a curve and its bar
+could differ without explanation. The mean over the full runs is now drawn as
+a dashed line in every convergence panel and in the `--res-ids` plots.
+
+Finding F27
+
+## Bar-chart dots are replicas
+
+With `--chains`, the dots on the bars showed every replica and chain; they now
+show one value per replica, the values the error bar is computed from. Each
+chain's values are in the CSV files.
+
 ## Labelled time axes
 
 Time-series and convergence panels carry a "Time (ns)" label under the lowest

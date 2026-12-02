@@ -4,8 +4,11 @@ Audit of the scientific core at function level, on in-memory data.
 Only functions that are part of the stable API are used here:
 calculate_fractions (eq 18), calculate_histidine_fractions (eq 19),
 XVGData (file loading), build_groups / chain_offsets (which residues of a
-homomer are pooled) and _display_resname (labels).
+homomer are pooled), the replica statistics (t_quantile, fraction_stats,
+group_convergence) and _display_resname (labels).
 """
+
+import math
 
 import numpy as np
 import pytest
@@ -184,3 +187,86 @@ def test_invalid_chain_lists_are_rejected(chains, message):
     sites = _sites(("A", PROTEIN), ("B", PROTEIN))
     with pytest.raises(ValueError, match=message):
         analyses.build_groups(sites, chains)
+
+
+# ---------------------------------------------------- replica statistics ---
+
+@pytest.mark.parametrize("df", [1, 2, 3, 4, 5, 10, 30])
+def test_t_quantile(df):
+    tol = 1e-10 if df <= 2 else 1e-4            # exact forms for 1-2 df, 4-decimal tables otherwise
+    assert analyses.t_quantile(0.975, df) == pytest.approx(ref.t975(df), rel=tol)
+    assert analyses.t_quantile(0.025, df) == pytest.approx(-ref.t975(df), rel=tol)
+    assert analyses.t_quantile(0.975, 1e6) == pytest.approx(1.959964, abs=1e-5)
+
+
+def test_replicas_are_the_samples_and_chains_are_averaged():
+    values = {"MD1": {"A": 0.2, "B": 0.4}, "MD2": {"A": 0.6, "B": 0.8}, "MD3": {"A": 0.3, "B": 0.5}}
+    s = analyses.fraction_stats([[0.2, 0.4], [0.6, 0.8], [0.3, 0.5]])
+    mean, se, n, reps = ref.replica_level(values)
+    assert (s.mean, s.se, s.n, s.df) == (pytest.approx(mean), pytest.approx(se), 3, 2)
+    np.testing.assert_allclose(s.replica_values, reps)
+    half = ref.t975(2) * se
+    assert s.ci95 == (pytest.approx(mean - half), pytest.approx(mean + half))
+    assert s.chain_mean == (pytest.approx(11 / 30), pytest.approx(17 / 30))
+    assert s.chain_n == (3, 3)
+
+
+def test_undefined_values_are_left_out():
+    nan = float("nan")
+    s = analyses.fraction_stats([[0.2, nan], [nan, nan], [0.4, 0.6]])
+    assert (s.n, s.df) == (2, 1)
+    assert s.mean == pytest.approx(0.35) and s.se == pytest.approx(0.15)
+    assert math.isnan(s.replica_values[1])
+    one = analyses.fraction_stats([[0.3], [nan], [nan]])
+    assert one.n == 1 and math.isnan(one.se) and all(math.isnan(x) for x in one.ci95)
+
+
+@pytest.mark.parametrize("b_minus_a, inconsistent, flagged", [
+    (0.30, False, True),      # consistent and large
+    (0.04, False, False),     # consistent but below the practical threshold
+    (0.30, True, False),      # large on average but inconsistent across replicas
+])
+def test_chain_difference_flag(b_minus_a, inconsistent, flagged):
+    a = np.array([0.2, 0.3, 0.25])
+    noise = np.array([0.5, -0.5, 0.0]) if inconsistent else np.zeros(3)
+    v = np.column_stack([a, a + b_minus_a + noise])
+    s = analyses.fraction_stats(v)
+    values = {f"MD{r + 1}": {"A": v[r, 0], "B": v[r, 1]} for r in range(3)}
+    assert s.chain_diff[1] == pytest.approx(ref.chain_difference(values, "B")[0])
+    assert s.chain_flag == (flagged, flagged)
+    assert s.asymmetric is flagged
+
+
+def test_third_chain_is_compared_with_the_mean_of_the_others():
+    v = np.array([[0.2, 0.25, 0.7], [0.3, 0.3, 0.75], [0.25, 0.2, 0.8]])
+    s = analyses.fraction_stats(v)
+    values = {f"MD{r + 1}": dict(zip("ABC", v[r])) for r in range(3)}
+    for k, ch in enumerate("ABC"):
+        d, flag = ref.chain_difference(values, ch)
+        assert s.chain_diff[k] == pytest.approx(d) and s.chain_flag[k] is flag
+    assert s.chain_flag[2], "chain C differs from A and B"
+
+
+def test_one_chain_has_no_chain_test():
+    s = analyses.fraction_stats([0.2, 0.4, 0.6])
+    assert math.isnan(s.chain_diff[0]) and s.chain_flag == (False,)
+    assert s.mean == pytest.approx(0.4) and s.se == pytest.approx(0.2 / math.sqrt(3))
+
+
+def test_convergence_on_elapsed_time():
+    """Replicas written at 1 ps and 2 ps, starting at different times, align on elapsed time."""
+    site = analyses.Site(0, "A", 10, "ASPT", (1,))
+    group = analyses.ResidueGroup("ASPT", 10, (site,))
+    lam1 = np.array([0.0, 1.0, 0.0, 0.0, 1.0, 1.0, 0.0])          # 1 ps, t = 0..6
+    lam2 = np.array([1.0, 0.0, 0.0, 1.0, 0.0])                    # 2 ps, t = 100..108
+    rep1 = {1: np.column_stack([np.arange(7.0), lam1])}
+    rep2 = {1: np.column_stack([100.0 + 2.0 * np.arange(5), lam2])}
+    time, mean, se, n = analyses.group_convergence(group, [rep1, rep2])
+    np.testing.assert_array_equal(time, np.arange(7.0)), "elapsed time of the shorter replica"
+    run1 = np.cumsum(lam1 < 0.2) / np.arange(1, 8)
+    run2 = np.cumsum(lam2 < 0.2) / np.arange(1, 6)
+    at = [0, 0, 1, 1, 2, 2, 3]                                    # last rep2 frame at or before t
+    expected = (run1 + run2[at]) / 2
+    np.testing.assert_allclose(mean, expected)
+    assert list(n) == [2] * 7
+    np.testing.assert_allclose(se, np.abs(run1 - run2[at]) / 2)   # std(ddof=1)/sqrt(2) of two values

@@ -209,7 +209,7 @@ def test_sibling_replicas_get_distinct_outputs(tmp_path):
         assert len(files) == 3, f"{pattern}: {files}"
 
 
-@known_bug("F36", "every NPZ file is written inside the output folder, not the working directory")
+# F36, fixed: kept as a regression test.
 def test_npz_files_go_to_the_output_folder(tmp_path):
     """--npz-output must write every NPZ under --dir-plot, never in the CWD or the input folders."""
     fx = make_fixture(tmp_path / "data", basic_rows())
@@ -247,7 +247,7 @@ def build_many_lys(base):
 
 
 @pytest.mark.slow
-@known_bug("C04", "more than 75 residues of one type still get readable bar-chart rows")
+# C04, fixed: kept as a regression test.
 def test_bar_chart_rows_keep_their_height(make_run):
     """
     80 lysines need 4 bar-chart rows. Each row must keep its height (about
@@ -275,7 +275,7 @@ SE_UNDEFINED = re.compile(
     r"|\b(SE|standard errors?)\b[^\n]*\b(undefined|cannot|not (be )?(computed|defined))")
 
 
-@known_bug("F37", "Publication mode with a single replica warns that the SE is undefined")
+# F37, fixed: kept as a regression test.
 def test_single_replica_publication_warns(tmp_path):
     """
     The only test with fewer than three replicas, by design: with one replica

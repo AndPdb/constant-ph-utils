@@ -122,10 +122,13 @@ nothing from the tool. Its docstring states where each rule comes from:
 - **Project conventions:**
   - SE = std(ddof=1)/√n;
   - a replica without any assigned frame is skipped, and `n` is reported;
-  - homomers analysed with `--chains`: every chain of every replica is one sample
-    (pooled mean and SE over replicas × chains), as the current tool does. How
-    chains should enter the STD/SE is still open and will be revisited together
-    with the code;
+  - homomers analysed with `--chains` (decided for 0.2): the replica is the
+    independent sample. Each replica's value is the mean of its chains, and mean
+    and SE are taken over the replicas (n = replicas, n − 1 degrees of freedom);
+    95 % intervals use Student's t;
+  - a chain differs from the others when the paired differences over replicas
+    (the chain minus the mean of the other chains) have a mean beyond
+    t(0.975, m − 1)·SE and beyond 0.1 in fraction;
   - convergence is cut to the shortest replica.
 
 **Functions:**
@@ -139,7 +142,10 @@ nothing from the tool. Its docstring states where each rule comes from:
   time series always equals the bar value. `fraction` is NaN when nothing is assigned.
 - **Statistics:**
   - `mean_se` computes the mean ± std(ddof=1)/√n by hand.
-  - `pooled` takes mean ± SE over all (replica, chain) values, skipping NaN.
+  - `replica_level` averages the chains of each replica, then takes mean ± SE
+    over the replicas, skipping NaN.
+  - `chain_difference` runs the paired chain test; `t975` gives Student's t
+    (exact for 1 and 2 degrees of freedom, 4-decimal table values otherwise).
   - `convergence` gives the mean and SE across replicas frame by frame, skipping
     replicas that are not yet defined, and also returns `n` per frame.
 - **Whole system:** `analyse_arrays` (in memory) and `analyse` (from files) give, per
@@ -148,8 +154,9 @@ nothing from the tool. Its docstring states where each rule comes from:
 ### [`outputs.py`](outputs.py): reading what the tool wrote
 
 All knowledge of the CSV format lives here, so a format change only touches
-this file. Both the current format and the planned one (a `chain` column,
-replica columns named after the replicas, an `n` column) are accepted.
+this file. Both origin/main's format (`replica_<k>` columns, no chain) and
+the current one (a `chain` column, replica columns named after the replicas,
+an `n` column) are accepted.
 
 - `read_fractions` reads `protonation_fractions.csv` into
   `{(chain|None, resname, resid): FractionRow(avg, se, replicas, n)}`. Per-replica
@@ -210,14 +217,14 @@ can be inspected afterwards:
 
 | File | Tests | What it checks |
 |---|---|---|
-| [`test_harness.py`](test_harness.py) | 21 | **The tooling itself**, before anything is judged against it: see below. |
-| [`test_audit_units.py`](test_audit_units.py) | 30 | **The science at function level**, on in-memory data: see below. |
-| [`test_audit_cli.py`](test_audit_cli.py) | 10 | **End to end on synthetic systems**: see below. |
+| [`test_harness.py`](test_harness.py) | 22 | **The tooling itself**, before anything is judged against it: see below. |
+| [`test_audit_units.py`](test_audit_units.py) | 45 | **The science at function level**, on in-memory data: see below. |
+| [`test_audit_cli.py`](test_audit_cli.py) | 13 | **End to end on synthetic systems**: see below. |
 | [`test_audit_golden.py`](test_audit_golden.py) (`slow`) | 5 | **The reference system** `reference_data/GTR1I_IF_cph6/` (GTR1/NPF2.10 at pH 6: 85 coordinates, 77 sites, three replicas of ~564, ~404 and ~512 ns every 100 ps; see [`reference_data/README.md`](reference_data/README.md)): see below. |
 | [`test_findings_loading.py`](test_findings_loading.py) | 8 | **Regression tests** for the input-reading bugs F02–F07 and F53, all fixed (they started as `known_bug` specs: see [Known bugs](#known-bugs)). |
 | [`test_findings_multichain.py`](test_findings_multichain.py) | 12 | **Regression tests** for the multi-chain bugs F09–F16, F20, F32 and C01, all fixed. |
 | [`test_findings_histidine_stats.py`](test_findings_histidine_stats.py) | 5 | **Regression tests** for the histidine and statistics bugs F17–F19 and F25, all fixed. |
-| [`test_findings_cli_plots.py`](test_findings_cli_plots.py) | 15 | **Known bugs** of the command line and the plots (F35–F38, C04), and regression tests for the fixed F01, F28–F31, F34 and C03. |
+| [`test_findings_cli_plots.py`](test_findings_cli_plots.py) | 15 | **Known bugs** F35 and F38 of the command line, and regression tests for the fixed F01, F28–F31, F34, F36, F37, C03 and C04. |
 
 **`test_harness.py`** checks that:
 - the reference implementation reproduces the synthetic truth exactly
@@ -227,8 +234,9 @@ can be inspected afterwards:
 - the synthetic λ stay far from the thresholds, include values beyond [0, 1],
   and histidine λ sum to 1;
 - the reference's XVG reader equals `np.loadtxt`;
-- hand-computed cases of the thresholds, eq 19, mean ± SE, the pooled chain
-  estimator and convergence come out right;
+- hand-computed cases of the thresholds, eq 19, mean ± SE, the replica-level
+  chain estimator, the chain-difference test, Student's t and convergence come
+  out right;
 - the CSV readers never hide data, and the figure readers (tick labels,
   histogram totals) read every way the figures can be drawn;
 - the harness captures output, warnings and figures (also under `pytest -W error`),
@@ -241,6 +249,9 @@ can be inspected afterwards:
 - `calculate_fractions` and `calculate_histidine_fractions` bit-identical to the truth and the reference;
 - state 1 being the protonated histidine state;
 - `XVGData` reading exactly what is in the files;
+- the replica statistics: Student's t, chains averaged within each replica,
+  undefined values left out, the chain-difference flag (two and three chains),
+  and convergence on elapsed time for replicas written at different spacing;
 - which residues of a homomer are pooled (`build_groups`, `chain_offsets`):
   pairing by residue identity with per-chain numbering offsets, residues
   missing from some chains, chains not listed, ties and invalid chain lists;
@@ -254,8 +265,15 @@ can be inspected afterwards:
 - every frame appears in the λ histograms;
 - the time axes are labelled in ns of simulated time at 1 ps output spacing;
 - Debug mode makes only the per-replica plots;
-- a `--chains A B` dimer pools every chain of every replica (mean, SE and the
-  3 × 2 per-replica values), as the current tool does.
+- every SE comes with n, its degrees of freedom and a 95 % interval from
+  Student's t, and the run says that replicas are weighted equally;
+- a `--chains A B` dimer averages the chains within each replica: mean, SE,
+  n = 3, the replica values, each chain's mean ± SE and difference, and the
+  3 × 2 values of the long table;
+- chain differences are flagged only when consistent across replicas and above
+  0.1 in fraction;
+- replicas of different lengths count once each, the run says so, and
+  convergence ends at the shortest.
 
 **`test_audit_golden.py`** runs the CLI on the reference system and checks that
 fractions, SE, time series and convergence equal the reference computed from
@@ -286,8 +304,9 @@ So `pytest -ra` lists the open bugs, with their finding IDs, as `XFAIL` lines.
 When a bug is fixed, its marker is removed in the fixing commit and the test stays
 as a regression test; the table below lists the bugs that are still open.
 
-Fixed so far: C01, C03, F01, F02, F03, F04, F05, F06, F07, F09, F10, F11, F12,
-F13, F14, F15, F16, F17, F18, F19, F20, F25, F28, F29, F30, F31, F32, F34, F53.
+Fixed so far: C01, C03, C04, F01, F02, F03, F04, F05, F06, F07, F09, F10, F11,
+F12, F13, F14, F15, F16, F17, F18, F19, F20, F25, F28, F29, F30, F31, F32, F34,
+F36, F37, F53.
 
 When the bug's symptom is itself an exception (e.g. a `TypeError` from a
 function call), wrap the call in `no_crash(TypeError, fn, ...)`. That exact
@@ -302,18 +321,14 @@ code with the fix it must pass.
 | File | Findings | Expected behaviour |
 |---|---|---|
 | `test_findings_cli_plots.py` | F35 | replica folders without a parent work, and siblings in one parent get distinct outputs |
-| | F36 | every NPZ file is written inside `--dir-plot`, never in the working directory or the input folders |
 | | F38 | a missing `--dir-plot` folder, including missing parents, is created |
-| | C04 | more than 75 residues of one type keep readable bar-chart rows (`slow`) |
-| | F37 | Publication mode with a single replica warns that the SE is undefined |
 
-Output contract assumed by these specs: with `--chains`, a residue paired across
-chains is reported in **one** (pooled) row; λ histograms stay one panel per λ
+Output contract assumed by the specs: with `--chains`, a residue paired across
+chains is reported in **one** row; λ histograms stay one panel per λ
 coordinate, while time series, convergence and fractions are one per residue.
-Multi-chain statistics follow origin/main's tool (every chain of every replica is
-one sample); the choice of estimator is deliberately not pinned (findings F23 and F24
-wait for that decision). F37 needs a single replica, so its test is the one deliberate exception to the
-three-replica rule.
+Multi-chain statistics treat the replica as the independent sample (chains
+averaged within each replica), as decided for 0.2. The F37 test needs a single
+replica, so it is the one deliberate exception to the three-replica rule.
 
 ## Writing new tests
 

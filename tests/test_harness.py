@@ -99,18 +99,33 @@ def test_oracle_definitions_by_hand():
     assert math.isnan(ref.mean_se([0.7])[1])
 
 
-def test_pooled_chain_estimator():
-    # as the current tool: each (replica, chain) value is one sample
-    mean, se, n = ref.pooled({"MD1": {"A": 0.2, "B": 0.4},
-                              "MD2": {"A": 0.6, "B": 0.8},
-                              "MD3": {"A": 0.3, "B": 0.5}})
-    # 6 values: mean 2.8/6, std(ddof=1) = sqrt(0.23333/5), SE = std / sqrt(6)
-    assert (n, mean, se) == (6, pytest.approx(2.8 / 6), pytest.approx(0.0881917, rel=1e-6))
+def test_replica_level_chain_estimator():
+    # the replica is the sample: chains averaged within each replica first
+    values = {"MD1": {"A": 0.2, "B": 0.4}, "MD2": {"A": 0.6, "B": 0.8}, "MD3": {"A": 0.3, "B": 0.5}}
+    mean, se, n, reps = ref.replica_level(values)
+    # replica values 0.3, 0.7, 0.4: mean 1.4/3; squared deviations sum 0.26/3, /2 -> var 0.0433
+    assert reps == pytest.approx([0.3, 0.7, 0.4])
+    assert (n, mean, se) == (3, pytest.approx(1.4 / 3), pytest.approx(math.sqrt(0.13 / 3) / math.sqrt(3)))
     nan = float("nan")
-    mean, se, n = ref.pooled({"MD1": {"A": 0.2, "B": nan},     # undefined values are skipped
-                              "MD2": {"A": nan, "B": nan},
-                              "MD3": {"A": 0.4, "B": 0.6}})
-    assert (n, mean, se) == (3, pytest.approx(0.4), pytest.approx(0.2 / math.sqrt(3)))
+    mean, se, n, reps = ref.replica_level({"MD1": {"A": 0.2, "B": nan},   # undefined chain skipped
+                                           "MD2": {"A": nan, "B": nan},   # undefined replica skipped
+                                           "MD3": {"A": 0.4, "B": 0.6}})
+    assert (n, mean, se) == (2, pytest.approx(0.35), pytest.approx(0.15))
+    assert math.isnan(reps[1])
+
+
+def test_reference_t_quantiles_and_chain_difference():
+    assert ref.t975(1) == pytest.approx(12.7062, abs=1e-4)
+    assert ref.t975(2) == pytest.approx(4.3027, abs=1e-4)
+    # B is 0.3 above A in every replica: a consistent and large difference
+    shifted = {r: {"A": a, "B": a + 0.3} for r, a in (("MD1", 0.2), ("MD2", 0.3), ("MD3", 0.25))}
+    assert ref.chain_difference(shifted, "B") == (pytest.approx(0.3), True)
+    # consistent but below the practical threshold
+    small = {r: {"A": a, "B": a + 0.05} for r, a in (("MD1", 0.2), ("MD2", 0.3), ("MD3", 0.25))}
+    assert ref.chain_difference(small, "B") == (pytest.approx(0.05), False)
+    # large but inconsistent: d = +0.6, -0.6, +0.3 -> mean 0.1, SE 0.37
+    noisy = {"MD1": {"A": 0.2, "B": 0.8}, "MD2": {"A": 0.8, "B": 0.2}, "MD3": {"A": 0.3, "B": 0.6}}
+    assert ref.chain_difference(noisy, "B")[1] is False
 
 
 def test_convergence_oracle():
