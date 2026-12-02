@@ -1,9 +1,9 @@
 """
 Readers for the CSV outputs of run_analysis.py (--csv-output).
 
-They accept both the current schema and the one planned by the fixes (an extra
-'chain' column, per-replica columns named after the replica labels, an 'n'
-column), so only this module needs to follow future schema changes.
+They accept both origin/main's schema ('replica_<k>' columns, no chain) and the
+current one (a 'chain' column, per-replica columns named after the replica
+labels, an 'n' column), so only this module needs to follow schema changes.
 
 The readers never hide data: they raise OutputFormatError (deliberately not an
 AssertionError, so a broken output cannot pass for the expected failure of a
@@ -55,8 +55,8 @@ def read_fractions(csv_path, labels: Sequence[str] = ()) -> Dict[Key, FractionRo
     """
     protonation_fractions.csv -> {(chain|None, resname, resid): FractionRow}.
 
-    Per-replica columns are 'replica_1', 'replica_2', ... (current schema) or
-    named after the replica labels given in ``labels`` (planned schema): a
+    Per-replica columns are 'replica_1', 'replica_2', ... (origin/main's schema)
+    or named after the replica labels given in ``labels`` (current schema): a
     column '<label>' or, for per-(replica, chain) values, '<label>_<chain>'.
     Every label must then have at least one column.
     """
@@ -127,6 +127,20 @@ def read_series(csv_path) -> Dict[Key, pd.DataFrame]:
     for _, g in df.groupby(keys, sort=False, dropna=False):
         out[_key(g.iloc[0], has_chain)] = g.sort_values("frame").reset_index(drop=True)
     return out
+
+
+def histogram_total(ax) -> float:
+    """
+    Total count of the histogram drawn in a panel, whether its bins are
+    separate bars (ax.hist, ax.bar) or one step outline (ax.stairs).
+    """
+    total = 0.0
+    for p in ax.patches:
+        if hasattr(p, "get_data"):                  # StepPatch: one patch, all bins
+            total += float(np.sum(p.get_data().values))
+        else:                                       # one Rectangle per bin
+            total += p.get_height()
+    return total
 
 
 _TICK = re.compile(r"\s*([\u2212-]?\d+(?:\.\d*)?)\s*(?:ns)?\s*")

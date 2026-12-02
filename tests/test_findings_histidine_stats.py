@@ -1,9 +1,9 @@
 """
-Known bugs in histidine (multistate) handling and in replica statistics,
-pinned as executable specifications.
+Bugs in histidine (multistate) handling and in replica statistics, pinned as
+executable specifications.
 
-Each test asserts the CORRECT behaviour and is marked ``known_bug``: it is
-expected to fail until the bug is fixed (see tests/README.md, "Known bugs").
+Each test asserts the CORRECT behaviour. All these bugs are fixed now, so the
+known_bug markers are gone and the tests guard against regressions.
 """
 
 import math
@@ -14,7 +14,7 @@ import pytest
 
 import analyses
 from tests import reference as ref
-from tests.conftest import cli_args, known_bug
+from tests.conftest import cli_args
 from tests.outputs import count_rows, find, read_fractions
 from tests.synth import basic_rows, make_fixture
 
@@ -32,7 +32,7 @@ def build_hipt(base):
     return fx, cli_args(fx)
 
 
-@known_bug("F17", "Amber HIPT histidines are analysed as one multistate residue")
+# F17, fixed: kept as a regression test.
 def test_amber_histidine_is_one_multistate_residue(make_run):
     """
     phbuilder's Amber force field names the 3-state histidine HIPT. It must be
@@ -51,7 +51,7 @@ def build_single(base):
     return fx, cli_args(fx)
 
 
-@known_bug("F18", "each histidine appears once in the time-series and convergence outputs")
+# F18, fixed: kept as a regression test.
 def test_histidine_appears_once_in_series_outputs(make_run):
     """
     A histidine has 3 lambda coordinates but is one residue: one block in the
@@ -80,7 +80,7 @@ def build_res_ids_his(base):
     return fx, cli_args(fx, extra=["--res-ids", 30])
 
 
-@known_bug("F19", "--res-ids on a histidine plots its protonated fraction (blocked by F01 first)")
+# F19, fixed: kept as a regression test.
 def test_single_residue_plot_of_a_histidine(make_run):
     """
     The single-residue convergence plot of His 30 must end at the replica mean
@@ -101,7 +101,7 @@ def test_single_residue_plot_of_a_histidine(make_run):
 
 # ------------------------------------------------------------ statistics ---
 
-@known_bug("F25", "a fraction without any assigned frame is undefined (NaN), not 0")
+# F25, fixed: kept as a regression test.
 def test_fraction_without_assigned_frames_is_nan():
     """If every frame is intermediate, the protonated fraction is undefined."""
     lam = np.full(200, 0.5)
@@ -116,7 +116,7 @@ def build_undefined_replica(base):
     return fx, cli_args(fx)
 
 
-@known_bug("F25", "a replica without any assigned frame is left out of mean and SE")
+# F25, fixed: kept as a regression test.
 def test_replica_without_assigned_frames_is_left_out(make_run):
     """
     GLU 20 is never protonated or deprotonated in MD3: that replica has no

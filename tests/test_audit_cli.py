@@ -7,11 +7,12 @@ independent reference implementation (tests/reference.py).
 """
 
 import numpy as np
+import pandas as pd
 import pytest
 
 from tests import reference as ref
-from tests.conftest import cli_args
-from tests.outputs import find, read_fractions, read_series, tick_time_ns
+from tests.conftest import assert_user_error, cli_args, run_cli
+from tests.outputs import find, histogram_total, read_fractions, read_series, tick_time_ns
 from tests.synth import basic_rows, make_fixture
 
 RTOL = 1e-12
@@ -102,7 +103,7 @@ def test_time_axes_at_1_ps_spacing(single):
     """
     With lambda written every 1 ps (phbuilder's default), the last point of
     each time-series and convergence panel is labelled at the run's end time.
-    (The 2 ps case is the known bug F28.)
+    (The 2 ps case is the F28 regression test.)
     """
     fx, res = single
     ends = {rep: fx.time[rep][-1] / 1000 for rep in fx.replicas}
@@ -127,7 +128,7 @@ def test_histograms_contain_every_frame(single):
         n_coords = sum(k for *_, k in fx.rows)
         assert len(panels) == n_coords, "one lambda histogram per coordinate"
         for ax in panels:
-            assert sum(p.get_height() for p in ax.patches) == len(fx.time[rep])
+            assert histogram_total(ax) == len(fx.time[rep])
 
 
 # ------------------------------------------------------------------ modes ---
@@ -142,24 +143,241 @@ def test_debug_mode_makes_only_per_replica_plots(make_run):
     assert not (res.cwd / "out/csv/protonation_fractions.csv").exists()
 
 
-def test_dimer_pools_every_chain_of_every_replica(make_run):
+def test_statistics_report_n_df_and_t_interval(single):
+    """Every SE comes with n, its degrees of freedom and a 95 % interval from Student's t."""
+    fx, res = single
+    table = pd.read_csv(res.cwd / "out/csv/protonation_fractions.csv")
+    for (chain, resname, resid), site in ref.analyse(fx.table, fx.replica_dirs).items():
+        line = table[(table.resname == resname) & (table.resid == resid)].iloc[0]
+        assert (line["n"], line["df"]) == (3, 2)
+        half = ref.t975(2) * site["se"]
+        assert (line["ci95_low"], line["ci95_high"]) == \
+            (pytest.approx(site["mean"] - half, rel=1e-9), pytest.approx(site["mean"] + half, rel=1e-9))
+    assert "weighted equally" in res.output
+
+
+def test_dimer_averages_chains_within_each_replica(make_run):
     """
-    --chains A B, as the current tool does it: every chain of every replica is
-    one sample, so mean and SE are taken over replicas x chains values. (How
-    chains should enter the STD/SE is still open and will be revisited.)
+    --chains A B: the replica is the independent sample. Each replica's value
+    is the mean of its two chains; mean and SE are taken over the 3 replica
+    values (n = 3, df = 2). Each chain also gets its own mean and SE, and every
+    (replica, chain) value is in the long table.
     """
     fx, res = make_run("audit_dimer", build_dimer)
     res.check()
-    rows = read_fractions(res.cwd / "out/csv/protonation_fractions.csv", labels=fx.replicas)
+    csv = res.cwd / "out/csv/protonation_fractions.csv"
+    rows = read_fractions(csv, labels=fx.replicas)
     assert len(rows) == len(basic_rows("A")), "one row per residue of the homodimer"
+    table = pd.read_csv(csv)
+    long = pd.read_csv(res.cwd / "out/csv/protonation_fractions_long.csv")
     for resname, resid, _, _ in basic_rows("A"):
         values = {rep: {ch: fx.true_fraction(resname, resid, ch, rep) for ch in ("A", "B")}
                   for rep in fx.replicas}
-        mean, se, n = ref.pooled(values)
+        mean, se, n, rep_values = ref.replica_level(values)
         row = find(rows, resname, resid)
-        assert n == 6 and len(row.replicas) == 6, "3 replicas x 2 chains"
-        np.testing.assert_allclose(sorted(row.replicas),
-                                   sorted(v for by_chain in values.values() for v in by_chain.values()),
-                                   rtol=RTOL)
+        assert row.n == n == 3
+        np.testing.assert_allclose(row.replicas, rep_values, rtol=RTOL)
         assert row.avg == pytest.approx(mean, rel=RTOL)
         assert row.se == pytest.approx(se, rel=RTOL)
+        line = table[(table.resname == resname) & (table.resid == resid)].iloc[0]
+        assert line["chain"] == "A+B" and line["df"] == 2
+        for ch in ("A", "B"):
+            m, s = ref.mean_se([values[rep][ch] for rep in fx.replicas])
+            assert line[f"{ch}_avg"] == pytest.approx(m, rel=RTOL)
+            assert line[f"{ch}_se"] == pytest.approx(s, rel=RTOL)
+            assert line[f"{ch}_diff"] == pytest.approx(ref.chain_difference(values, ch)[0], abs=1e-12)
+        mine = long[(long.resname == resname) & (long.resid == resid)]
+        assert len(mine) == 6, "3 replicas x 2 chains"
+        for r in mine.itertuples():
+            assert r.prot_fraction == pytest.approx(values[r.replica][r.sample_chain], rel=RTOL)
+
+
+def build_asymmetric_dimer(base):
+    # (site, chain, replica) -> fraction; s % 5 is the site within its chain
+    def frac(s, ch, r):
+        s, a = s % 5, 0.30 + 0.05 * r
+        if s == 0:                                   # ASP 10: B is 0.3 higher in every replica
+            return a + (0.30 if ch == "B" else 0.0)
+        if s == 1:                                   # GLU 20: B is 0.04 higher in every replica
+            return a + (0.04 if ch == "B" else 0.0)
+        if s == 3:                                   # LYS 40: large but inconsistent differences
+            return [[0.2, 0.8], [0.8, 0.2], [0.4, 0.6]][r][ch == "B"]
+        return a
+    fx = make_fixture(base / "data", basic_rows("A") + basic_rows("B"), seed=14, frac=frac)
+    return fx, cli_args(fx, extra=["--chains", "A", "B"])
+
+
+def test_chain_differences_are_flagged(make_run):
+    """
+    A chain is flagged only when it differs from the other chain consistently
+    across replicas (paired t test) AND by more than 0.1 in fraction.
+    """
+    fx, res = make_run("audit_asymmetric", build_asymmetric_dimer)
+    res.check()
+    table = pd.read_csv(res.cwd / "out/csv/protonation_fractions.csv", keep_default_na=False)
+    flagged = {(r.resname, r.resid): r.chains_differ for r in table.itertuples()}
+    for resname, resid, _, _ in basic_rows("A"):
+        values = {rep: {ch: fx.true_fraction(resname, resid, ch, rep) for ch in "AB"}
+                  for rep in fx.replicas}
+        expected = "+".join(ch for ch in "AB" if ref.chain_difference(values, ch)[1])
+        assert flagged[(resname, resid)] == expected, (resname, resid)
+    assert flagged[("ASPT", 10)] == "A+B", "the consistent 0.3 difference is flagged"
+    assert flagged[("GLUT", 20)] == "", "a consistent difference below 0.1 is not"
+    assert flagged[("LYST", 40)] == "", "an inconsistent difference is not"
+    assert "differ between chains" in res.output and "ASPT 10" in res.output
+
+
+def build_unequal_lengths(base):
+    fx = make_fixture(base / "data", basic_rows(), seed=15, lengths=[6000, 8000, 7000])
+    return fx, cli_args(fx)
+
+
+def test_unequal_replicas_are_weighted_equally_and_reported(make_run):
+    """
+    Replicas of different lengths count once each in the fractions, and the run
+    says so; convergence ends at the end of the shortest replica.
+    """
+    fx, res = make_run("audit_unequal", build_unequal_lengths)
+    res.check()
+    assert "differ in length" in res.output and "counts once" in res.output
+    rows = read_fractions(res.cwd / "out/csv/protonation_fractions.csv", labels=fx.replicas)
+    oracle = ref.analyse(fx.table, fx.replica_dirs)
+    for (chain, resname, resid), site in oracle.items():
+        row = find(rows, resname, resid)
+        assert row.avg == pytest.approx(site["mean"], rel=RTOL)      # unweighted mean of full runs
+    conv = read_series(res.cwd / "out/csv/protonation_convergence.csv")
+    shortest = min(fx.time[rep][-1] for rep in fx.replicas)
+    for df in conv.values():
+        assert df["time_ps"].iloc[-1] == pytest.approx(shortest)
+
+
+# ------------------------------------------------- per-chain plots (--chain-plots) ---
+
+def build_chain_plots(base):
+    fx = make_fixture(base / "data", basic_rows("A") + basic_rows("B"), seed=16)
+    return fx, cli_args(fx, extra=["--chains", "A", "B", "--chain-plots", "both", "--res-ids", 30])
+
+
+def test_chain_plots_both_draws_each_chain(make_run):
+    """
+    --chain-plots both writes the averaged figures and per-chain ones (_chains):
+    one bar per residue and chain, at that chain's mean over replicas, and one
+    convergence curve per chain, equal to the reference for that chain alone.
+    """
+    fx, res = make_run("audit_chain_plots", build_chain_plots)
+    res.check()
+    prefix = "-".join(fx.replicas)
+    for name in (f"{prefix}_convergence.png", f"{prefix}_convergence_chains.png",
+                 "Res_30.png", "Res_30_chains.png"):
+        assert name in res.figures, sorted(res.figures)
+    pages = [f for n, f in res.figures.items() if n.startswith(f"{prefix}_protonfraction_chains")]
+    assert pages, sorted(res.figures)
+    bars = [p for fig in pages for ax in fig.axes for p in ax.patches]
+    expected = [np.mean([fx.true_fraction(rn, ri, ch, rep) for rep in fx.replicas])
+                for rn, ri, _, _ in basic_rows("A") for ch in "AB"]
+    np.testing.assert_allclose(sorted(b.get_height() for b in bars), sorted(expected), rtol=RTOL)
+    assert len({b.get_facecolor() for b in bars}) == 2, "one colour per chain"
+
+    conv_fig = res.figures[f"{prefix}_convergence_chains.png"]
+    curves = [sum(len(l.get_xdata()) > 2 for l in ax.lines) for ax in conv_fig.axes if ax.lines]
+    assert curves == [2] * len(basic_rows("A")), "one curve per chain in every panel"
+
+    table = pd.read_csv(res.cwd / "out/csv/protonation_convergence_chains.csv")
+    for (ch, rn, ri), site in ref.analyse(fx.table, fx.replica_dirs).items():
+        df = table[(table.sample_chain == ch) & (table.resname == rn) & (table.resid == ri)]
+        mean, se, n = ref.convergence([site["cumulative"][r] for r in fx.replicas])
+        frames = df["frame"].to_numpy()
+        both = n[frames] == len(fx.replicas)
+        np.testing.assert_allclose(df["prot_mean"][both], mean[frames][both], rtol=RTOL)
+        np.testing.assert_allclose(df["prot_se"][both], se[frames][both], rtol=RTOL, atol=1e-15)
+
+
+def test_default_chain_plots_average_but_csv_has_each_chain(make_run):
+    """Without --chain-plots the figures average the chains; the CSVs still hold each chain."""
+    fx, res = make_run("audit_dimer", build_dimer)
+    res.check()
+    assert not any("_chains" in n for n in res.figures), sorted(res.figures)
+    table = pd.read_csv(res.cwd / "out/csv/protonation_convergence_chains.csv")
+    assert set(table["sample_chain"]) == {"A", "B"}
+
+
+def build_single_separate(base):
+    fx = make_fixture(base / "data", basic_rows(), seed=17)
+    return fx, cli_args(fx, extra=["--chain-plots", "separate"])
+
+
+def test_chain_plots_need_pooled_chains(make_run):
+    """--chain-plots separate on a single chain: a note, and the averaged figures."""
+    fx, res = make_run("audit_single_separate", build_single_separate)
+    res.check()
+    assert "--chain-plots separate needs chains" in res.output
+    assert f"{'-'.join(fx.replicas)}_convergence.png" in res.figures
+    assert not any("_chains" in n for n in res.figures)
+
+
+# ------------------------------------------------------ inputs and outputs ---
+
+def build_phbuilder_15(base):
+    # phbuilder 1.5: 'state#' header, '_' for an empty chain, a charge-buffer row
+    # last, files named lambda-coord-N.xvg (gmx cphmd -o lambda.xvg -numplot 1)
+    rows = basic_rows(chain="_")
+    n_coords = sum(k for *_, k in rows)
+    fx = make_fixture(base / "data", rows, seed=18, header="state#", file_prefix="lambda",
+                      table_tail=f"BUF 1 - _ lambda-coord-{n_coords + 1}.xvg\n")
+    return fx, cli_args(fx, extra=["--plot-type", "Publication"])
+
+
+def test_phbuilder_15_system(make_run):
+    """A phbuilder 1.5 system is analysed like any other: same numbers, no chain label."""
+    fx, res = make_run("audit_phbuilder_15", build_phbuilder_15)
+    res.check()
+    assert "charge-buffer" in res.output
+    rows = read_fractions(res.cwd / "out/csv/protonation_fractions.csv", labels=fx.replicas)
+    assert len(rows) == len(fx.rows)
+    for s, (resname, resid, chain, _) in enumerate(fx.rows):
+        row = find(rows, resname, resid, chain="")
+        truth = [fx.truth[(s, chain, rep)] for rep in fx.replicas]
+        np.testing.assert_allclose(row.replicas, truth, rtol=RTOL)
+    titles = [ax.get_title() for ax in res.figures["MD1_timeseries.png"].axes]
+    assert titles and not any(":" in t for t in titles), titles
+
+
+def run_args(tmp_path, args):
+    (tmp_path / "out").mkdir(exist_ok=True)
+    return run_cli(args, cwd=tmp_path)
+
+
+def test_bad_inputs_stop_the_run_before_loading(tmp_path):
+    """Every input is checked first: nothing is loaded when one of them is wrong."""
+    fx = make_fixture(tmp_path / "data", basic_rows())
+    args = cli_args(fx)
+    paths = [str(fx.replica_dirs[r]) for r in fx.replicas]
+
+    missing = [a if a != paths[1] else paths[1] + "_gone" for a in map(str, args)]
+    missing = [a if a != paths[2] else paths[2] + "_gone" for a in missing]
+    res = run_args(tmp_path, missing)
+    assert_user_error(res, match=r"MD2/analysis_gone.*MD3/analysis_gone")
+    assert "Loading XVG data" not in res.output
+
+    no_table = [a if a != str(fx.root) else str(tmp_path) for a in map(str, args)]
+    assert_user_error(run_args(tmp_path, no_table), match="lambdareference.dat")
+
+    twice = list(map(str, args))
+    twice[twice.index(paths[2])] = paths[0]
+    assert_user_error(run_args(tmp_path, twice), match="twice")
+
+    threads = list(map(str, args))
+    threads[threads.index("--threads") + 1] = "0"
+    assert_user_error(run_args(tmp_path, threads), match="--threads")
+
+
+def test_grid_rows_follow_the_panels_by_default(tmp_path):
+    """Without --plot-rows a grid has exactly the rows its panels need (2 in per row)."""
+    fx = make_fixture(tmp_path / "data", basic_rows())
+    args = list(map(str, cli_args(fx, run_type="Debug")))
+    i = args.index("--plot-rows")
+    del args[i:i + 2]                                          # default: automatic
+    res = run_args(tmp_path, args)
+    res.check()
+    assert res.figures["MD1_histograms.png"].get_figheight() == pytest.approx(4.0)   # 7 panels, 5 cols
+    assert res.figures["MD1_timeseries.png"].get_figheight() == pytest.approx(2.0)   # 5 panels

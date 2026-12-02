@@ -1,11 +1,10 @@
 """
-Known bugs of the command line and the plots, pinned as executable
-specifications.
+Bugs of the command line and the plots, pinned as executable specifications.
 
-Each test asserts the CORRECT behaviour and is marked ``known_bug``: it is
-expected to fail until the bug is fixed (see tests/README.md, "Known bugs").
-The assertions check observable behaviour (files, panel contents, what the
-axis labels say), not one particular way of fixing the bug.
+Each test asserts the CORRECT behaviour. All these bugs are fixed now, so the
+known_bug markers are gone and the tests guard against regressions. The
+assertions check observable behaviour (files, panel contents, what the axis
+labels say), not one particular way of fixing the bug.
 """
 
 import re
@@ -14,7 +13,7 @@ import numpy as np
 import pytest
 
 import plot
-from tests.conftest import cli_args, known_bug, run_cli
+from tests.conftest import cli_args, run_cli
 from tests.outputs import tick_time_ns
 from tests.synth import basic_rows, make_fixture
 
@@ -57,9 +56,10 @@ def run(tmp_path, fx, **kw):
 
 # ---------------------------------------------------------------- --res-ids ---
 
-@known_bug("F01", "--res-ids produces the single-residue convergence plot instead of crashing")
 def test_res_ids_produces_the_plot(tmp_path):
     """
+    F01, fixed: kept as a regression test.
+
     Every Publication run with --res-ids crashed after the other figures were
     written. The plot is documented as Res_<resid>.png and must hold data.
     """
@@ -78,7 +78,7 @@ def build_2ps(base):
     return fx, cli_args(fx)
 
 
-@known_bug("F28", "time axes are in ns of simulated time, whatever the output spacing")
+# F28, fixed: kept as a regression test.
 def test_time_axes_with_2_ps_spacing(make_run):
     """
     With lambda written every 2 ps, the last point of a 12 ns run must sit at
@@ -102,7 +102,7 @@ def build_short(base):
     return fx, cli_args(fx)
 
 
-@known_bug("F29", "runs of 5 ns or less are analysed")
+# F29, fixed: kept as a regression test.
 def test_short_runs_are_analysed(make_run):
     """The tick computation divided by zero for runs ending at or before 5 ns."""
     fx, res = make_run("short_run", build_short, render=False)
@@ -123,7 +123,7 @@ def assert_every_panel_kept(fx, res):
     assert len(drawn_panels(res.figures[conv])) >= len(fx.rows), conv
 
 
-@known_bug("F30", "a grid too small for the data grows instead of dropping panels")
+# F30, fixed: kept as a regression test.
 def test_too_small_grid_drops_nothing(tmp_path):
     """
     --plot-rows 2 --plot-cols 2 leaves 4 cells for 7 coordinates (5
@@ -135,7 +135,7 @@ def test_too_small_grid_drops_nothing(tmp_path):
     assert_every_panel_kept(fx, res)
 
 
-@known_bug("F31", "single-row or single-column grids work")
+# F31, fixed: kept as a regression test.
 @pytest.mark.parametrize("rows, cols", [(1, 8), (8, 1)], ids=["one-row", "one-column"])
 def test_single_row_or_column_grid(tmp_path, rows, cols):
     """plt.subplots squeezes a 1-row/1-column grid to a 1-D array; indexing it as 2-D crashed."""
@@ -152,7 +152,7 @@ def build_flags(base):
     return fx, cli_args(fx, cols=3, extra=["--plot-type", "Publication", "--no-single-letter"])
 
 
-@known_bug("F34", "--plot-type, --plot-cols and --no-single-letter reach every grid")
+# F34, fixed: kept as a regression test.
 def test_plot_flags_reach_every_grid(make_run):
     """
     With --plot-type Publication --no-single-letter --plot-cols 3, the
@@ -177,7 +177,7 @@ def test_plot_flags_reach_every_grid(make_run):
 
 # ---------------------------------------------------------- output locations ---
 
-@known_bug("F35", "replica directories without a parent folder are accepted")
+# F35, fixed: kept as a regression test.
 def test_replica_paths_without_parent(tmp_path):
     """`--paths-md MD1 MD2 MD3` (run from the folder holding them) must work."""
     fx = make_fixture(tmp_path, basic_rows(), layout="flat")      # tmp_path/MD1, MD2, MD3
@@ -190,7 +190,7 @@ def test_replica_paths_without_parent(tmp_path):
     assert len(hist) == 3, hist
 
 
-@known_bug("F35", "replicas sharing a parent folder do not overwrite each other's outputs")
+# F35, fixed: kept as a regression test.
 def test_sibling_replicas_get_distinct_outputs(tmp_path):
     """
     pH7/MD1, pH7/MD2 and pH7/MD3: three histogram figures, time-series figures
@@ -207,7 +207,7 @@ def test_sibling_replicas_get_distinct_outputs(tmp_path):
         assert len(files) == 3, f"{pattern}: {files}"
 
 
-@known_bug("F36", "every NPZ file is written inside the output folder, not the working directory")
+# F36, fixed: kept as a regression test.
 def test_npz_files_go_to_the_output_folder(tmp_path):
     """--npz-output must write every NPZ under --dir-plot, never in the CWD or the input folders."""
     fx = make_fixture(tmp_path / "data", basic_rows())
@@ -220,7 +220,7 @@ def test_npz_files_go_to_the_output_folder(tmp_path):
     assert not stray, f"NPZ files outside --dir-plot: {[str(p.relative_to(tmp_path.resolve())) for p in stray]}"
 
 
-@known_bug("F38", "a missing --dir-plot folder, including missing parents, is created")
+# F38, fixed: kept as a regression test.
 def test_missing_output_folder_is_created(tmp_path):
     fx = make_fixture(tmp_path / "data", basic_rows())
     args = cli_args(fx, out="new/plots", run_type="Debug")
@@ -231,7 +231,7 @@ def test_missing_output_folder_is_created(tmp_path):
 
 # --------------------------------------------------------------------- labels ---
 
-@known_bug("C03", "cysteine and tyrosine get their one-letter codes")
+# C03, fixed: kept as a regression test.
 @pytest.mark.parametrize("resname, one, three", [("CYST", "C", "Cys"), ("TYRT", "Y", "Tyr")])
 def test_cys_and_tyr_labels(resname, one, three):
     assert plot._display_resname(resname, single_letter=False) == three
@@ -245,7 +245,7 @@ def build_many_lys(base):
 
 
 @pytest.mark.slow
-@known_bug("C04", "more than 75 residues of one type still get readable bar-chart rows")
+# C04, fixed: kept as a regression test.
 def test_bar_chart_rows_keep_their_height(make_run):
     """
     80 lysines need 4 bar-chart rows. Each row must keep its height (about
@@ -273,7 +273,7 @@ SE_UNDEFINED = re.compile(
     r"|\b(SE|standard errors?)\b[^\n]*\b(undefined|cannot|not (be )?(computed|defined))")
 
 
-@known_bug("F37", "Publication mode with a single replica warns that the SE is undefined")
+# F37, fixed: kept as a regression test.
 def test_single_replica_publication_warns(tmp_path):
     """
     The only test with fewer than three replicas, by design: with one replica

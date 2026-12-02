@@ -1,0 +1,39 @@
+# User guide
+
+constant-ph-utils analyses GROMACS constant-pH MD simulations set up with
+[phbuilder](https://gitlab.com/gromacs-constantph/phbuilder). It reads the λ
+coordinates of every titratable residue in each replica, computes how often
+each residue is protonated, and draws the figures you need to judge sampling,
+convergence and the final protonation fractions.
+
+## A typical analysis
+
+1. **Simulate independent replicas** of the system at one pH: the standard
+   errors rest on the number of replicas, so use three or more.
+2. **Write one XVG file per λ coordinate** in each replica with
+   `gmx cphmd -numplot 1` ([Input files](input-files.md)).
+3. **Run `run_analysis.py`** on all replicas at once
+   ([Running the analysis](running.md)).
+4. **Check sampling** in each replica's λ histograms and time series: λ
+   should spend most frames near 0 or 1, and a residue should switch state
+   often enough for its running fraction to settle.
+5. **Check convergence** over replicas: each curve should level off and meet
+   the dashed mean over the full runs.
+6. **Report the protonation fractions**: the bar charts, or
+   `protonation_fractions.csv` with each mean, standard error, number of
+   replicas and 95 % interval ([Output files](output-files.md)).
+
+For homodimers and other homomers, `--chains` pools the copies of each residue
+and flags chains that differ ([Homomers](multi-chain.md)).
+
+## Pages
+
+| Page | Contents |
+|---|---|
+| [Input files](input-files.md) | Folder layout, `lambdareference.dat`, the XVG files, phbuilder versions. |
+| [Running the analysis](running.md) | Run types, every option of `run_analysis.py`, checks and messages, examples, memory and run time, profiling, shell completion. |
+| [Output files](output-files.md) | Replica names, the figures, every CSV column and the NPZ files. |
+| [Homomers: several chains](multi-chain.md) | Pooling chains with `--chains`, their statistics, chain differences, averaged or per-chain plots. |
+
+How the numbers are computed is described in the
+[reference manual](../reference-manual/README.md).

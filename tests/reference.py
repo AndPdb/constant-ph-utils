@@ -22,10 +22,13 @@ Project conventions (not from a published source):
   * a replica (or chain) with no assigned frame has no defined fraction and is
     skipped, with the number of values used reported as n (the tutorial
     script would propagate NaN instead);
-  * multi-chain homomers (--chains): every chain of every replica counts as
-    one sample, i.e. mean and SE over n = replicas x chains values
-    (``pooled``), as the current tool does. How chains should enter the
-    STD/SE is still open and will be revisited together with the code;
+  * multi-chain homomers (--chains), decided on 2026-12-02: the replica is the
+    independent sample. Each replica's value is the mean of its chains, and
+    mean and SE are taken over the replica values (n = replicas, n - 1
+    degrees of freedom; ``replica_level``). 95 % intervals use Student's t;
+  * a chain differs from the others when the paired differences over
+    replicas (chain minus the mean of the other chains) have a mean beyond
+    t(0.975, m - 1) * SE and beyond 0.1 in fraction (``chain_difference``);
   * convergence: cumulative series cut to the shortest replica.
 """
 
@@ -60,8 +63,9 @@ def read_table(path) -> List[dict]:
     Rows of lambdareference.dat; row i (1-based) is coordinate i.
 
     Handles both headers ('coord#' / 'state#') and rows written with an empty
-    chain identifier by old phbuilder. Residue numbers with insertion codes
-    (phbuilder >= 1.5) are not supported.
+    chain identifier by old phbuilder. The charge-buffer rows of phbuilder
+    >= 1.5 (resname BUF) are not titratable and are skipped; residue numbers
+    with insertion codes are not supported. Each row keeps its file name.
     """
     out = []
     lines = [l for l in Path(path).read_text().splitlines() if l.strip()]
@@ -69,9 +73,11 @@ def read_table(path) -> List[dict]:
         tok = line.split()
         if len(tok) == 4:                    # old phbuilder: empty chain identifier
             tok = tok[:3] + [""] + tok[3:]
-        resname, state, resid, chain, _file = tok[:5]
+        resname, state, resid, chain, file = tok[:5]
+        if resname == "BUF":
+            continue
         out.append(dict(resname=resname, state=int(state), resid=int(resid),
-                        chain=chain, coord=coord))
+                        chain=chain, coord=coord, file=file))
     return out
 
 
@@ -139,15 +145,49 @@ def mean_se(values: Sequence[float]):
     return mean, math.sqrt(var) / math.sqrt(n)
 
 
-def pooled(values: Dict[str, Dict[str, float]]):
+def t975(df: int) -> float:
     """
-    Multi-chain estimate of the current tool: every (replica, chain) value is
-    one sample; mean and SE over all defined values. ``values[replica][chain]``.
-    Returns (mean, se, n_values_used).
+    Two-sided 95 % quantile of Student's t: exact closed forms for 1 and 2
+    degrees of freedom, standard table values (4 decimals) otherwise.
     """
-    v = [x for by_chain in values.values() for x in by_chain.values() if not math.isnan(x)]
-    mean, se = mean_se(v)
-    return mean, se, len(v)
+    if df == 1:
+        return math.tan(0.475 * math.pi)
+    if df == 2:
+        return math.sqrt(2.0) * 0.95 / math.sqrt(1.0 - 0.95 ** 2)
+    return {3: 3.1824, 4: 2.7764, 5: 2.5706, 10: 2.2281, 30: 2.0423}[df]
+
+
+def replica_level(values: Dict[str, Dict[str, float]]):
+    """
+    Multi-chain estimate: each replica's value is the mean of its defined
+    chains; mean and SE over the replicas with a defined value.
+    ``values[replica][chain]``. Returns (mean, se, n, replica_values).
+    """
+    rep_values = []
+    for by_chain in values.values():
+        v = [x for x in by_chain.values() if not math.isnan(x)]
+        rep_values.append(sum(v) / len(v) if v else float("nan"))
+    defined = [x for x in rep_values if not math.isnan(x)]
+    mean, se = mean_se(defined)
+    return mean, se, len(defined), rep_values
+
+
+def chain_difference(values: Dict[str, Dict[str, float]], chain: str, threshold: float = 0.1):
+    """
+    Paired difference of one chain against the mean of the other chains, over
+    the replicas where both are defined. Returns (mean difference, flagged).
+    """
+    d = []
+    for by_chain in values.values():
+        own = by_chain[chain]
+        others = [x for ch, x in by_chain.items() if ch != chain and not math.isnan(x)]
+        if not math.isnan(own) and others:
+            d.append(own - sum(others) / len(others))
+    if not d:
+        return float("nan"), False
+    mean_d, se_d = mean_se(d)
+    flagged = len(d) >= 2 and abs(mean_d) > threshold and abs(mean_d) > t975(len(d) - 1) * se_d
+    return mean_d, flagged
 
 
 def convergence(series: Sequence[np.ndarray]):
@@ -191,7 +231,7 @@ def analyse_arrays(table: List[dict], lam_by_rep: Dict[str, Dict[int, np.ndarray
 def analyse(table_path, replica_dirs: Dict[str, Path]) -> Dict[tuple, dict]:
     """Reference analysis of a system on disk (see ``analyse_arrays``)."""
     table = read_table(table_path)
-    lam_by_rep = {label: {row["coord"]: read_xvg(Path(d) / f"cphmd-coord-{row['coord']}.xvg")[:, 1]
+    lam_by_rep = {label: {row["coord"]: read_xvg(Path(d) / row["file"])[:, 1]
                           for row in table}
                   for label, d in replica_dirs.items()}
     return analyse_arrays(table, lam_by_rep)

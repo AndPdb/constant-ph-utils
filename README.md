@@ -11,78 +11,50 @@ Copyright © 2026 Andrea Pasquadibisceglie. Released under GPL-3.0-or-later.
 ## Table of Contents
 
 - [Overview](#overview)
-- [Repository Structure](#repository-structure)
+- [Documentation](#documentation)
 - [Requirements](#requirements)
 - [Installation](#installation)
-  - [Shell Completion](#shell-completion)
-- [Input Data](#input-data)
-- [Usage](#usage)
-  - [Quick Start](#quick-start)
-  - [Full CLI Reference](#full-cli-reference)
-  - [Examples](#examples)
-- [Output Files](#output-files)
-- [Module Reference](#module-reference)
-  - [analyses.py](#analysespy)
-  - [plot.py](#plotpy)
-- [Notes on Histidine Handling](#notes-on-histidine-handling)
-- [Multi-Chain (Homomeric) Systems](#multi-chain-homomeric-systems)
-- [Profiling](#profiling)
+- [Quick Start](#quick-start)
+- [Repository Structure](#repository-structure)
 - [Running the Tests](#running-the-tests)
 
 ---
 
 ## Overview
 
-Constant-pH MD simulations in GROMACS produce per-residue λ-coordinate time series (`cphmd-coord-*.xvg`).
-This toolkit loads those files in parallel, classifies frames as protonated (λ < 0.2) or deprotonated (λ > 0.8), and provides:
+Constant-pH MD simulations in GROMACS, set up with [phbuilder](https://gitlab.com/gromacs-constantph/phbuilder), give each titratable residue a λ coordinate, which `gmx cphmd -numplot 1` writes to one XVG file per coordinate.
+This toolkit reads those files for all replicas of a system, classifies every frame as protonated (λ < 0.2) or deprotonated (λ > 0.8), and provides:
 
 - **Lambda histograms** — distribution of λ values per residue.
-- **Protonation time series** — cumulative protonation fraction over time.
-- **Convergence plots** — mean ± SE across replicas as a function of simulation time.
+- **Protonation time series** — running protonated fraction of each residue in each replica, against simulated time.
+- **Convergence plots** — mean ± SE across replicas as a function of simulation time, with the mean over the full runs for comparison.
 - **Protonation fraction bar charts** — publication-ready panels grouped by residue type, with mean ± SE error bars and one dot per replica overlaid on each bar.
 - **Single-residue convergence** — focused convergence view for residues of interest.
+- **CSV export** — every number behind the figures, with the number of replicas, degrees of freedom and 95 % intervals.
+- **Homomers** — `--chains` pools the copies of each residue across chains, and flags chains that differ.
 
-All plots support both a `Debug` mode (coordinate IDs in titles) and a `Publication` mode (residue names, clean styling).
+Histidines (CHARMM `HSPT`, Amber `HIPT`) are analysed as one residue with three states. Standard errors are taken over replicas, the independent samples.
 
 ---
 
-## Repository Structure
+## Documentation
 
-```
-constant-ph-utils/
-├── tests/                       # Audit test suite (see tests/README.md)
-│   └── reference_data/          # Reference systems for the examples and tests (see its README)
-├── analyses.py                  # Data loading, statistics, time series
-├── CITATION.cff
-├── environment.yml              # Conda environment
-├── LICENSE
-├── plot.py                      # All plotting functions
-├── pytest.ini                   # Test-suite configuration
-├── README.md
-├── requirements-dev.txt         # pip requirements for running the tests
-├── requirements.txt             # pip installation file
-└── run_analysis.py              # CLI entry point
-```
+| | |
+|---|---|
+| [User guide](docs/user-guide/README.md) | Input files, every option of `run_analysis.py`, the figures and CSV columns, homomers. |
+| [Reference manual](docs/reference-manual/README.md) | How the protonated fractions, their statistics over replicas and the convergence curves are computed. |
+| [Python API](docs/python-api.md) | The functions of `analyses.py` and `plot.py`, for your own scripts. |
+| [Release notes](docs/release-notes/README.md) | What changed in each release. |
 
 ---
 
 ## Requirements
 
-- **Python ≥ 3.10** (uses `int | slice | tuple` union syntax)
-- **NumPy**
-- **pandas**
-- **matplotlib ≥ 3.4** (uses `GridSpec.subgridspec` and `bar_label`)
-- **argcomplete** (optional, for shell tab-completion of CLI flags)
-
-All other imports (`dataclasses`, `concurrent.futures`, `argparse`, `cProfile`, etc.) are part of the Python standard library.
-
-**Memory:**
-- All λ data is held in RAM — roughly `16 × n_frames × n_coordinates × n_replicas`
-bytes (e.g. ~3.8 GB per replica for 120 coordinates × 2M frames). Reduce `--xvg-rows`
-to your actual frame count and lower `--threads` if you hit an OOM kill.
-- The convergence and time-series grids subsample to `plot_points = 2000` vertices per
-panel before drawing (statistics are still computed at full resolution). Lower it in
-`plot.py` if a figure still exhausts memory; raise it for finer curves.
+- **Python ≥ 3.10**
+- **NumPy ≥ 1.23**
+- **pandas ≥ 1.3**
+- **matplotlib ≥ 3.4**
+- **argcomplete** (optional, for [shell tab-completion](docs/user-guide/running.md#shell-completion) of the options)
 
 ---
 
@@ -103,310 +75,59 @@ or create a conda environment
 conda env create -f environment.yml 
 ```
 
-Run it from the repo folder or from the workspace:
+---
+
+## Quick Start
+
+Analyse the three replicas of the bundled reference system
+[`tests/reference_data/GTR1I_IF_cph6/`](tests/reference_data/README.md), from the repository folder:
 
 ```bash
-# from inside the repo
-mkdir -p plots                # output folder: it must exist
 python run_analysis.py \
   --lambdaref-path tests/reference_data/GTR1I_IF_cph6/ \
   --paths-md tests/reference_data/GTR1I_IF_cph6/MD1/analysis tests/reference_data/GTR1I_IF_cph6/MD2/analysis tests/reference_data/GTR1I_IF_cph6/MD3/analysis \
-  --dir-plot plots/
+  --dir-plot plots/ \
+  --csv-output csv/
+```
 
-# from anywhere, calling the script by its path
+or, on your own system, calling the script by its path:
+
+```bash
 cd ~/my/md/project
-mkdir -p plots
 python /path/to/constant-ph-utils/run_analysis.py \
   --lambdaref-path . \
   --paths-md MD1/analysis MD2/analysis MD3/analysis \
   --dir-plot plots/
 ```
----
 
-### Shell Completion (it needs the argcomplete library)
-
-To enable tab-completion of all `--flags` in your terminal, run the appropriate activation for your shell:
-
-**Bash** (add to `~/.bashrc`):
-
-```bash
-eval "$(register-python-argcomplete run_analysis.py)"
-```
-
-**Global activation** (enables completion for all argcomplete-enabled scripts):
-
-```bash
-activate-global-python-argcomplete
-```
-
-After sourcing your shell config (`source ~/.bashrc`), you can type:
-
-```bash
-python run_analysis.py --<TAB><TAB>
-```
-
-and get a list of all available flags.
+- `--lambdaref-path` is the folder of phbuilder's `lambdareference.dat`, and `--paths-md` gives one folder per replica, holding its XVG files: see [Input files](docs/user-guide/input-files.md).
+- This runs in `Publication` mode (the default): λ histograms and time series of each replica, then convergence plots and protonation-fraction bar charts over the replicas. In case of a **single trajectory**, add `--run-type Debug`.
+- Every option is described in [Running the analysis](docs/user-guide/running.md), and every figure and CSV column in [Output files](docs/user-guide/output-files.md). For homodimers and other homomers, see [Homomers](docs/user-guide/multi-chain.md).
 
 ---
 
-## Input Data
-
-The toolkit expects the following directory layout, as in the bundled reference system
-`tests/reference_data/GTR1I_IF_cph6/` (CpHMD of GTR1/NPF2.10 at pH 6 from [Zenodo](https://doi.org/10.5281/zenodo.17665569);
-see [tests/reference_data/README.md](tests/reference_data/README.md) for every bundled system, its source and citation):
+## Repository Structure
 
 ```
-tests/reference_data/GTR1I_IF_cph6/
-├── lambdareference.dat                # Lambda reference table
-├── MD1/
-│   └── analysis/
-│       ├── cphmd-coord-1.xvg
-│       ├── cphmd-coord-2.xvg
-│       └── ...
-├── MD2/
-│   └── analysis/
-│       └── ...
-└── MD3/
-    └── analysis/
-        └── ...
+constant-ph-utils/
+├── docs/                        # Documentation (see docs/README.md)
+│   ├── user-guide/              # How to run the analysis and read its outputs
+│   ├── reference-manual/        # How the numbers are computed
+│   ├── python-api.md            # The modules, for your own scripts
+│   └── release-notes/           # What changed in each release
+├── tests/                       # Audit test suite (see tests/README.md)
+│   └── reference_data/          # Reference systems for the examples and tests (see its README)
+├── analyses.py                  # Data loading, statistics, time series
+├── CITATION.cff
+├── environment.yml              # Conda environment
+├── LICENSE
+├── plot.py                      # All plotting functions
+├── pytest.ini                   # Test-suite configuration
+├── README.md
+├── requirements-dev.txt         # pip requirements for running the tests
+├── requirements.txt             # pip installation file
+└── run_analysis.py              # CLI entry point
 ```
-
-**`lambdareference.dat`** — whitespace-separated table with at least these columns:
-
-| Column           | Description                            |
-|------------------|----------------------------------------|
-| `resname`        | Residue name (e.g. `GLUT`, `HSPT`)    |
-| `resid`          | Residue number                         |
-| `chain`          | Chain identifier                       |
-| `coordinateFile` | Corresponding `cphmd-coord-*.xvg` file |
-
-**`cphmd-coord-*.xvg`** — GROMACS-style XVG files with two columns: time and λ value. Lines starting with `#` or `@` are skipped.
-
----
-
-## Usage
-
-### Quick Start
-
-Minimal invocation with three replicas:
-
-```bash
-mkdir -p plots
-python run_analysis.py \
-  --lambdaref-path tests/reference_data/GTR1I_IF_cph6/ \
-  --paths-md tests/reference_data/GTR1I_IF_cph6/MD1/analysis tests/reference_data/GTR1I_IF_cph6/MD2/analysis tests/reference_data/GTR1I_IF_cph6/MD3/analysis \
-  --dir-plot plots/
-```
-
-- This runs in `Publication` mode (the default), producing all plot types.
-- In case of **single trajectory**, run in `Debug` mode.
-
-### Full CLI Reference
-
-```
-usage: run_analysis.py [-h]
-    --lambdaref-path LAMBDAREF_PATH
-    --paths-md PATHS_MD [PATHS_MD ...]
-    --dir-plot DIR_PLOT
-    [--res-ids RES_IDS [RES_IDS ...]]
-    [--run-type {Debug,Publication}]
-    [--plot-type {Debug,Publication}]
-    [--plot-rows PLOT_ROWS]
-    [--plot-cols PLOT_COLS]
-    [--no-single-letter]
-    [--no-replica-dots]
-    [--npz-output]
-    [--threads THREADS]
-    [--xvg-rows XVG_ROWS]
-    [--chains CHAINS [CHAINS ...]]
-    [--profile]
-```
-
-| Argument | Default | Description |
-|---|---|---|
-| `--lambdaref-path` | *required* | Directory containing `lambdareference.dat` |
-| `--paths-md` | *required* | One or more paths to MD analysis directories |
-| `--dir-plot` | *required* | Output directory for all generated plots |
-| `--res-ids` | `None` | Residue IDs for single-residue convergence plots |
-| `--run-type` | `Publication` | `Debug` = single-replica plots only; `Publication` = adds convergence + fraction plots |
-| `--plot-type` | `Debug` | `Debug` = coord IDs in titles; `Publication` = residue names |
-| `--plot-rows` | `21` | Rows in the overview plot grids |
-| `--plot-cols` | `5` | Columns in the overview plot grids |
-| `--no-single-letter` | *(off)* | Use three-letter amino acid codes (default is one-letter) |
-| `--no-replica-dots` | *(off)* | Hide the per-replica dots on the protonation fraction bars |
-| `--npz-output` | `False` | Save protonation data as `.npz` files |
-| `--threads` | `8` | Parallel worker processes for XVG loading |
-| `--xvg-rows` | `2000000` | Max rows to read per XVG file |
-| `--chains` | `None` | Chain identifiers for homomeric systems (e.g. `A B`) |
-| `--profile` | `False` | Enable cProfile profiling |
-| `--version` | | Print version number |
-
-### Examples
-
-**Debug mode — single replica, quick check:**
-
-```bash
-python run_analysis.py \
-  --lambdaref-path tests/reference_data/GTR1I_IF_cph6/ \
-  --paths-md tests/reference_data/GTR1I_IF_cph6/MD1/analysis \
-  --dir-plot plots/ \
-  --run-type Debug \
-  --plot-type Debug
-```
-
-**Publication mode — three replicas, residue-level convergence, NPZ export:**
-
-```bash
-python run_analysis.py \
-  --lambdaref-path tests/reference_data/GTR1I_IF_cph6/ \
-  --paths-md tests/reference_data/GTR1I_IF_cph6/MD1/analysis tests/reference_data/GTR1I_IF_cph6/MD2/analysis tests/reference_data/GTR1I_IF_cph6/MD3/analysis \
-  --dir-plot plots/ \
-  --run-type Publication \
-  --plot-type Publication \
-  --res-ids 75 78 513 \
-  --npz-output
-```
-
-**Three-letter labels and custom grid:**
-
-```bash
-python run_analysis.py \
-  --lambdaref-path tests/reference_data/GTR1I_IF_cph6/ \
-  --paths-md tests/reference_data/GTR1I_IF_cph6/MD1/analysis tests/reference_data/GTR1I_IF_cph6/MD2/analysis tests/reference_data/GTR1I_IF_cph6/MD3/analysis \
-  --dir-plot plots/ \
-  --no-single-letter \
-  --plot-rows 15 --plot-cols 4
-```
-
-**Homomeric dimer (two chains)** — illustrative: the bundled reference system is a single chain (`A`), so this command needs your own multi-chain data:
-
-```bash
-python run_analysis.py \
-  --lambdaref-path tests/reference_data/GTR1I_IF_cph6/ \
-  --paths-md tests/reference_data/GTR1I_IF_cph6/MD1/analysis tests/reference_data/GTR1I_IF_cph6/MD2/analysis tests/reference_data/GTR1I_IF_cph6/MD3/analysis \
-  --dir-plot plots/ \
-  --chains A B
-```
-
----
-
-## Output Files
-
-All figures are saved in the directory specified by `--dir-plot`. The directory must exist before running the script. File names are derived from the MD path names.
-
-| File pattern | Generated by | Mode |
-|---|---|---|
-| `<dir-plot>/{MD}_histograms.png` | `plot_lambda_hist` | Always |
-| `<dir-plot>/{MD}_timeseries.png` | `plot_protonation_timeseries` | Always |
-| `<dir-plot>/{prefix}_convergence.png` | `plot_protonation_convergence` | Publication |
-| `<dir-plot>/{prefix}_protonfraction{_N}.png` | `plot_protonation_fraction` | Publication |
-| `<dir-plot>/Res_{resid}.png` | `single_residue_convergence` | Publication + `--res-ids` |
-| `npz_protfrac/*.npz` | statistics export | `--npz-output` |
-
-Where `{prefix}` is automatically derived by joining the parent directory names of `--paths-md` (e.g. `MD1-MD2-MD3`).
-
----
-
-## Module Reference
-
-### analyses.py
-
-**Data loading:**
-
-| Class / Function | Description |
-|---|---|
-| `XVGData` | Dataclass that loads all `cphmd-coord-*.xvg` files from a directory in parallel using `ProcessPoolExecutor`. Supports indexing by coord ID, slicing, and membership tests. |
-| `load_file_for_pool` | Worker function for parallel XVG parsing. Reads time + λ columns, skips comment lines. |
-
-**Statistics:**
-
-| Function | Description |
-|---|---|
-| `calculate_fractions(array_xvg)` | Classifies frames as protonated (λ < 0.2) or deprotonated (λ > 0.8) and returns both fractions. |
-| `get_replica_fractions(coord_id, xvg_data_list)` | Per-replica protonation/deprotonation fractions for one coordinate — one value per replica. |
-| `get_statistics(coord_id, xvg_data_list)` | Computes mean ± SE of protonation/deprotonation fractions across replicas. |
-| `get_protonation_timeseries(coord_id, xvg_data)` | Cumulative protonation fraction as a function of frame index. |
-
-
-**Histidine-specific** (three λ-coordinates per residue — HSP, HSD, HSE):
-
-| Function | Description |
-|---|---|
-| `calculate_histidine_fractions(array_xvgs)` | Protonation fraction from the three-state model. |
-| `get_histidine_replica_fractions(coord_ids, xvg_data_list)` | Per-replica protonation fraction for a histidine, one value per replica. |
-| `get_histidine_statistics(coord_ids, xvg_data_list)` | Mean ± SE across replicas for histidines. |
-| `get_histidine_protonation_timeseries(coord_ids, xvg_data)` | Cumulative protonation time series for histidines. |
-
-**Utilities:**
-
-| Function | Description |
-|---|---|
-| `parse_lambda_reference(path)` | Parses `lambdareference.dat` into a `{coord_id: lambda_id}` mapping. |
-| `resid2coordid(resid, lambda_ref)` | Converts a residue number to its coordinate ID using the lambda reference DataFrame. |
-
-### plot.py
-
-| Function | Returns | Description |
-|---|---|---|
-| `plot_lambda_hist(...)` | `plt` | Grid of λ-value histograms, one subplot per coordinate. |
-| `plot_protonation_timeseries(...)` | `plt` | Grid of cumulative protonation fraction time series. |
-| `plot_protonation_convergence(...)` | `plt` | Grid of mean ± SE convergence curves across replicas. |
-| `plot_protonation_fraction(...)` | `list[fig]` | Publication-ready bar charts with one axis per residue type, showing mean ± SE bars plus one dot per replica. Uses `GridSpec` bin-packing so that all bars have equal physical width and small groups share a row; splits across multiple figures when there are more panels than fit. To fit all panels in one figure increase the `max_fig_height` constant. |
-| `single_residue_convergence(...)` | `plt` | Single-panel convergence plot for a specific (non-histidine) residue. |
-
-**Helper functions:**
-
-| Function | Description |
-|---|---|
-| `_display_resname(resname, single_letter)` | Cleans residue names for labels (strips trailing `T`, converts `HSP` → `HIS`, optionally maps to one-letter codes). |
-| `_group_coordids_by_resname(coordids, lambda_ref)` | Groups coordinate IDs by residue type, preserving insertion order. |
-
----
-
-## Notes on Histidine Handling
-
-Histidine has three protonation micro-states in GROMACS constant-pH, each tracked by its own λ-coordinate:
-
-1. **HSP** (doubly protonated, charged)
-2. **HSD** (neutral, proton on Nδ)
-3. **HSE** (neutral, proton on Nε)
-
-The toolkit identifies histidines by checking for `resname == "HSPT"` in the lambda reference and always processes three consecutive coordinate IDs as a group. A histidine is counted as **protonated** when the HSP coordinate is > 0.8, and **deprotonated** when either HSD or HSE is > 0.8.
-
-> **Note:** `single_residue_convergence` currently does **not** support histidines. Use the grid-based convergence plot for those.
-
----
-
-## Multi-Chain (Homomeric) Systems
-
-For homomeric multimers (e.g. a homodimer), the same titratable residue appears in multiple chains with different coordinate IDs. Use `--chains` to enable multi-chain mode:
-
-```bash
-python run_analysis.py \
-  --lambdaref-path tests/reference_data/GTR1I_IF_cph6/ \
-  --paths-md tests/reference_data/GTR1I_IF_cph6/MD1/analysis tests/reference_data/GTR1I_IF_cph6/MD2/analysis tests/reference_data/GTR1I_IF_cph6/MD3/analysis \
-  --dir-plot plots/ \
-  --chains A B
-```
-
-This groups coordinates by chain and builds an internal mapping so that statistics are computed correctly across both chains and replicas. The chain mapping logic may need to be adapted depending on the chain naming convention in your `lambdareference.dat`.
-
----
-
-## Profiling
-
-To identify performance bottlenecks (useful for large systems or long trajectories), enable cProfile:
-
-```bash
-python run_analysis.py \
-  --lambdaref-path tests/reference_data/GTR1I_IF_cph6/ \
-  --paths-md tests/reference_data/GTR1I_IF_cph6/MD1/analysis \
-  --dir-plot plots/ \
-  --run-type Debug \
-  --profile
-```
-
-This produces `profile_results.prof` (binary, loadable with `snakeviz` or `pstats`) and `profile_results.txt` (human-readable, sorted by cumulative time).
 
 ---
 
@@ -420,16 +141,16 @@ runs on the bundled reference system [`tests/reference_data/GTR1I_IF_cph6/`](tes
 
 ```bash
 pip install -r requirements-dev.txt      # the requirements above + pytest
-pytest                                   # whole suite, about 5 minutes
-pytest -m "not slow"                     # skip the two slowest end-to-end runs, about 4 minutes
+pytest                                   # whole suite, about 2 minutes
+pytest -m "not slow"                     # skip the two slowest end-to-end runs, about 1 minute
 ```
 
 Run pytest from the repository root. All temporary files go to pytest's temporary
 folders; nothing is written inside the repository.
 
-Lines reported as `XFAIL` are **known bugs** found by the code review of December 2026.
-Each is pinned by a test that asserts the correct behaviour and is labelled with its
-finding ID (e.g. `F01`). These tests are expected to fail until the bug is fixed; a fix
-that makes one pass must also remove its marker, otherwise the suite reports it as
-`XPASS(strict)`. See [`tests/README.md`](tests/README.md) for how the suite works and
+Lines reported as `XFAIL` would be **known bugs**: a test that asserts the correct
+behaviour, labelled with its finding ID (e.g. `F01`), and expected to fail until the
+bug is fixed. Every bug found by the code review of December 2026 is fixed, and its
+test stays as a regression test; a fix that makes such a test pass must also remove
+its marker, otherwise the suite reports it as `XPASS(strict)`. See [`tests/README.md`](tests/README.md) for how the suite works and
 how to add tests.
