@@ -18,6 +18,8 @@ None yet.
 
 ### Major release
 
+0.2.0 was released on December 2nd, 2026 (tag `v0.2.0`).
+
 - [Highlights](0.2/major/highlights.md)
 - [New and improved features](0.2/major/features.md)
 - [Performance improvements](0.2/major/performance.md)
