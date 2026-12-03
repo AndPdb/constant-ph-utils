@@ -81,7 +81,10 @@ the run stops with a message naming the row when:
 - a residue other than a histidine (`HSPT`, `HIPT`) has several states;
 - the same residue (chain, number and name) appears twice, which happens when
   several chains were written without chain identifiers;
-- a residue number is not an integer (see below).
+- a residue number is not an integer (see below);
+- a residue name or chain identifier contains `/`, `\` or `..`: they become
+  part of the [NPZ file](output-files.md#npz-files) names, which must stay in
+  their folder. phbuilder never writes such names.
 
 ### Titratable groups
 

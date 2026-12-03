@@ -99,7 +99,7 @@ names the module it is defined in.
 
 | Function | Description |
 |---|---|
-| `read_lambda_reference(path)` | Reads `lambdareference.dat` into a table with one row per coordinate: `resname`, `state`, `resid`, `chain`, `coordinateFile` and `coord` (the coordinate id, from 1). Repairs rows with an empty chain, reads `_` as an empty chain, and drops the charge-buffer (`BUF`) rows. Raises `ValueError` on an invalid table. |
+| `read_lambda_reference(path)` | Reads `lambdareference.dat` into a table with one row per coordinate: `resname`, `state`, `resid`, `chain`, `coordinateFile` and `coord` (the coordinate id, from 1). Repairs rows with an empty chain, reads `_` as an empty chain, and drops the charge-buffer (`BUF`) rows. Raises `ValueError` on an invalid table, including a residue name or chain that contains `/`, `\` or `..`. |
 | `load_xvg(path, max_rows=None)` | Reads the time and λ columns of one XVG file; returns the array and whether it was truncated. |
 
 `XVGData` is described in the [data model](#data-model).
@@ -155,6 +155,10 @@ figures draw, as in the [CSV files](user-guide/output-files.md#csv-files) of
 | `save_timeseries_npz(xvg_data, sites, folder)` | Saves each site's full running fraction in one replica as `[<chain>_]<resname>_<resid>_protonation_timeseries.npz` (`time_ps`, `res_prot_ts`). |
 | `save_fraction_npz(groups, stats, folder)` | Saves each residue's statistics as `[<chains>_]<resname>_<resid>_protonation_fraction.npz` (see [NPZ files](user-guide/output-files.md#npz-files)). |
 | `sample_frames(n, max_points)` | The frames drawn and exported out of `n`: a regular stride of about `max_points`, always with the last frame. |
+
+Both NPZ writers raise `ValueError`, before writing anything, when a residue
+name or chain contains `/`, `\` or `..`, which would put a file outside
+`folder`.
 
 ### Removed: the coordinate-based functions of 0.1
 

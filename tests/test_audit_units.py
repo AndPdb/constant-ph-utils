@@ -10,6 +10,7 @@ group_convergence), _display_resname (labels) and the package layout
 (dependencies between modules).
 """
 
+import dataclasses
 import math
 
 import matplotlib.pyplot as plt
@@ -129,6 +130,44 @@ def test_phbuilder_15_table(tmp_path):
     sites = cph.build_sites(table)
     assert [(s.resname, s.resid, s.coords) for s in sites] == [("GLUT", 20, (1,)),
                                                               ("HSPT", 30, (2, 3, 4))]
+
+
+@pytest.mark.parametrize("column, value", [("chain", "../x"), ("chain", "a/b"), ("chain", "a\\b"),
+                                           ("resname", "../../GLUT"), ("resname", "..")])
+def test_path_characters_in_table_names_are_rejected(tmp_path, column, value):
+    """
+    Residue names and chains become parts of output file names (the NPZ
+    files): a table holding '/', '\\' or '..' in them is rejected when read,
+    naming the column and the row.
+    """
+    row = {"resname": "GLUT", "chain": "A", column: value}
+    path = tmp_path / "lambdareference.dat"
+    path.write_text("resname coord# resid chain coordinateFile\n"
+                    "ASPT 1 10 A cphmd-coord-1.xvg\n"
+                    f"{row['resname']} 1 20 {row['chain']} cphmd-coord-2.xvg\n")
+    with pytest.raises(ValueError, match=rf"column '{column}' .*\(row 2: "):
+        cph.read_lambda_reference(str(path))
+
+
+def test_npz_writers_keep_files_in_their_folder(tmp_path):
+    """
+    The NPZ writers refuse a residue name or chain that would put a file
+    outside their folder, before writing anything: sites and residue groups
+    built by a script, not read from lambdareference.dat, are checked too.
+    """
+    fx = make_fixture(tmp_path / "data", basic_rows("A"))
+    sites = cph.build_sites(cph.read_lambda_reference(str(fx.table)))
+    replicas = [cph.XVGData(str(fx.replica_dirs[r]), coordids=[c for s in sites for c in s.coords],
+                            num_threads=1) for r in fx.replicas]
+    folder = tmp_path / "out" / "npz"
+    bad_site = dataclasses.replace(sites[0], chain="../..")
+    with pytest.raises(ValueError, match="out of their folder"):
+        cph.save_timeseries_npz(replicas[0], [*sites, bad_site], str(folder))
+    groups = cph.build_groups([*sites, dataclasses.replace(sites[0], resname="../../ASPT")])
+    stats = {g: cph.group_stats(g, replicas) for g in groups}
+    with pytest.raises(ValueError, match="out of their folder"):
+        cph.save_fraction_npz(groups, stats, str(folder))
+    assert not folder.exists() and not list(tmp_path.rglob("*.npz"))
 
 
 @pytest.mark.parametrize("paths, labels", [

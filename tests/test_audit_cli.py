@@ -377,6 +377,18 @@ def run_args(tmp_path, args):
     return run_cli(args, cwd=tmp_path)
 
 
+def test_table_names_with_path_characters_stop_the_run(tmp_path):
+    """
+    A residue name read from lambdareference.dat that would put its NPZ file
+    outside <dir-plot> ('../../ASPT') stops the run with a clear error, before
+    any output.
+    """
+    fx = make_fixture(tmp_path / "data", [("../../ASPT", 10, "A", 1), *basic_rows()[1:]])
+    res = run_args(tmp_path, cli_args(fx, extra=["--npz-output"]))
+    assert_user_error(res, match=r"column 'resname' .*'\.\./\.\./ASPT'")
+    assert not list(tmp_path.rglob("*.npz")) and not list((tmp_path / "out").iterdir())
+
+
 def test_bad_inputs_stop_the_run_before_loading(tmp_path):
     """Every input is checked first: nothing is loaded when one of them is wrong."""
     fx = make_fixture(tmp_path / "data", basic_rows())

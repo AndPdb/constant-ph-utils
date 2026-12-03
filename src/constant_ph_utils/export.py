@@ -15,7 +15,7 @@ from typing import Dict, List, Sequence, Tuple
 import numpy as np
 import pandas as pd
 
-from .inputs import XVGData
+from .inputs import XVGData, _leaves_folder
 from .protonation import site_timeseries
 from .residues import ResidueGroup, Site
 from .stats import GroupStats, convergence_curves
@@ -178,17 +178,31 @@ def write_table(table: pd.DataFrame, path) -> None:
     table.to_csv(path, index=False)
 
 
+def _file_stems(stems: List[str]) -> List[str]:
+    """
+    The stems of a writer's file names, checked before anything is written: a
+    residue name or chain holding '/', '\\' or '..' would lead its file out of
+    the folder (read_lambda_reference rejects such tables; this also covers
+    sites built by a script).
+    """
+    bad = [stem for stem in stems if _leaves_folder(stem)]
+    if bad:
+        raise ValueError(f"residue names and chains must not contain '/', '\\' or '..', "
+                         f"which would lead output files out of their folder: {bad[:5]}")
+    return stems
+
+
 def save_timeseries_npz(xvg_data: XVGData, sites: Sequence[Site], folder) -> None:
     """
     Save each site's full running protonated fraction in one replica as
     ``[<chain>_]<resname>_<resid>_protonation_timeseries.npz`` in ``folder``,
     with arrays time_ps and res_prot_ts.
     """
+    stems = _file_stems([f"{site.chain}_{site.resname}_{site.resid}" if site.chain
+                         else f"{site.resname}_{site.resid}" for site in sites])
     os.makedirs(folder, exist_ok=True)
-    for site in sites:
+    for site, stem in zip(sites, stems):
         time, frac = site_timeseries(site, xvg_data)
-        stem = f"{site.resname}_{site.resid}"
-        stem = f"{site.chain}_{stem}" if site.chain else stem
         np.savez(os.path.join(folder, f"{stem}_protonation_timeseries.npz"),
                  time_ps=time, res_prot_ts=frac)
 
@@ -202,13 +216,13 @@ def save_fraction_npz(groups: Sequence[ResidueGroup], stats: Dict[ResidueGroup, 
     and chains. The chains prefix the name when they are not all the chains of
     the results, as in the figure labels.
     """
-    os.makedirs(folder, exist_ok=True)
     all_chains = {ch for g in groups for ch in g.chains}
-    for group in groups:
+    stems = _file_stems([f"{'+'.join(g.chains)}_{g.resname}_{g.resid}"
+                         if set(g.chains) != all_chains and any(g.chains)
+                         else f"{g.resname}_{g.resid}" for g in groups])
+    os.makedirs(folder, exist_ok=True)
+    for group, stem in zip(groups, stems):
         s = stats[group]
-        stem = f"{group.resname}_{group.resid}"
-        if set(group.chains) != all_chains and any(group.chains):
-            stem = f"{'+'.join(group.chains)}_{stem}"
         np.savez(os.path.join(folder, f"{stem}_protonation_fraction.npz"),
                  res_prot_avg=s.mean, res_prot_se=s.se, n=s.n,
                  replica_values=s.replica_values, values=s.values,

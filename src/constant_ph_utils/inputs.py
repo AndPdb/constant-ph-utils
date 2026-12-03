@@ -184,6 +184,15 @@ class XVGData:
 #: Charge-buffer group name (phbuilder >= 1.5 lists it as the last row).
 BUFFER_GROUP = "BUF"
 
+# Residue names and chain identifiers become parts of output file names (the
+# NPZ files of export): nothing in them may lead a file out of its folder.
+_NOT_IN_FILE_NAMES = ("/", "\\", "..")
+
+
+def _leaves_folder(name: str) -> bool:
+    """True if ``name``, used in a file name, could lead it out of its folder."""
+    return any(text in name for text in _NOT_IN_FILE_NAMES)
+
 
 def read_lambda_reference(path: str) -> pd.DataFrame:
     """
@@ -203,8 +212,10 @@ def read_lambda_reference(path: str) -> pd.DataFrame:
     are not titratable sites and are dropped with a note.
 
     Raises:
-        ValueError: on missing columns, non-integer state or resid values, or a
-            coordinateFile whose number does not match its row.
+        ValueError: on missing columns, non-integer state or resid values, a
+            coordinateFile whose number does not match its row, or a resname or
+            chain holding '/', '\\' or '..' (they become parts of output file
+            names).
     """
     ref = pd.read_csv(path, sep=r"\s+", dtype=str, keep_default_na=False)
     if (len(ref.columns) < 5 or
@@ -243,6 +254,15 @@ def read_lambda_reference(path: str) -> pd.DataFrame:
               f"{', '.join(map(str, ref.loc[is_buf, 'coord']))} (BUF) "
               f"listed in {path}.", flush=True)
         ref = ref.loc[~is_buf].reset_index(drop=True)
+
+    for col in ("resname", "chain"):
+        unsafe = ref[col].map(_leaves_folder)
+        if unsafe.any():
+            examples = ", ".join(f"row {c}: {v!r}" for c, v in
+                                 zip(ref.loc[unsafe, "coord"][:5], ref.loc[unsafe, col][:5]))
+            raise ValueError(
+                f"{path}: column '{col}' must not contain '/', '\\' or '..', as it "
+                f"becomes part of output file names ({examples}).")
 
     for col in ("state", "resid"):
         not_int = ~ref[col].str.fullmatch(r"-?\d+")
