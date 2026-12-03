@@ -497,7 +497,8 @@ def test_sampling_checks_equal_the_reference(sampling_run):
     fx, res = sampling_run
     table = pd.read_csv(res.cwd / "out/csv/protonation_fractions.csv", keep_default_na=False,
                         na_values={c: [""] for c in CHECKS})
-    assert list(table.columns[-len(CHECKS):]) == list(CHECKS)
+    tail = list(CHECKS) + ["proton_avg_cutoffs_01_09", "cutoff_shift"]
+    assert list(table.columns[-len(tail):]) == tail
     for (chain, resname, resid), (expected, _) in oracle_checks(fx).items():
         row = table[(table.resname == resname) & (table.resid == resid)].iloc[0]
         assert_checks_equal(row, expected, (resname, resid))
@@ -640,6 +641,34 @@ def test_long_lists_of_names_are_cut_at_ten(tmp_path):
     res.check()
     names = ", ".join(f"LYST {100 + i}" for i in range(10))
     assert f"Note: 12 residue(s) never changed state in any replica: {names}, and 2 more." in res.output
+
+
+# ------------------------------------------------- cutoff sensitivity ---
+
+def test_cutoff_sensitivity_columns(tmp_path):
+    """
+    Asp10 has frames at λ = 0.15 and 0.85, counted with 0.2/0.8 but not with
+    0.1/0.9: its average and log-odds shift with the stricter cutoffs equal the
+    reference, in the CSV and the NPZ file. The other residues have no frame
+    between the two pairs of cutoffs: shift 0.
+    """
+    data = generate(basic_rows(), n_frames=3000, seed=34)
+    for rep in data.replicas:
+        lam = data.lam[rep][1]                                      # Asp10
+        lam[np.flatnonzero(lam < 0.2)[::3]] = 0.15
+        lam[np.flatnonzero(lam > 0.8)[::5]] = 0.85
+    fx = write(data, tmp_path / "data")
+    res = run_args(tmp_path, cli_args(fx, extra=["--npz-output"]))
+    res.check()
+    table = pd.read_csv(res.cwd / "out/csv/protonation_fractions.csv").set_index("resid")
+    assert list(table.columns[-2:]) == ["proton_avg_cutoffs_01_09", "cutoff_shift"]
+    for (chain, resname, resid), site in ref.analyse(fx.table, fx.replica_dirs).items():
+        shift = ref.log_odds_shift(site["mean"], site["mean_01_09"])
+        assert table.loc[resid, "proton_avg_cutoffs_01_09"] == pytest.approx(site["mean_01_09"], rel=RTOL)
+        assert table.loc[resid, "cutoff_shift"] == pytest.approx(shift, rel=1e-10, abs=1e-15)
+        npz = read_npz(res.cwd / f"out/npz_proton_fraction/{resname}_{resid}_protonation_fraction.npz")
+        assert float(npz["res_proton_avg_cutoffs_01_09"]) == pytest.approx(site["mean_01_09"], rel=RTOL)
+        assert (abs(shift) > 0.01) is (resid == 10), resid
 
 
 # ------------------------------------------------- per-chain plots (--chain-plots) ---

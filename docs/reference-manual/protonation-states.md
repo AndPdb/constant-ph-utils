@@ -64,6 +64,27 @@ fields favour opposite neutral tautomers. With Amber, count HID from state 2
 and HIE from state 3 if you compute tautomer populations. The protonated
 fraction is not affected.
 
+## Sensitivity to the cutoffs
+
+The cutoffs 0.2 and 0.8 count the frames in each well of λ, not only those at
+the end states λ = 0 and 1, and the frames between them are left out. Another
+pair of cutoffs would count somewhat different frames. Speranza et al. (2026)
+note, for λ-dynamics free energies estimated from such counts, that the
+cutoff "introduces a small bias into the histogram FE estimate". To show how
+much the choice matters for each residue, every fraction is also computed with
+the stricter cutoffs 0.1 and 0.9 (`proton_avg_cutoffs_01_09`), and the
+difference is given as a change of log<sub>10</sub> odds (`cutoff_shift`).
+At a given pH, log<sub>10</sub>(f / (1 − f)) is pKa − pH for a site that
+follows the Henderson–Hasselbalch equation, so the shift reads as a change of
+the apparent pKa in pK units.
+
+This is a sensitivity, not a correction: neither pair of cutoffs is exact,
+and the shift does not say which is closer to the truth. In the bundled
+system, for the 38 residues whose fraction is neither 0 nor 1, half of the
+shifts lie between 0.01 and 0.09 in absolute value (median 0.05); the largest,
+0.30, is for lysines that are protonated in all but a few frames, whose odds
+rest on those few frames.
+
 ## Undefined fractions
 
 A replica in which a residue has no assigned frame (every frame between 0.2

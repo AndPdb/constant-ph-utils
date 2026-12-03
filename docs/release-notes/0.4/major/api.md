@@ -92,3 +92,12 @@ are None or NaN. When no replica changed state (`never_left`), `ci95` is NaN
 and `ci95_estimable` is False; `avg` and `se` are unchanged. See
 [Sampling checks](../../../reference-manual/statistics.md#sampling-checks).
 
+## Other cutoffs
+
+`site_frame_counts`, `site_fraction` and `group_fractions` take optional
+cutoffs, `protonated_below` and `deprotonated_above` (0.2 and 0.8 by default;
+`STRICT_CUTOFFS = (0.1, 0.9)` for the sensitivity check), and raise
+`ValueError` unless 0 ≤ `protonated_below` < `deprotonated_above` ≤ 1.
+`group_stats` fills the new `GroupStats.avg_cutoffs_01_09`, and the property
+`cutoff_shift` gives the change of log₁₀ odds.
+

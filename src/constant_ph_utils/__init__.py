@@ -40,7 +40,7 @@ from .inputs import (load_xvg, xvg_time_span, xvg_path, XVGData, read_lambda_ref
                      BUFFER_GROUP)
 from .residues import (HISTIDINE_GROUPS, Site, build_sites, site_ids, ResidueGroup,
                        chain_offsets, build_groups)
-from .protonation import (PROTONATED_BELOW, DEPROTONATED_ABOVE, calculate_fractions,
+from .protonation import (PROTONATED_BELOW, DEPROTONATED_ABOVE, STRICT_CUTOFFS, calculate_fractions,
                           calculate_histidine_fractions, site_frame_counts, site_fraction,
                           site_running_avg, group_fractions)
 from .sampling import (SOKAL_WINDOW, RELIABLE_SPAN_TAU, SLOW_TAIL_RATIO, THINNED_SPACING_PS,
@@ -58,7 +58,7 @@ __all__ = [
     "load_xvg", "xvg_time_span", "xvg_path", "XVGData", "read_lambda_reference",
     "HISTIDINE_GROUPS", "BUFFER_GROUP",
     "Site", "build_sites", "site_ids", "ResidueGroup", "chain_offsets", "build_groups",
-    "PROTONATED_BELOW", "DEPROTONATED_ABOVE", "calculate_fractions", "calculate_histidine_fractions",
+    "PROTONATED_BELOW", "DEPROTONATED_ABOVE", "STRICT_CUTOFFS", "calculate_fractions", "calculate_histidine_fractions",
     "site_frame_counts", "site_fraction", "site_running_avg", "group_fractions",
     "SOKAL_WINDOW", "RELIABLE_SPAN_TAU", "SLOW_TAIL_RATIO", "THINNED_SPACING_PS",
     "site_states", "integrated_autocorrelation_time", "ReplicaSampling", "replica_sampling",

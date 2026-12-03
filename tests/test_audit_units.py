@@ -453,6 +453,57 @@ def test_t_cdf_is_deprecated_but_still_correct():
     assert value == pytest.approx(0.5 + t / (2 * math.sqrt(2 + t * t)), rel=1e-12)
 
 
+def test_stricter_cutoffs_count_only_frames_near_the_end_states():
+    """
+    With 0.1/0.9, λ = 0.15 and 0.85 are no longer assigned: 0.05 0.15 0.5 0.85
+    0.95 is 2 of 4 protonated with 0.2/0.8, 1 of 2 with 0.1/0.9. A histidine
+    state is "on" above 0.9. The default cutoffs are unchanged, and cutoffs
+    that do not leave a gap are refused.
+    """
+    replica = {1: np.column_stack([np.arange(5.0), [0.05, 0.15, 0.5, 0.85, 0.95]])}
+    prot, deprot = cph.site_frame_counts((1,), replica, *cph.STRICT_CUTOFFS)
+    assert (list(prot), list(deprot)) == ([1, 0, 0, 0, 0], [0, 0, 0, 0, 1])
+    assert cph.site_fraction((1,), replica) == 0.5
+    assert cph.site_fraction((1,), replica, 0.1, 0.9) == 0.5
+    replica[1][1, 1] = 0.12                                  # protonated with 0.2/0.8 only
+    assert cph.site_fraction((1,), replica) == pytest.approx(2 / 4)
+    replica[1][3, 1] = 0.5
+    assert (cph.site_fraction((1,), replica), cph.site_fraction((1,), replica, 0.1, 0.9)) == \
+        (pytest.approx(2 / 3), 0.5)
+    his = {c: np.column_stack([np.arange(2.0), v]) for c, v in
+           {1: [0.85, 0.95], 2: [0.10, 0.03], 3: [0.05, 0.02]}.items()}
+    assert (cph.site_fraction((1, 2, 3), his), cph.site_fraction((1, 2, 3), his, 0.1, 0.9)) == (1.0, 1.0)
+    # only deprotonated_above sets a histidine's "on" threshold: 0.85 is on with (0.05, 0.8)
+    prot, _ = cph.site_frame_counts((1, 2, 3), his, 0.05, 0.8)
+    assert list(prot) == [1, 1]
+    his[2][1, 1], his[1][1, 1] = 0.95, 0.03                 # frame 1: state 2 on
+    assert (cph.site_fraction((1, 2, 3), his), cph.site_fraction((1, 2, 3), his, 0.1, 0.9)) == (0.5, 0.0)
+    for bad in ((0.5, 0.5), (0.3, 0.2), (-0.1, 0.9), (0.1, 1.1)):
+        with pytest.raises(ValueError, match="cutoffs need"):
+            cph.site_frame_counts((1,), replica, *bad)
+
+
+def test_cutoff_shift_is_the_change_of_log_odds():
+    """
+    group_stats gives the average with 0.1/0.9 and the shift of log10 odds,
+    the apparent pKa change at this pH: three replicas 2/3, 1/3 and 2/3
+    protonated with 0.2/0.8 (average 5/9, odds 1.25) are 1/2, 0 and 1/2 with
+    0.1/0.9 (average 1/3, odds 1/2): a shift of log10(0.5) - log10(1.25).
+    Undefined at 0 or 1, or without group_stats.
+    """
+    site = cph.Site(0, "A", 10, "ASPT", (1,))
+    group = cph.ResidueGroup("ASPT", 10, (site,))
+    reps = [{1: np.column_stack([np.arange(3.0), lam])}
+            for lam in ([0.05, 0.15, 0.95], [0.85, 0.95, 0.12], [0.05, 0.15, 0.95])]
+    s = cph.group_stats(group, reps)
+    assert (s.avg, s.avg_cutoffs_01_09) == (pytest.approx(5 / 9), pytest.approx((0.5 + 0 + 0.5) / 3))
+    assert s.cutoff_shift == pytest.approx(math.log10(0.5) - math.log10(1.25), rel=1e-12)
+    stuck = cph.group_stats(group, [{1: np.column_stack([np.arange(3.0), [0.05] * 3])}] * 3)
+    assert stuck.avg_cutoffs_01_09 == 1.0 and math.isnan(stuck.cutoff_shift)
+    plain = cph.fraction_stats([0.2, 0.4, 0.6])
+    assert math.isnan(plain.avg_cutoffs_01_09) and math.isnan(plain.cutoff_shift)
+
+
 def test_replicas_are_the_samples_and_chains_are_averaged():
     values = {"MD1": {"A": 0.2, "B": 0.4}, "MD2": {"A": 0.6, "B": 0.8}, "MD3": {"A": 0.3, "B": 0.5}}
     s = cph.fraction_stats([[0.2, 0.4], [0.6, 0.8], [0.3, 0.5]])

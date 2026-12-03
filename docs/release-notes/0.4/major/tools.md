@@ -107,3 +107,11 @@ at most ten names per message. The new option `--unassigned-max` sets that
 30 %. A replica folder can no longer be named like one of the new columns.
 Every number of 0.3 is unchanged.
 
+## Cutoff-sensitivity columns
+
+`protonation_fractions.csv` ends with `proton_avg_cutoffs_01_09`, the
+average with the cutoffs 0.1/0.9, and `cutoff_shift`, its change of log₁₀
+odds from `proton_avg`; the NPZ files hold them as
+`res_proton_avg_cutoffs_01_09` and `cutoff_shift`. See
+[Output files](../../../user-guide/output-files.md#sampling-checks).
+

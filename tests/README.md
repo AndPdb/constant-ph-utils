@@ -171,7 +171,8 @@ nothing from the tool. Its docstring states where each rule comes from:
   - `convergence` gives the mean and SE across replicas frame by frame, skipping
     replicas that are not yet defined, and also returns `n` per frame.
 - **Whole system:** `analyse_arrays` (in memory) and `analyse` (from files) give, per
-  `(chain, resname, resid)`: the replica fractions, cumulative series, mean, SE and `n`.
+  `(chain, resname, resid)`: the replica fractions, cumulative series, mean, SE and `n`,
+  and the fractions and mean with the cutoffs 0.1/0.9 (`log_odds_shift` gives the shift).
   `analyse(begin_ps=...)` drops the start of each replica first.
 - **Sampling checks of a residue:** `residue_checks` (per chain, the worst
   chain; χ² limits by hand) and `analyse_sampling` (every site and replica
@@ -254,10 +255,10 @@ would, but inside the test process, so the figures can be inspected afterwards:
 | File | Tests | What it checks |
 |---|---|---|
 | [`test_harness.py`](test_harness.py) | 22 | **The tooling itself**, before anything is judged against it: see below. |
-| [`test_audit_units.py`](test_audit_units.py) | 105 | **The science at function level**, on in-memory data: see below. |
+| [`test_audit_units.py`](test_audit_units.py) | 107 | **The science at function level**, on in-memory data: see below. |
 | [`test_audit_sampling.py`](test_audit_sampling.py) | 25 | **Sampling inside one replica** (`constant_ph_utils.sampling`) and the sampling checks of each residue (`GroupStats`), at function level: see below. |
-| [`test_audit_cli.py`](test_audit_cli.py) | 40 | **End to end on synthetic systems**: see below. |
-| [`test_audit_golden.py`](test_audit_golden.py) (`slow`) | 8 | **The reference system** `reference_data/GTR1I_IF_cph6/` (GTR1/NPF2.10 at pH 6: 85 coordinates, 77 sites, three replicas of ~564, ~404 and ~512 ns every 100 ps; see [`reference_data/README.md`](reference_data/README.md)): see below. |
+| [`test_audit_cli.py`](test_audit_cli.py) | 41 | **End to end on synthetic systems**: see below. |
+| [`test_audit_golden.py`](test_audit_golden.py) (`slow`) | 9 | **The reference system** `reference_data/GTR1I_IF_cph6/` (GTR1/NPF2.10 at pH 6: 85 coordinates, 77 sites, three replicas of ~564, ~404 and ~512 ns every 100 ps; see [`reference_data/README.md`](reference_data/README.md)): see below. |
 | [`test_findings_loading.py`](test_findings_loading.py) | 8 | **Regression tests** for the input-reading bugs F02–F07 and F53, all fixed (they started as `known_bug` specs: see [Known bugs](#known-bugs)). |
 | [`test_findings_multichain.py`](test_findings_multichain.py) | 12 | **Regression tests** for the multi-chain bugs F09–F16, F20, F32 and C01, all fixed. |
 | [`test_findings_histidine_stats.py`](test_findings_histidine_stats.py) | 5 | **Regression tests** for the histidine and statistics bugs F17–F19 and F25, all fixed. |
@@ -282,6 +283,10 @@ would, but inside the test process, so the figures can be inspected afterwards:
 
 **`test_audit_units.py`** checks, through the tool's own functions:
 - strict thresholds (exactly 0.2 and 0.8 are not assigned);
+- the stricter cutoffs 0.1/0.9: frames at 0.15 or 0.85 counted only with
+  0.2/0.8, a histidine state "on" above 0.9, invalid pairs refused; the
+  average with them and the shift of log10 odds on a hand case, undefined at
+  0 or 1 or without `group_stats`;
 - intermediate frames excluded and excursions beyond [0, 1] counted;
 - `calculate_fractions` and `calculate_histidine_fractions` bit-identical to the truth and the reference;
 - state 1 being the protonated histidine state;
@@ -403,6 +408,9 @@ would, but inside the test process, so the figures can be inspected afterwards:
   chain (`some_never_left`, not `never_left`, so the interval stays);
 - twelve residues that never change state are named ten at a time, "and 2
   more";
+- a residue with frames at λ = 0.15 and 0.85 has its average with 0.1/0.9
+  and its log-odds shift equal to the reference (CSV and NPZ), and only it
+  has a shift;
 - bad inputs (missing replica folders or table, a replica given twice,
   `--threads 0`) stop the run before any data is loaded;
 - a replica folder named like a CSV column (`n_replicas`) or a pooled chain `proton`
@@ -425,7 +433,9 @@ and that every sampling column of both CSV tables equals the reference, with
 the bundled results quoted in the documentation (38 never left, Glu75 and
 Glu78 once only, few samples at Asp333 and Glu473, slow modes at Glu341,
 Glu445 and Glu473, Glu472 unassigned, 30 of 39 intervals clipped, τ not
-reliable in 12 of 92 series).
+reliable in 12 of 92 series); and that the averages with the cutoffs 0.1/0.9
+and their log-odds shifts equal the reference (shift defined for 38
+residues, quartiles of its size 0.01, 0.05 and 0.09, largest 0.30).
 
 ## Known bugs
 

@@ -90,6 +90,7 @@ creates it must guard its main code with `if __name__ == "__main__":`.
 | `asymmetric` | Whether any chain is flagged |
 | `sampling`, `max_unassigned` | The `GroupSampling` of the replicas and chains (attached by `group_stats`; None from `fraction_stats` without `sampling`), and the threshold of `high_unassigned` |
 | `ci95_estimable` | False when no replica of the residue changed state (`ci95` is then NaN), None with fewer than 2 replicas |
+| `avg_cutoffs_01_09`, `cutoff_shift` | The average with the cutoffs 0.1/0.9 (computed by `group_stats`, NaN otherwise), and the change of log<sub>10</sub> odds from `avg` to it |
 | `n_eff_replicas`, `few_samples` | x̄(1 − x̄) / SE², the effective samples behind the average, and whether it is at most `FEW_SAMPLES` (20) |
 | `n_eff_tau_total` | The effective samples the replicas' τ imply, summed over replicas |
 | `variance_ratio`, `slow_modes` | s² of the replica fractions over the variance their τ predicts, and whether it exceeds χ²<sub>0.95</sub>(n − 1) / (n − 1) |
@@ -142,13 +143,14 @@ the three-state histidines written by phbuilder: CHARMM36 and Amber ff14SB.
 |---|---|
 | `calculate_fractions(array_xvg)` | Protonated and deprotonated fractions of one single-site coordinate's (n, 2) array; NaN when no frame is assigned. |
 | `calculate_histidine_fractions(array_xvgs)` | Protonated fraction of a histidine from the arrays of its states 1..k; NaN when no state is ever on. |
-| `site_frame_counts(site, xvg_data)` | Per-frame protonated and deprotonated counts of a site in one replica. |
-| `site_fraction(site, xvg_data)` | Protonated fraction of a site in one replica; NaN when undefined. |
+| `site_frame_counts(site, xvg_data, protonated_below=0.2, deprotonated_above=0.8)` | Per-frame protonated and deprotonated counts of a site in one replica; other cutoffs, such as `STRICT_CUTOFFS`, are given as the last two arguments (a histidine uses only `deprotonated_above`, as its "on" threshold). |
+| `site_fraction(site, xvg_data, protonated_below=0.2, deprotonated_above=0.8)` | Protonated fraction of a site in one replica; NaN when undefined. |
 | `site_running_avg(site, xvg_data)` | Time (ps) and running average of the protonated fraction of a site in one replica. |
-| `group_fractions(group, replicas)` | Protonated fraction of a group in each replica and chain, as a (replicas, chains) array. |
+| `group_fractions(group, replicas, protonated_below=0.2, deprotonated_above=0.8)` | Protonated fraction of a group in each replica and chain, as a (replicas, chains) array. |
 
 The thresholds are the constants `PROTONATED_BELOW = 0.2` and
-`DEPROTONATED_ABOVE = 0.8`.
+`DEPROTONATED_ABOVE = 0.8`; `STRICT_CUTOFFS = (0.1, 0.9)` are those of the
+[sensitivity check](reference-manual/protonation-states.md#sensitivity-to-the-cutoffs).
 
 ### `sampling`: sampling inside one replica
 

@@ -14,7 +14,7 @@ import numpy as np
 from .inputs import XVGData
 from .residues import ResidueGroup
 
-__all__ = ["PROTONATED_BELOW", "DEPROTONATED_ABOVE", "calculate_fractions", "calculate_histidine_fractions", "site_frame_counts", "site_fraction", "site_running_avg", "group_fractions"]
+__all__ = ["PROTONATED_BELOW", "DEPROTONATED_ABOVE", "STRICT_CUTOFFS", "calculate_fractions", "calculate_histidine_fractions", "site_frame_counts", "site_fraction", "site_running_avg", "group_fractions"]
 
 
 #: Single-site groups: lambda below this is protonated (Aho et al. 2022, eq 18).
@@ -24,6 +24,16 @@ PROTONATED_BELOW = 0.2
 #: Single-site groups: lambda above this is deprotonated; for a multistate
 #: group, a state is "on" when its lambda is above this (eq 19).
 DEPROTONATED_ABOVE = 0.8
+
+#: Stricter cutoffs (protonated below, deprotonated above) of the sensitivity
+#: check: the same estimator counting only frames nearer the end states.
+STRICT_CUTOFFS = (0.1, 0.9)
+
+
+def _check_cutoffs(protonated_below: float, deprotonated_above: float) -> None:
+    if not 0.0 <= protonated_below < deprotonated_above <= 1.0:
+        raise ValueError(f"cutoffs need 0 <= protonated_below < deprotonated_above <= 1 "
+                         f"(got {protonated_below}, {deprotonated_above}).")
 
 
 def calculate_fractions(array_xvg: np.ndarray) -> Tuple[float, float]:
@@ -76,31 +86,45 @@ def _site_lambda_coords(site) -> Tuple[int, ...]:
     return tuple(getattr(site, "lambda_coords", site))
 
 
-def site_frame_counts(site, xvg_data) -> Tuple[np.ndarray, np.ndarray]:
+def site_frame_counts(site, xvg_data, protonated_below: float = PROTONATED_BELOW,
+                      deprotonated_above: float = DEPROTONATED_ABOVE) -> Tuple[np.ndarray, np.ndarray]:
     """
     Per-frame (protonated, deprotonated) counts of a site in one replica.
 
     Single-site groups: lambda < 0.2 / lambda > 0.8 (eq 18). Multistate
-    groups: state 1 "on" / number of states 2..k "on" (eq 19). Fractions and
-    running averages both derive from these counts, so the last point of a
-    running average always equals the fraction.
+    groups: state 1 "on" / number of states 2..k "on" (eq 19), "on" meaning
+    lambda > 0.8. Fractions and running averages both derive from these
+    counts, so the last point of a running average always equals the
+    fraction.
 
     Args:
         site: a Site, or the coordinate ids of its states 1..k.
         xvg_data: the replica's XVGData, or any mapping coord id -> (n, 2) array.
+        protonated_below, deprotonated_above: other cutoffs, e.g.
+            STRICT_CUTOFFS for the sensitivity check; a multistate group uses
+            only deprotonated_above, as its "on" threshold.
     """
+    _check_cutoffs(protonated_below, deprotonated_above)
     coords = _site_lambda_coords(site)
     if len(coords) == 1:
         lam = xvg_data[coords[0]][:, 1]
-        return (lam < PROTONATED_BELOW).astype(np.int64), (lam > DEPROTONATED_ABOVE).astype(np.int64)
-    prot = (xvg_data[coords[0]][:, 1] > DEPROTONATED_ABOVE).astype(np.int64)
-    deprot = sum((xvg_data[c][:, 1] > DEPROTONATED_ABOVE).astype(np.int64) for c in coords[1:])
+        return (lam < protonated_below).astype(np.int64), (lam > deprotonated_above).astype(np.int64)
+    prot = (xvg_data[coords[0]][:, 1] > deprotonated_above).astype(np.int64)
+    deprot = sum((xvg_data[c][:, 1] > deprotonated_above).astype(np.int64) for c in coords[1:])
     return prot, deprot
 
 
-def site_fraction(site, xvg_data) -> float:
-    """Protonated fraction of a site in one replica (NaN if no frame is assigned)."""
+def site_fraction(site, xvg_data, protonated_below: float = PROTONATED_BELOW,
+                  deprotonated_above: float = DEPROTONATED_ABOVE) -> float:
+    """
+    Protonated fraction of a site in one replica (NaN if no frame is
+    assigned); other cutoffs as in site_frame_counts.
+    """
     coords = _site_lambda_coords(site)
+    if (protonated_below, deprotonated_above) != (PROTONATED_BELOW, DEPROTONATED_ABOVE):
+        prot, deprot = site_frame_counts(coords, xvg_data, protonated_below, deprotonated_above)
+        total = prot.sum() + deprot.sum()
+        return float(prot.sum() / total) if total else float("nan")
     if len(coords) == 1:
         return calculate_fractions(xvg_data[coords[0]])[0]
     return calculate_histidine_fractions([xvg_data[c] for c in coords])
@@ -122,12 +146,16 @@ def site_running_avg(site, xvg_data) -> Tuple[np.ndarray, np.ndarray]:
     return xvg_data[coords[0]][:, 0], frac
 
 
-def group_fractions(group: ResidueGroup, replicas: Sequence[XVGData]) -> np.ndarray:
+def group_fractions(group: ResidueGroup, replicas: Sequence[XVGData],
+                    protonated_below: float = PROTONATED_BELOW,
+                    deprotonated_above: float = DEPROTONATED_ABOVE) -> np.ndarray:
     """
     Protonated fraction of a group in each replica and chain: a (replicas,
-    chains) array, chains in group order, NaN where undefined.
+    chains) array, chains in group order, NaN where undefined; other cutoffs
+    as in site_frame_counts.
     """
-    return np.array([[site_fraction(site, rep) for site in group.sites] for rep in replicas],
+    return np.array([[site_fraction(site, rep, protonated_below, deprotonated_above)
+                      for site in group.sites] for rep in replicas],
                     dtype=float).reshape(len(replicas), len(group.sites))
 
 

@@ -7,14 +7,15 @@ Copyright (C) 2026  Andrea Pasquadibisceglie
 Licensed under GPL-3.0-or-later; see LICENSE for the full text.
 """
 
+import math
 import warnings
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from typing import Optional, Sequence, Tuple
 
 import numpy as np
 
 from .inputs import XVGData
-from .protonation import group_fractions, site_running_avg
+from .protonation import STRICT_CUTOFFS, group_fractions, site_running_avg
 from .residues import ResidueGroup
 from .sampling import GroupSampling, group_sampling
 
@@ -143,6 +144,9 @@ class GroupStats:
             (sampling.GroupSampling), or None; group_stats attaches it. The
             sampling checks below need it, and are None or NaN without it.
         max_unassigned: the unassigned share above which high_unassigned is set.
+        avg_cutoffs_01_09: the average with the stricter cutoffs 0.1 and 0.9
+            (protonation.STRICT_CUTOFFS), the same estimator otherwise;
+            group_stats computes it, NaN otherwise. Property cutoff_shift.
 
     Sampling checks (properties). Each is computed for each chain on its own,
     and the residue takes the worst chain. Checks that compare replicas are
@@ -162,6 +166,7 @@ class GroupStats:
     chain_flag: Tuple[bool, ...]
     sampling: Optional[GroupSampling] = None
     max_unassigned: float = UNASSIGNED_MAX
+    avg_cutoffs_01_09: float = float("nan")
 
     @property
     def dof(self) -> int:
@@ -228,6 +233,21 @@ class GroupStats:
     @property
     def asymmetric(self) -> bool:
         return any(self.chain_flag)
+
+    @property
+    def cutoff_shift(self) -> float:
+        """
+        How much the stricter cutoffs 0.1/0.9 move the average, as a change of
+        log10 odds, log10(f / (1 - f)): the shift of the apparent pKa at the
+        simulation pH, in pK units (Henderson-Hasselbalch). A sensitivity, not
+        a correction: neither pair of cutoffs counts exactly the end states
+        (Speranza et al. 2026: the cutoff "introduces a small bias into the
+        histogram FE estimate"). NaN when either average is 0, 1 or undefined.
+        """
+        a, b = self.avg, self.avg_cutoffs_01_09
+        if not (0.0 < a < 1.0 and 0.0 < b < 1.0):
+            return float("nan")
+        return math.log10(b / (1.0 - b)) - math.log10(a / (1.0 - a))
 
     # ------------------------------------------------------- sampling checks ---
 
@@ -498,11 +518,14 @@ def group_stats(group: ResidueGroup, replicas: Sequence[XVGData],
                 max_unassigned: float = UNASSIGNED_MAX) -> GroupStats:
     """
     Statistics of a residue group over replicas (see fraction_stats), with its
-    sampling in each replica (sampling.group_sampling) for the sampling checks.
+    sampling in each replica (sampling.group_sampling) for the sampling checks,
+    and its average with the stricter cutoffs (avg_cutoffs_01_09).
     """
-    return fraction_stats(group_fractions(group, replicas), min_difference,
-                          sampling=group_sampling(group, replicas),
-                          max_unassigned=max_unassigned)
+    stats = fraction_stats(group_fractions(group, replicas), min_difference,
+                           sampling=group_sampling(group, replicas),
+                           max_unassigned=max_unassigned)
+    strict = fraction_stats(group_fractions(group, replicas, *STRICT_CUTOFFS))
+    return replace(stats, avg_cutoffs_01_09=float(strict.avg))
 
 
 def _elapsed(rep, time: np.ndarray) -> np.ndarray:

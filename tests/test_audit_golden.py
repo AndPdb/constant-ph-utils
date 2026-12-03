@@ -172,3 +172,24 @@ def test_sampling_columns_match_the_reference(golden, oracle, oracle_sampling):
     clipped = read_flag(table["ci95_clipped"])
     assert (int((clipped == True).sum()), int(clipped.notna().sum())) == (30, 39)     # noqa: E712
 
+
+def test_cutoff_sensitivity_matches_the_reference(golden, oracle):
+    """
+    The average with the cutoffs 0.1/0.9 and the shift of log10 odds equal the
+    reference for every residue; the numbers quoted in protonation-states.md
+    hold (shift defined for 38 residues, |shift| median 0.05, quartiles 0.01
+    and 0.09, largest 0.30).
+    """
+    table = pd.read_csv(golden.cwd / "out/csv/protonation_fractions.csv")
+    shifts = []
+    for (chain, resname, resid), site in oracle.items():
+        row = table[(table.resname == resname) & (table.resid == resid)].iloc[0]
+        expected = ref.log_odds_shift(site["mean"], site["mean_01_09"])
+        assert row["proton_avg_cutoffs_01_09"] == pytest.approx(site["mean_01_09"], rel=RTOL)
+        assert row["cutoff_shift"] == pytest.approx(expected, rel=1e-10, nan_ok=True), resid
+        if np.isfinite(expected):
+            shifts.append(abs(expected))
+    assert len(shifts) == 38
+    assert [round(float(x), 2) for x in np.percentile(shifts, [25, 50, 75, 100])] == \
+        [0.01, 0.05, 0.09, 0.30]
+

@@ -57,3 +57,12 @@ slow modes, and Glu472 is unassigned in 44 % of a replica. See
 [Sampling checks](../../../reference-manual/statistics.md#sampling-checks).
 The checks never change a fraction or its standard error.
 
+## Sensitivity of each fraction to the cutoffs
+
+Each residue's average is also computed with the stricter cutoffs 0.1 and 0.9,
+and the difference is given as a change of log₁₀ odds, the shift of the
+apparent pKa at the simulation pH. It shows, residue by residue, how much the
+choice of cutoffs matters; it is not a correction. In the bundled system, half
+of the shifts lie between 0.01 and 0.09 pK. See
+[Sensitivity to the cutoffs](../../../reference-manual/protonation-states.md#sensitivity-to-the-cutoffs).
+

@@ -213,6 +213,14 @@ Flags are `True` or `False`, and empty, like numbers, where they do not apply.
 | `half_diff_max` | Largest difference between the fractions of the first and second halves of a replica |
 | `longest_dwell_share_max` | Largest share of a replica spent in one stay |
 
+The last two columns say how much the cutoffs matter (see
+[Sensitivity to the cutoffs](../reference-manual/protonation-states.md#sensitivity-to-the-cutoffs)):
+
+| Column | Contents |
+|---|---|
+| `proton_avg_cutoffs_01_09` | `proton_avg` computed in the same way, but with frames counted as protonated below 0.1 and deprotonated above 0.9 (a histidine state "on" above 0.9) |
+| `cutoff_shift` | The change of log<sub>10</sub>(f / (1 − f)) from `proton_avg` to `proton_avg_cutoffs_01_09`: the shift of the apparent pKa at this pH, in pK units; empty when either is 0 or 1 |
+
 ### `protonation_fractions_long.csv`
 
 Every fraction the statistics are made from, for your own analyses:
@@ -254,6 +262,7 @@ chain prefix of the [residue labels](#residue-labels) when there is one
 | `chains` | The chains of the columns of `values` |
 | `n_eff_replicas`, `few_samples`, …, `longest_dwell_share_max` | The [sampling checks](#sampling-checks), as numbers; flags 1.0 or 0.0 |
 | `n_frames`, `n_assigned`, …, `tau_reliable` | Each column of the long table for each replica (rows) and chain (columns), as in `values` |
+| `res_proton_avg_cutoffs_01_09`, `cutoff_shift` | As `proton_avg_cutoffs_01_09` and `cutoff_shift` |
 
 Every value is a float, NaN where it does not apply, so the files load with
 `np.load(..., allow_pickle=False)`.

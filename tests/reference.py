@@ -97,25 +97,35 @@ def sites(table: List[dict]) -> List[dict]:
 
 # ------------------------------------------------------------- per frame ---
 
-def frame_counts(site: dict, lam: Dict[int, np.ndarray]):
+def frame_counts(site: dict, lam: Dict[int, np.ndarray], below: float = PROT_BELOW,
+                 above: float = DEPROT_ABOVE):
     """
     Per-frame (protonated, deprotonated) counts for one site (eqs 18-19).
     For a histidine the deprotonated count is the number of states 2..k above
     0.8 (N_2 + N_3), so per-frame and whole-run definitions are the same.
+    ``below`` and ``above`` replace 0.2 and 0.8 (a histidine uses ``above``).
     """
     coords = site["coords"]
     if len(coords) == 1:
         x = lam[coords[0]]
-        return (x < PROT_BELOW).astype(int), (x > DEPROT_ABOVE).astype(int)
-    prot = (lam[coords[0]] > DEPROT_ABOVE).astype(int)
-    deprot = sum((lam[c] > DEPROT_ABOVE).astype(int) for c in coords[1:])
+        return (x < below).astype(int), (x > above).astype(int)
+    prot = (lam[coords[0]] > above).astype(int)
+    deprot = sum((lam[c] > above).astype(int) for c in coords[1:])
     return prot, deprot
 
 
-def counts(site: dict, lam: Dict[int, np.ndarray]):
+def counts(site: dict, lam: Dict[int, np.ndarray], below: float = PROT_BELOW,
+           above: float = DEPROT_ABOVE):
     """(N_protonated, N_deprotonated) over the whole run."""
-    prot, deprot = frame_counts(site, lam)
+    prot, deprot = frame_counts(site, lam, below, above)
     return int(prot.sum()), int(deprot.sum())
+
+
+def log_odds_shift(mean: float, mean_strict: float) -> float:
+    """log10 odds with the strict cutoffs minus with 0.2/0.8; NaN at 0, 1 or NaN."""
+    if not (0 < mean < 1 and 0 < mean_strict < 1):
+        return float("nan")
+    return math.log10(mean_strict / (1 - mean_strict)) - math.log10(mean / (1 - mean))
 
 
 def fraction(n_prot: int, n_deprot: int) -> float:
@@ -216,17 +226,21 @@ def analyse_arrays(table: List[dict], lam_by_rep: Dict[str, Dict[int, np.ndarray
     Reference analysis of one system from in-memory lambda arrays.
 
     Returns {(chain, resname, resid): {"replicas": {label: fraction},
-    "cumulative": {label: array}, "mean", "se", "n", "coords"}}.
+    "cumulative": {label: array}, "mean", "se", "n", "coords",
+    "replicas_01_09", "mean_01_09"}}, the last two with the cutoffs 0.1/0.9.
     """
     out = {}
     for site in sites(table):
         key = (site["chain"], site["resname"], site["resid"])
         reps = {label: fraction(*counts(site, lam)) for label, lam in lam_by_rep.items()}
+        strict = {label: fraction(*counts(site, lam, 0.1, 0.9)) for label, lam in lam_by_rep.items()}
         cum = {label: cumulative(site, lam) for label, lam in lam_by_rep.items()}
         defined = [v for v in reps.values() if not math.isnan(v)]
         mean, se = mean_se(defined)
+        strict_mean, _ = mean_se([v for v in strict.values() if not math.isnan(v)])
         out[key] = dict(replicas=reps, cumulative=cum, mean=mean, se=se,
-                        n=len(defined), coords=list(site["coords"]))
+                        n=len(defined), coords=list(site["coords"]),
+                        replicas_01_09=strict, mean_01_09=strict_mean)
     return out
 
 

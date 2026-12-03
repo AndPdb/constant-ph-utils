@@ -5,7 +5,7 @@ uncertainties.
 
 | Page | Contents |
 |---|---|
-| [Protonation states](protonation-states.md) | How each frame is classified, for single-site residues and histidines; the protonated fraction of a replica and its running fraction; how a site is sampled inside one replica. |
+| [Protonation states](protonation-states.md) | How each frame is classified, for single-site residues and histidines; the sensitivity to the cutoffs; the protonated fraction of a replica and its running fraction; how a site is sampled inside one replica. |
 | [Statistics over replicas](statistics.md) | Mean, standard error, degrees of freedom and 95 % interval over replicas; chains of a homomer; the chain-difference test; the sampling checks; the convergence curves; discarding the start of each replica. |
 
 ## References
@@ -107,6 +107,13 @@ The sampling checks of each residue over replicas follow:
     <https://www.itl.nist.gov/div898/handbook/eda/section3/eda358.htm>.
 
 and Zuckerman (2011), reference 5.
+
+The sensitivity of the fractions to the cutoffs is discussed in:
+
+17. M. Speranza, O. Dooley, A. Luong and R. L. Hayes,
+    "Piecewise Constraints for Exact End Point Sampling with λ-Dynamics",
+    *J. Chem. Theory Comput.* **22**, 8966–8975 (2026),
+    [doi:10.1021/acs.jctc.6c00953](https://doi.org/10.1021/acs.jctc.6c00953).
 
 The [test suite](../../tests/README.md) checks every number the tool writes
 against a separate implementation of these rules.

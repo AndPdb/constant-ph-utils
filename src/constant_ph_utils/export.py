@@ -33,13 +33,16 @@ CHECK_COLUMNS = ("n_eff_replicas", "few_samples", "n_eff_tau_total", "variance_r
                  "disagree_without_exchange", "exit_rate_max_per_ns", "unassigned_share_max",
                  "high_unassigned", "half_diff_max", "longest_dwell_share_max")
 
+#: The sensitivity of each average to the cutoffs, after the checks.
+CUTOFF_COLUMNS = ("proton_avg_cutoffs_01_09", "cutoff_shift")
+
 #: Fixed columns of the CSV tables that also have one column per replica, named
 #: after its folder (protonation_fractions.csv; the convergence tables use the
 #: same names). A replica label, or a pooled chain's columns X_avg, X_se and
 #: X_diff, must not take one of these names.
 FIXED_COLUMNS = ("chain", "resname", "resid", "proton_avg", "proton_se", "n_replicas", "dof",
                  "ci95_low", "ci95_high", "ci95_clipped", "chains_differ",
-                 "site_chain", "frame", "time_ps") + CHECK_COLUMNS
+                 "site_chain", "frame", "time_ps") + CHECK_COLUMNS + CUTOFF_COLUMNS
 
 #: Flags among CHECK_COLUMNS (written True, False or empty when undefined).
 _CHECK_FLAGS = ("few_samples", "slow_modes", "never_left", "some_never_left", "once_only",
@@ -217,7 +220,8 @@ def fraction_tables(groups: Sequence[ResidueGroup], stats: Dict[ResidueGroup, Gr
             other chains), plus chains_differ (the flagged chains); then,
             when the statistics carry their sampling (group_stats), the
             sampling checks CHECK_COLUMNS (GroupStats properties; flags
-            nullable, empty when undefined).
+            nullable, empty when undefined) and CUTOFF_COLUMNS, the average
+            with the cutoffs 0.1/0.9 and the shift of log10 odds.
         long: one row per residue group, replica and chain: chain, resname,
             resid, replica, site_chain, proton_fraction; then, with sampling,
             every field of that site's sampling.ReplicaSampling in that
@@ -250,6 +254,7 @@ def fraction_tables(groups: Sequence[ResidueGroup], stats: Dict[ResidueGroup, Gr
             row["chains_differ"] = "+".join(ch for ch, f in zip(g.chains, s.chain_flag) if f)
         if with_sampling:
             row.update((name, getattr(s, name)) for name in CHECK_COLUMNS)
+            row.update(proton_avg_cutoffs_01_09=s.avg_cutoffs_01_09, cutoff_shift=s.cutoff_shift)
         wide.append(row)
         for r, label in enumerate(labels):
             for k, ch in enumerate(g.chains):
@@ -268,7 +273,7 @@ def fraction_tables(groups: Sequence[ResidueGroup], stats: Dict[ResidueGroup, Gr
         if with_sampling:
             for name in _CHECK_FLAGS:
                 wide[name] = wide[name].astype("boolean")
-            for name in set(CHECK_COLUMNS) - set(_CHECK_FLAGS):
+            for name in (set(CHECK_COLUMNS) - set(_CHECK_FLAGS)) | set(CUTOFF_COLUMNS):
                 wide[name] = wide[name].astype(float)
     if len(long) and with_sampling:
         for name in SAMPLING_FIELDS:
@@ -325,9 +330,9 @@ def save_fraction_npz(groups: Sequence[ResidueGroup], stats: Dict[ResidueGroup, 
     clipped to [0, 1]), ci95_clipped (1.0 or 0.0; NaN when the interval is
     undefined), replica_values, values (replicas x chains) and chains. The chains prefix the name when they are not all the chains of
     the results, as in the figure labels. With sampling (group_stats), also
-    the sampling checks CHECK_COLUMNS as scalars and every ReplicaSampling
-    field as a (replicas, chains) array; floats, flags 1.0 or 0.0, NaN when
-    undefined.
+    the sampling checks CHECK_COLUMNS as scalars, every ReplicaSampling
+    field as a (replicas, chains) array, res_proton_avg_cutoffs_01_09 and
+    cutoff_shift; floats, flags 1.0 or 0.0, NaN when undefined.
     """
     all_chains = {ch for g in groups for ch in g.chains}
     stems = _file_stems([f"{'+'.join(g.chains)}_{g.resname}_{g.resid}"
@@ -342,6 +347,8 @@ def save_fraction_npz(groups: Sequence[ResidueGroup], stats: Dict[ResidueGroup, 
         if s.sampling is not None:
             extra.update((name, _as_float(getattr(s, name))) for name in CHECK_COLUMNS)
             extra.update((name, s.sampling.array(name)) for name in SAMPLING_FIELDS)
+            extra.update(res_proton_avg_cutoffs_01_09=float(s.avg_cutoffs_01_09),
+                         cutoff_shift=float(s.cutoff_shift))
         np.savez(os.path.join(folder, f"{stem}_protonation_fraction.npz"),
                  res_proton_avg=s.avg, res_proton_se=s.se, n_replicas=s.n_replicas,
                  ci95_low=low, ci95_high=high,
