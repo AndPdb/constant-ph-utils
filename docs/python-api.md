@@ -106,16 +106,21 @@ names the module it is defined in.
 | `read_lambda_reference(path)` | Reads `lambdareference.dat` into a table with one row per coordinate: `resname`, `state`, `resid`, `chain`, `coordinateFile` and `coord` (the coordinate id, from 1). Repairs rows with an empty chain, reads `_` as an empty chain, and drops the charge-buffer (`BUF`) rows. Raises `ValueError` on an invalid table, including a residue name or chain that contains `/`, `\` or `..`. |
 | `load_xvg(filepath, max_rows=None)` | Reads the time and λ columns of one XVG file; returns the array and whether it was truncated. |
 
-`XVGData` is described in the [data model](#data-model).
+`XVGData` is described in the [data model](#data-model). The constant
+`BUFFER_GROUP = "BUF"` is the group name of the charge-buffer rows, which
+`read_lambda_reference` drops.
 
 ### `residues`: sites and chains
 
 | Function | Description |
 |---|---|
 | `build_sites(ref)` | Groups the rows into `Site`s, one per titratable residue; checks the states of histidines and that no residue appears twice. |
-| `lambda_ids(sites)` | Maps each coordinate id to its site number from 1 (the `lambda_N` of Debug panel titles). |
+| `site_ids(sites)` | Maps each coordinate id to its site number from 1 (the `lambda_N` of Debug panel titles). |
 | `build_groups(sites, chains=None)` | The residues reported in the results: every site on its own, or, with `chains`, the sites of those chains paired by name and number (see [Homomers](user-guide/multi-chain.md#pairing)). Raises `ValueError` for an invalid chain list. |
 | `chain_offsets(sites, chains)` | The numbering offset of each chain relative to the first, found from the residues that pair up. |
+
+The constant `HISTIDINE_GROUPS = ("HSPT", "HIPT")` holds the group names of
+the three-state histidines written by phbuilder: CHARMM36 and Amber ff14SB.
 
 ### `protonation`: protonation states
 
@@ -174,8 +179,9 @@ removed in 0.5: `PROT_BELOW`, `DEPROT_ABOVE` (now `PROTONATED_BELOW`,
 `DEPROTONATED_ABOVE`), `site_timeseries` (`site_running_avg`), `mean_se`
 (`avg_se`), `sample_frames` (`sampled_frames`), `timeseries_table`
 (`running_avg_table`), `save_timeseries_npz` (`save_running_avg_npz`),
-`plotting.plot_protonation_timeseries` (`plot_protonation_running_avg`), the
-`GroupStats` and `Site` attributes above and `XVGData(coordids=...)`.
+`plotting.plot_protonation_timeseries` (`plot_protonation_running_avg`),
+`lambda_ids` (`site_ids`), the `GroupStats` and `Site` attributes above and
+`XVGData(coordids=...)`.
 
 ### Removed: the coordinate-based functions of 0.1
 
@@ -206,3 +212,12 @@ nothing: save them with `fig.savefig(...)` and close them with
 
 `stats` is a `{group: GroupStats}` dictionary (a single `GroupStats` for
 `single_residue_convergence`); it is computed when omitted.
+
+The labels and layout use four constants, defined in `plotting.style`:
+
+| Constant | Value |
+|---|---|
+| `ONE_LETTER` | One-letter code of each titratable residue type, by three-letter name: `{"Arg": "R", "Lys": "K", "Glu": "E", "Asp": "D", "His": "H", "Cys": "C", "Tyr": "Y"}`. |
+| `RESIDUE_OF_GROUP` | The amino acid of the phbuilder groups named after one form of their residue, without the trailing `T`: `{"HSP": "HIS", "HIP": "HIS", "ASH": "ASP", "GLH": "GLU"}` (see [Residue labels](user-guide/output-files.md#residue-labels)). |
+| `PANEL_INCHES` | Size of one grid cell in inches, `(3.0, 2.0)`. |
+| `CHAIN_COLORS` | Colours of the chains in per-chain plots, in the order the chains first appear; the first is also the colour of the averaged bars. |

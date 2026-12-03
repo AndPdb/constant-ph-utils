@@ -40,9 +40,9 @@ replicas, e.g. `MD1-MD2-MD3`.
 | `{MD}_histograms.png` | always | [λ histograms](#λ-histograms) of one replica |
 | `{MD}_running_avg.png` | always | [Running average of the protonated fraction](#running-average-of-the-protonated-fraction) in one replica |
 | `{prefix}_convergence.png` | `Publication` runs (not with `--chain-plots separate`) | [Convergence](#convergence) over replicas |
-| `{prefix}_protonfraction.png`, or `_1.png`, `_2.png`, … for several pages | `Publication` runs (not with `--chain-plots separate`) | [Protonation fractions](#protonation-fractions) |
+| `{prefix}_protonation_fraction.png`, or `_1.png`, `_2.png`, … for several pages | `Publication` runs (not with `--chain-plots separate`) | [Protonation fractions](#protonation-fractions) |
 | `Res_{N}.png` | `Publication` runs with `--res-ids` (not with `--chain-plots separate`) | [Convergence of one residue](#convergence-of-one-residue) |
-| `{prefix}_convergence_chains.png`, `{prefix}_protonfraction_chains….png`, `Res_{N}_chains.png` | with `--chains` and `--chain-plots separate` or `both` | The same, with one bar or curve per chain |
+| `{prefix}_convergence_chains.png`, `{prefix}_protonation_fraction_chains….png`, `Res_{N}_chains.png` | with `--chains` and `--chain-plots separate` or `both` | The same, with one bar or curve per chain |
 
 With `--chains`, the histograms and running averages are drawn per replica and
 chain, as `{MD}_{chain}_histograms.png` and `{MD}_{chain}_running_avg.png`: the
@@ -88,17 +88,17 @@ one panel. The last point of each curve is the replica's protonated fraction.
 One panel per residue: the average over replicas of the running protonated
 fraction (line) ± its standard error (band), against the time elapsed since
 the start of each replica, up to the end of the shortest. The dashed line is
-the mean over the full runs, the value of the bar chart: a converged curve
+the average over the full runs, the value of the bar chart: a converged curve
 levels off and meets it. The subtitle states how the statistics are made.
 
 With `--chain-plots separate` or `both`, each panel has one curve per chain,
-in the chain's colour, each with its own dashed full-run mean.
+in the chain's colour, each with its own dashed full-run average.
 
 ### Protonation fractions
 
 Publication-ready bar charts of the protonated fraction of every residue:
 
-- each bar is the mean over replicas, with ± SE error bars and its value
+- each bar is the average over replicas, with ± SE error bars and its value
   written above it;
 - each dot is one replica's value (hidden with `--no-replica-dots`); a replica
   with an undefined fraction has no dot;
@@ -110,7 +110,7 @@ Publication-ready bar charts of the protonated fraction of every residue:
 - a caption above each page states how the statistics are made.
 
 With `--chain-plots separate` or `both`, the chains of each residue are drawn
-side by side, in the chains' colours, each bar being that chain's mean ± SE
+side by side, in the chains' colours, each bar being that chain's average ± SE
 over replicas.
 
 ### Convergence of one residue
@@ -177,7 +177,7 @@ The columns of `protonation_convergence.csv`, plus `site_chain` after
 | `proton_se` | Standard error of the average, std / √n with n − 1 in the std (n = `n_replicas`); empty for n < 2 |
 | `n_replicas` | Number of replicas with a defined fraction |
 | `dof` | Degrees of freedom of the standard error, n − 1 (called `df` before 0.4) |
-| `ci95_low`, `ci95_high` | 95 % confidence interval, mean ± t(0.975, n − 1) · SE, clipped to [0, 1] (see [Statistics](../reference-manual/statistics.md#mean-standard-error-and-95--interval)); empty for n < 2 |
+| `ci95_low`, `ci95_high` | 95 % confidence interval, average ± t(0.975, n − 1) · SE, clipped to [0, 1] (see [Statistics](../reference-manual/statistics.md#mean-standard-error-and-95--interval)); empty for n < 2 |
 | `ci95_clipped` | `True` when clipping changed the interval (the raw one is `proton_avg` ± t · `proton_se`); empty for n < 2 |
 | one column per replica, e.g. `MD1` | That replica's protonated fraction (with `--chains`, the average of its chains); empty if undefined |
 | `{X}_avg`, `{X}_se` | With `--chains`, for each chain `X`: its own average and standard error over replicas |

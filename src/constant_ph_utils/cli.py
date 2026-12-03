@@ -35,8 +35,9 @@ def report_statistics(groups, stats, replicas, labels):
     n_rep = len(replicas)
     pooled = any(len(g.sites) > 1 for g in groups)
     print("Statistics: protonated fraction of each replica"
-          + (" (the mean of its chains)" if pooled else "")
-          + f"; mean ± SE over the {n_rep} replicas, weighted equally, with n - 1 "
+          + (" (the average of its chains)" if pooled else "")
+          + f"; average ± SE over the {n_rep} replica{'' if n_rep == 1 else 's'}, "
+          f"weighted equally, with n - 1 "
           f"degrees of freedom; 95 % intervals use Student's t, clipped to [0, 1].", flush=True)
     if n_rep < 2:
         print("Warning: with a single replica (n = 1) the standard errors are "
@@ -65,7 +66,7 @@ def report_statistics(groups, stats, replicas, labels):
         more = f"; and {len(flagged) - 10} more" if len(flagged) > 10 else ""
         print(f"Warning: {len(flagged)} residue(s) differ between chains (paired "
               f"t test over replicas, and a difference above {CHAIN_DIFF_MIN} in "
-              f"fraction): {details}{more}. Their mean over the chains hides this; "
+              f"fraction): {details}{more}. Their average over the chains hides this; "
               f"see the per-chain columns of protonation_fractions.csv.", flush=True)
 
 
@@ -256,7 +257,7 @@ def run(args):
             for i, fig in enumerate(figures):
                 suffix = ("_chains" if per_chain else "") + (f"_{i+1}" if len(figures) > 1 else "")
                 fig.savefig(os.path.join(OUTPUT_DIR_PLOT,
-                                         f"{CONVERG_PREFIX}_protonfraction{suffix}.png"),
+                                         f"{CONVERG_PREFIX}_protonation_fraction{suffix}.png"),
                             bbox_inches='tight', dpi=300)
                 plt.close(fig)
 

@@ -35,7 +35,7 @@ this program.  If not, see <https://www.gnu.org/licenses/>.
 __version__ = "0.4.0"
 
 from .inputs import load_xvg, XVGData, read_lambda_reference, BUFFER_GROUP
-from .residues import (HISTIDINE_GROUPS, Site, build_sites, lambda_ids, ResidueGroup,
+from .residues import (HISTIDINE_GROUPS, Site, build_sites, site_ids, ResidueGroup,
                        chain_offsets, build_groups)
 from .protonation import (PROTONATED_BELOW, DEPROTONATED_ABOVE, calculate_fractions,
                           calculate_histidine_fractions, site_frame_counts, site_fraction,
@@ -49,7 +49,7 @@ from .export import (replica_labels, check_output_names, sampled_frames, running
 __all__ = [
     "__version__",
     "load_xvg", "XVGData", "read_lambda_reference", "HISTIDINE_GROUPS", "BUFFER_GROUP",
-    "Site", "build_sites", "lambda_ids", "ResidueGroup", "chain_offsets", "build_groups",
+    "Site", "build_sites", "site_ids", "ResidueGroup", "chain_offsets", "build_groups",
     "PROTONATED_BELOW", "DEPROTONATED_ABOVE", "calculate_fractions", "calculate_histidine_fractions",
     "site_frame_counts", "site_fraction", "site_running_avg", "group_fractions",
     "avg_se", "t_cdf", "t_quantile", "CHAIN_DIFF_MIN", "GroupStats", "fraction_stats",
@@ -63,8 +63,8 @@ __all__ = [
 def __getattr__(name):
     """The names before 0.4 still work until 0.5: each use warns (FutureWarning)."""
     import warnings
-    from . import export, protonation, stats
-    for module in (protonation, stats, export):
+    from . import export, protonation, residues, stats
+    for module in (residues, protonation, stats, export):
         if name in module._RENAMED:
             new = module._RENAMED[name]
             warnings.warn(f"constant_ph_utils.{name} is deprecated and will be removed in 0.5; "

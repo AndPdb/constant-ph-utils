@@ -286,3 +286,4 @@ def test_single_replica_publication_warns(tmp_path):
     res = run(tmp_path, fx)
     res.check()
     assert SE_UNDEFINED.search(res.output), "no warning that the SE is undefined with one replica"
+    assert "over the 1 replica," in res.output and "1 replicas" not in res.output

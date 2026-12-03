@@ -103,7 +103,7 @@ the simulations stopped earlier:
    whose running fraction is defined, *n* of them (the `n_replicas` column of the CSV
    file), with the standard error undefined where n < 2.
 
-The dashed line is the mean over the full runs, the value of the bar chart.
+The dashed line is the average over the full runs, the value of the bar chart.
 When the replicas have the same length, the curve ends on it; otherwise the
 longer replicas are cut at the end of the shortest, and the gap shows how much
 their later frames change the result.

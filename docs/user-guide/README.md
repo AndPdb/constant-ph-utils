@@ -18,9 +18,9 @@ convergence and the final protonation fractions.
    should spend most frames near 0 or 1, and a residue should switch state
    often enough for its running fraction to settle.
 5. **Check convergence** over replicas: each curve should level off and meet
-   the dashed mean over the full runs.
+   the dashed average over the full runs.
 6. **Report the protonation fractions**: the bar charts, or
-   `protonation_fractions.csv` with each mean, standard error, number of
+   `protonation_fractions.csv` with each average, standard error, number of
    replicas and 95 % interval ([Output files](output-files.md)).
 
 For homodimers and other homomers, `--chains` pools the copies of each residue

@@ -24,7 +24,7 @@ def plot_protonation_fraction(replicas: List[XVGData], groups: Sequence[ResidueG
                               stats=None, single_letter=False, max_bars_per_subplot=25,
                               show_replicas=True, per_chain: bool = False):
     """
-    Protonated fraction of each residue group: mean +- SE over replicas
+    Protonated fraction of each residue group: average +- SE over replicas
     (fraction_stats: chains averaged within each replica, replicas weighted
     equally), with one dot per replica. Residues of the same type share an
     axis; the figures are publication-sized pages, and a residue type with
@@ -38,7 +38,7 @@ def plot_protonation_fraction(replicas: List[XVGData], groups: Sequence[ResidueG
         max_bars_per_subplot: bar slots per axis (a residue is never split).
         show_replicas: draw one dot per replica on each bar.
         per_chain: one bar per chain of each residue, side by side in the
-            chains' colours (each chain's mean +- SE over replicas, dots: its
+            chains' colours (each chain's average +- SE over replicas, dots: its
             replicas), instead of one bar for the average over the chains.
 
     Returns:
@@ -178,9 +178,9 @@ def plot_protonation_fraction(replicas: List[XVGData], groups: Sequence[ResidueG
         outer_gs = GridSpec(n_fig_rows, 1, figure=fig, hspace=0.55,
                             top=1.0 - 0.02, bottom=0.08)
         # caption above the page (kept by bbox_inches='tight' when saving)
-        what = ("each chain's mean ± SE over replicas (n ≤ {n}; replicas weighted equally)"
+        what = ("each chain's average ± SE over replicas (n ≤ {n}; replicas weighted equally)"
                 if per_chain else
-                "mean ± SE over replicas (n ≤ {n}; " + _stats_note(groups) + ")")
+                "average ± SE over replicas (n ≤ {n}; " + _stats_note(groups) + ")")
         fig.text(0.0, 1.0, "Bars: " + what.format(n=len(replicas)) + "." +
                  (" Dots: replicas." if show_replicas else ""),
                  ha="left", va="bottom", fontsize=7, color="0.3")
@@ -268,7 +268,7 @@ def plot_protonation_fraction(replicas: List[XVGData], groups: Sequence[ResidueG
 
                 # Only leftmost axis in each row gets the y-label
                 if col_idx == 0:
-                    ax.set_ylabel("Protonation Fraction", fontsize=9)
+                    ax.set_ylabel("Protonated fraction", fontsize=9)
                 else:
                     ax.set_yticklabels([])
 

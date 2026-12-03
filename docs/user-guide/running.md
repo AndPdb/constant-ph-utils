@@ -112,7 +112,7 @@ correctly:
 
 | Message | Meaning |
 |---|---|
-| `Statistics: ...` | How the numbers over replicas are made: each replica's protonated fraction (the mean of its chains with `--chains`), then the mean ± SE over replicas, weighted equally, with n − 1 degrees of freedom; 95 % intervals from Student's t, clipped to [0, 1]. |
+| `Statistics: ...` | How the numbers over replicas are made: each replica's protonated fraction (the average of its chains with `--chains`), then the average ± SE over replicas, weighted equally, with n − 1 degrees of freedom; 95 % intervals from Student's t, clipped to [0, 1]. |
 | `Warning: with a single replica (n = 1) ...` | The standard errors are undefined; run independent replicas to estimate the uncertainty. |
 | `Note: the replicas differ in length ...` | Each replica still counts once in the fractions; the convergence plots end at the end of the shortest replica. |
 | `Warning: ... residue(s) differ between chains ...` | With `--chains`: chains whose fractions differ consistently. See [Chain differences](multi-chain.md#chain-differences). |

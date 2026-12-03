@@ -427,7 +427,7 @@ def test_interval_clipped_to_fraction_range(values, clipped):
     ("PROT_BELOW", "PROTONATED_BELOW"), ("DEPROT_ABOVE", "DEPROTONATED_ABOVE"),
     ("site_timeseries", "site_running_avg"), ("mean_se", "avg_se"),
     ("sample_frames", "sampled_frames"), ("timeseries_table", "running_avg_table"),
-    ("save_timeseries_npz", "save_running_avg_npz"),
+    ("save_timeseries_npz", "save_running_avg_npz"), ("lambda_ids", "site_ids"),
 ])
 def test_package_names_before_0_4_still_work_but_warn(old, new):
     """The 0.3 names of the package still give the same object until 0.5, warning (FutureWarning) at the caller's line."""

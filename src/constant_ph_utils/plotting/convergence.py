@@ -21,9 +21,9 @@ from .style import (SUBTITLE_TOP, PlotOptions, _chain_colors, _chain_legend, _ch
 __all__ = ["plot_protonation_convergence", "single_residue_convergence"]
 
 
-def _draw_convergence(ax, group, curves, stats, max_points, colors=None, label="running mean"):
+def _draw_convergence(ax, group, curves, stats, max_points, colors=None, label="running average"):
     """
-    Mean +- SE band against elapsed time (ns) and the mean over the full runs as
+    Average +- SE band against elapsed time (ns) and the average over the full runs as
     a dashed line: one curve for the group, or one per chain in its colour.
     """
     for chain, time, mean, se, n in curves:
@@ -33,7 +33,7 @@ def _draw_convergence(ax, group, curves, stats, max_points, colors=None, label="
             ax.plot(t_ns, mean[idx], label=label)
             ax.fill_between(t_ns, (mean - se)[idx], (mean + se)[idx], alpha=0.5, label="± SE")
             full, line_color = stats.avg, "0.3"
-            full_label = "mean over full runs"
+            full_label = "average over full runs"
         else:
             color = colors[chain]
             ax.plot(t_ns, mean[idx], color=color, label=f"chain {chain}")
@@ -50,9 +50,9 @@ def plot_protonation_convergence(replicas: List[XVGData], groups: Sequence[Resid
                                  per_chain: bool = False, curves=None):
     """
     Running protonated fraction of each residue over replicas: one panel per
-    residue group, with the mean +- SE over replicas (group_convergence)
+    residue group, with the average +- SE over replicas (group_convergence)
     against the time elapsed since the start of each replica, up to the end of
-    the shortest one, and the mean over the full runs as a dashed line.
+    the shortest one, and the average over the full runs as a dashed line.
 
     Args:
         replicas: one XVGData per replica, holding every site of the groups.
@@ -71,10 +71,10 @@ def plot_protonation_convergence(replicas: List[XVGData], groups: Sequence[Resid
     if stats is None:
         stats = {g: group_stats(g, replicas) for g in groups}
     dirs = ", ".join(dict.fromkeys(x.analysis_dir for x in replicas))
-    subtitle = ("Shaded: mean ± SE over replicas for each chain (replicas weighted equally). "
-                "Dashed: each chain's mean over the full runs." if per_chain else
-                f"Shaded: mean ± SE over replicas ({_stats_note(groups)}). "
-                "Dashed: mean over the full runs.")
+    subtitle = ("Shaded: average ± SE over replicas for each chain (replicas weighted equally). "
+                "Dashed: each chain's average over the full runs." if per_chain else
+                f"Shaded: average ± SE over replicas ({_stats_note(groups)}). "
+                "Dashed: average over the full runs.")
     fig, axes = _grid(len(groups), opts,
                       dirs if opts.quality == "Debug" else "Protonation convergence",
                       subtitle=subtitle)
@@ -98,9 +98,9 @@ def single_residue_convergence(group: ResidueGroup, replicas: List[XVGData],
                                max_points=2000, per_chain: bool = False):
     """
     Convergence of one residue, as one panel of plot_protonation_convergence:
-    the mean +- SE over replicas of its running protonated fraction against
+    the average +- SE over replicas of its running protonated fraction against
     the time elapsed since the start of each replica, up to the end of the
-    shortest one, and the mean over the full runs as a dashed line.
+    shortest one, and the average over the full runs as a dashed line.
     Single-site residues and histidines alike.
 
     Args:
@@ -124,9 +124,9 @@ def single_residue_convergence(group: ResidueGroup, replicas: List[XVGData],
                       max_points, _chain_colors([group]), label=name)
     if per_chain:
         ax.plot([], [], color="0.3", linestyle="--", linewidth=0.8,
-                label="mean over full runs")       # legend entry for the dashed lines
+                label="average over full runs")       # legend entry for the dashed lines
     ax.set_ylim(0, 1.1)
-    ax.set_ylabel("Protonation fraction")
+    ax.set_ylabel("Protonated fraction")
     ax.set_xlabel("Time (ns)")
     ax.legend()
     ax.set_title(f"Convergence {name} (n = {stats.n_replicas} replicas)")

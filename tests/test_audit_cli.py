@@ -62,7 +62,12 @@ def test_publication_run_writes_all_outputs(single):
     pngs = [f"{r}_{kind}.png" for r in fx.replicas for kind in ("histograms", "running_avg")]
     for name in pngs + [f"{prefix}_convergence.png"]:
         assert (out / name).stat().st_size > 0, name
-    assert any(n.startswith(f"{prefix}_protonfraction") for n in res.figures)
+    bars = [f for n, f in res.figures.items() if n.startswith(f"{prefix}_protonation_fraction")]
+    assert bars, sorted(res.figures)
+    # Fraction axes say what the CSV columns hold: the protonated fraction
+    for fig in bars:
+        labels = {ax.get_ylabel() for ax in fig.axes if ax.get_visible() and ax.get_ylabel()}
+        assert labels == {"Protonated fraction"}, labels
     csvs = [f"{r}_protonation_running_avg.csv" for r in fx.replicas]
     for name in csvs + ["protonation_convergence.csv", "protonation_fractions.csv"]:
         assert (out / "csv" / name).exists(), name
@@ -146,7 +151,7 @@ def test_debug_mode_makes_only_per_replica_plots(make_run):
     for rep in fx.replicas:
         assert {f"{rep}_histograms.png", f"{rep}_running_avg.png"} <= set(res.figures)
         assert (res.cwd / f"out/csv/{rep}_protonation_running_avg.csv").exists()
-    assert not any("convergence" in n or "protonfraction" in n for n in res.figures)
+    assert not any("convergence" in n or "protonation_fraction" in n for n in res.figures)
     assert not (res.cwd / "out/csv/protonation_fractions.csv").exists()
 
 
@@ -172,6 +177,7 @@ def test_statistics_report_n_df_and_t_interval(single):
         clipped += bool(line["ci95_clipped"])
     assert 0 < clipped < len(table)          # both cases occur in this fixture
     assert "weighted equally" in res.output and "clipped to [0, 1]" in res.output
+    assert "average ± SE over the 3 replicas" in res.output
 
 
 def test_dimer_averages_chains_within_each_replica(make_run):
@@ -288,8 +294,10 @@ def test_chain_plots_both_draws_each_chain(make_run):
     for name in (f"{prefix}_convergence.png", f"{prefix}_convergence_chains.png",
                  "Res_30.png", "Res_30_chains.png"):
         assert name in res.figures, sorted(res.figures)
-    pages = [f for n, f in res.figures.items() if n.startswith(f"{prefix}_protonfraction_chains")]
+    pages = [f for n, f in res.figures.items() if n.startswith(f"{prefix}_protonation_fraction_chains")]
     assert pages, sorted(res.figures)
+    for name in ("Res_30.png", "Res_30_chains.png"):
+        assert res.figures[name].axes[0].get_ylabel() == "Protonated fraction"
     bars = [p for fig in pages for ax in fig.axes for p in ax.patches]
     expected = [np.mean([fx.true_fraction(rn, ri, ch, rep) for rep in fx.replicas])
                 for rn, ri, _, _ in basic_rows("A") for ch in "AB"]

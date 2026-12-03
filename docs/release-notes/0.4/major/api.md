@@ -6,7 +6,7 @@
 
 ## `GroupStats.ci95_bounded` and `ci95_clipped`
 
-`GroupStats.ci95` is unchanged: the raw interval, mean ± t(0.975, n − 1) · SE.
+`GroupStats.ci95` is unchanged: the raw interval, average ± t(0.975, n − 1) · SE.
 The new property `ci95_bounded` clips it to [0, 1] (NaN stays NaN), and
 `ci95_clipped` is `True` when clipping changed it, `False` when it did not and
 `None` when the interval is undefined (n < 2). `fraction_tables` and
@@ -40,6 +40,14 @@ old names still work in 0.4 but warn (see
 | `sample_frames` | `sampled_frames` |
 | `GroupStats.mean`, `.n`, `.chain_mean`, `.chain_n` | `GroupStats.avg`, `.n_replicas`, `.chain_avg`, `.chain_n_replicas` |
 | `Site.coords`, `XVGData(coordids=...)` | `Site.lambda_coords`, `XVGData(lambda_coords=...)` |
+| `lambda_ids` | `site_ids`: it maps coordinate ids to site numbers |
 
 The running-average NPZ files of `save_running_avg_npz` hold `time_ps` and
 `res_proton_running_avg` (was `res_prot_ts`).
+
+## Public constants are documented
+
+The [Python API](../../../python-api.md) page now describes every constant the
+package exports: `BUFFER_GROUP`, `HISTIDINE_GROUPS`, and the plotting
+constants `ONE_LETTER`, `RESIDUE_OF_GROUP`, `PANEL_INCHES` and
+`CHAIN_COLORS`. Their values are unchanged.

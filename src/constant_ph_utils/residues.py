@@ -14,7 +14,7 @@ from typing import Dict, List, Optional, Sequence, Tuple
 
 import pandas as pd
 
-__all__ = ["HISTIDINE_GROUPS", "Site", "build_sites", "lambda_ids", "ResidueGroup", "chain_offsets", "build_groups"]
+__all__ = ["HISTIDINE_GROUPS", "Site", "build_sites", "site_ids", "ResidueGroup", "chain_offsets", "build_groups"]
 
 
 #: Multistate (three-coordinate) histidine group names written by phbuilder:
@@ -99,7 +99,7 @@ def build_sites(ref: pd.DataFrame) -> List[Site]:
     return sites
 
 
-def lambda_ids(sites: List[Site]) -> Dict[int, int]:
+def site_ids(sites: List[Site]) -> Dict[int, int]:
     """Map each coordinate id to its 1-based site ('lambda') number."""
     return {coord: site.index + 1 for site in sites for coord in site.lambda_coords}
 
@@ -240,3 +240,15 @@ def build_groups(sites: List[Site], chains: Optional[Sequence[str]] = None) -> L
         print(f"Note: chain {', '.join(unlisted)} is not in --chains; its residues "
               f"are analysed on their own.", flush=True)
     return groups
+
+
+#: Names before 0.4, kept until 0.5 (each use warns).
+_RENAMED = {"lambda_ids": "site_ids"}
+
+
+def __getattr__(name):
+    if name in _RENAMED:
+        warnings.warn(f"{__name__}.{name} is deprecated and will be removed in 0.5; "
+                      f"use {_RENAMED[name]}.", FutureWarning, stacklevel=2)
+        return globals()[_RENAMED[name]]
+    raise AttributeError(f"module {__name__!r} has no attribute {name!r}")

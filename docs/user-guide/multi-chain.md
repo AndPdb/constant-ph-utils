@@ -56,30 +56,30 @@ The chains of one simulation share its box, its charge constraint and its
 conformational history, so they are not independent samples. The replica is
 the sample:
 
-1. each replica's protonated fraction is the mean of its chains;
-2. the result is the mean ± SE over the replicas, which are weighted equally;
+1. each replica's protonated fraction is the average of its chains;
+2. the result is the average ± SE over the replicas, which are weighted equally;
 3. `n_replicas` counts replicas, not replicas × chains, and the 95 % interval uses
    Student's t with n − 1 degrees of freedom.
 
 With three replicas of a dimer, the standard error rests on three values and
-2 degrees of freedom. Each chain's own mean ± SE over replicas is also
+2 degrees of freedom. Each chain's own average ± SE over replicas is also
 reported, in the `{X}_avg` and `{X}_se` columns of `protonation_fractions.csv`.
 The details are in [Statistics over replicas](../reference-manual/statistics.md).
 
 ### Chain differences
 
-The mean over the chains hides a real difference between them, e.g. a residue
-at an asymmetric interface. Each chain is therefore compared with the mean of
+The average over the chains hides a real difference between them, e.g. a residue
+at an asymmetric interface. Each chain is therefore compared with the average of
 the other chains, replica by replica, and flagged when:
 
 - the difference is consistent across replicas: a paired t test at 95 %, and
 - it is larger than 0.1 in protonated fraction, so that trivial differences
   of well-converged residues are not flagged.
 
-Flagged residues are listed in a warning with each chain's mean, and in the
+Flagged residues are listed in a warning with each chain's average, and in the
 `chains_differ` column of `protonation_fractions.csv`; the `{X}_diff` columns
-give each chain's mean difference from the others. For a flagged residue,
-report the chains separately rather than their mean.
+give each chain's average difference from the others. For a flagged residue,
+report the chains separately rather than their average.
 
 With three replicas, the paired test has 2 degrees of freedom: only large and
 consistent differences are flagged, and a residue without a flag is not
@@ -92,8 +92,8 @@ drawn:
 
 | `--chain-plots` | Figures |
 |---|---|
-| `average` (default) | One bar and one convergence curve per residue: the mean over the chains. |
-| `separate` | The chains of each residue side by side, one bar and one curve per chain in the chain's colour, each with its mean ± SE over replicas and one dot per replica. The files carry a `_chains` suffix. |
+| `average` (default) | One bar and one convergence curve per residue: the average over the chains. |
+| `separate` | The chains of each residue side by side, one bar and one curve per chain in the chain's colour, each with its average ± SE over replicas and one dot per replica. The files carry a `_chains` suffix. |
 | `both` | Both sets of figures. |
 
 The CSV files hold both views whatever the option: the per-chain columns of

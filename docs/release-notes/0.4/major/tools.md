@@ -40,8 +40,20 @@ the new names; the values are unchanged.
 | `{MD}_protonation_timeseries.csv`, `{MD}_timeseries.png` | `{MD}_protonation_running_avg.csv`, `{MD}_running_avg.png` | they show the running average of the protonated fraction, not a series of states |
 | NPZ keys `res_prot_avg`, `res_prot_se`, `n` | `res_proton_avg`, `res_proton_se`, `n_replicas` | as above |
 | NPZ folder `npz_protfrac/` | `npz_proton_fraction/` | as above |
+| `{prefix}_protonfraction….png` (bar charts) | `{prefix}_protonation_fraction….png` | the words of the CSV and NPZ files |
 
 The progress line "Plotting protonation time series" now reads "Plotting
 protonation running averages". The help of `--run-type` and `--plot-type`
 explains that the two options are independent, although both take `Debug` or
 `Publication`, and that their defaults are opposite.
+
+## Figures and messages use the words of the tables
+
+The y axis of the bar charts and of the `Res_{N}.png` plots now reads
+"Protonated fraction" (it read "Protonation Fraction" and "Protonation
+fraction"), the quantity of the `proton_*` columns. The captions, legends and
+run messages say "average" where they said "mean", as the `proton_avg`
+column does: "average ± SE over replicas", "average over full runs", "running
+average". With a single replica the `Statistics:` line says "over the 1
+replica", not "1 replicas". The numbers are unchanged; only the text of the
+bar-chart, convergence and `Res_{N}` figures differs from 0.3.
