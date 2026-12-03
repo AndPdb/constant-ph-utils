@@ -14,13 +14,13 @@ input data of the examples in the tool's README and [user guide](../docs/user-gu
 
 ```bash
 pip install -e ".[test]"                 # the package and pytest (or: pip install -r requirements-dev.txt)
-pytest                                   # whole suite, about 2 min
-pytest -m "not slow"                     # skip the two slowest end-to-end runs, about 1 min
+pytest                                   # whole suite, a few minutes
+pytest -m "not slow"                     # skip the two slowest end-to-end runs
 pytest tests/test_audit_cli.py -v        # one file, verbose
 ```
 
 Run pytest from the repository root. It tests the package in `../src/`, whether
-it is installed or not. Nothing is written inside the repository.
+it is installed or not. No test output is written inside the repository.
 On GitHub, the workflow [`tests.yml`](../.github/workflows/tests.yml) runs the
 whole suite on every pull request and push to `main`: on Python 3.10 to 3.14,
 on Python 3.10 with the oldest supported numpy, pandas and matplotlib, and on
@@ -70,7 +70,8 @@ The pytest options:
   test helpers (`tests.*`) importable without installing anything.
 - `xfail_strict = true` makes a test marked "expected to fail" that unexpectedly passes fail the suite (see [Known bugs](#known-bugs)).
 - `--strict-markers` turns a misspelt marker into an error.
-- The `slow` marker labels the end-to-end run on the bundled reference data.
+- The `slow` marker labels the two slowest runs: the end-to-end run on the
+  bundled reference data and the bar-chart run with 80 lysines.
 
 ## Tooling
 
@@ -164,7 +165,7 @@ nothing from the tool. Its docstring states where each rule comes from:
 ### [`outputs.py`](outputs.py): reading what the tool wrote
 
 All knowledge of the CSV format lives here, so a format change only touches
-this file. Both origin/main's format (`replica_<k>` columns, no chain) and
+this file. Both 0.1's format (`replica_<k>` columns, no chain) and
 the current one (a `chain` column, replica columns named after the replicas,
 an `n` column) are accepted.
 
@@ -176,7 +177,7 @@ an `n` column) are accepted.
 - `count_rows` and `columns` inspect a CSV without interpreting it (e.g. to
   count duplicated rows, which `read_fractions` would reject).
 - `read_series` reads the time-series and convergence CSVs. Identical repeated
-  blocks (the current code writes each histidine three times) are collapsed;
+  blocks (0.1 wrote each histidine three times) are collapsed;
   conflicting values for the same residue and frame raise.
 - `tick_time_ns` returns the time (ns) that a figure's x-axis labels assign to
   a data point, by fitting tick labels against tick positions. It is used to
@@ -231,8 +232,8 @@ would, but inside the test process, so the figures can be inspected afterwards:
 | File | Tests | What it checks |
 |---|---|---|
 | [`test_harness.py`](test_harness.py) | 22 | **The tooling itself**, before anything is judged against it: see below. |
-| [`test_audit_units.py`](test_audit_units.py) | 60 | **The science at function level**, on in-memory data: see below. |
-| [`test_audit_cli.py`](test_audit_cli.py) | 24 | **End to end on synthetic systems**: see below. |
+| [`test_audit_units.py`](test_audit_units.py) | 66 | **The science at function level**, on in-memory data: see below. |
+| [`test_audit_cli.py`](test_audit_cli.py) | 26 | **End to end on synthetic systems**: see below. |
 | [`test_audit_golden.py`](test_audit_golden.py) (`slow`) | 5 | **The reference system** `reference_data/GTR1I_IF_cph6/` (GTR1/NPF2.10 at pH 6: 85 coordinates, 77 sites, three replicas of ~564, ~404 and ~512 ns every 100 ps; see [`reference_data/README.md`](reference_data/README.md)): see below. |
 | [`test_findings_loading.py`](test_findings_loading.py) | 8 | **Regression tests** for the input-reading bugs F02–F07 and F53, all fixed (they started as `known_bug` specs: see [Known bugs](#known-bugs)). |
 | [`test_findings_multichain.py`](test_findings_multichain.py) | 12 | **Regression tests** for the multi-chain bugs F09–F16, F20, F32 and C01, all fixed. |
@@ -264,6 +265,8 @@ would, but inside the test process, so the figures can be inspected afterwards:
 - `XVGData` reading exactly what is in the files, under the file names of the
   table or the default ones (`cphmd-coord-N.xvg`, `lambda-coord-N.xvg`);
 - a phbuilder 1.5 table (`state#`, `_` for an empty chain, a `BUF` row);
+- a residue name or chain holding `/`, `\` or `..` rejected when the table is
+  read, and refused by the NPZ writers before they write anything;
 - the replica names derived from the folders, and a folder given twice rejected;
 - the plotting functions only draw: none writes a file;
 - the replica statistics: Student's t, chains averaged within each replica,
@@ -304,10 +307,14 @@ would, but inside the test process, so the figures can be inspected afterwards:
   gives the exact fractions;
 - bad inputs (missing replica folders or table, a replica given twice,
   `--threads 0`) stop the run before any data is loaded;
+- a residue name that would put an NPZ file outside `--dir-plot`
+  (`../../ASPT`) stops the run before any output;
 - without `--plot-rows`, each grid has exactly the rows its panels need;
 - `python -m constant_ph_utils` and the checkout's `run.py` run the
   command line, the command and version that `pyproject.toml` declares name
-  real objects, and the analysis API imports without loading matplotlib.
+  real objects, and the analysis API imports without loading matplotlib;
+- `requirements.txt` and `environment.yml` list the same requirements as
+  `pyproject.toml`.
 
 **`test_audit_golden.py`** runs the CLI on the reference system and checks that
 fractions, SE, time series and convergence equal the reference computed from

@@ -58,7 +58,8 @@ is used, not any folder in `coordinateFile`.
   frame of each replica, and the convergence plots align the replicas on the
   time elapsed since their start (see
   [Statistics](../reference-manual/statistics.md#convergence)).
-- **Missing files** are all listed in one error, before anything is analysed.
+- **Missing files** stop the run before anything is analysed; the error lists
+  those of the replica being loaded (the first ten, and how many more).
 
 ## `lambdareference.dat`
 
@@ -74,7 +75,7 @@ row *i* is coordinate *i*.
 | `coordinateFile` | The XVG file of the coordinate, ending in `-i.xvg` on row *i* |
 
 Other columns are ignored. The table is checked before any XVG file is read;
-the run stops with a message naming the row when:
+the run stops with a message naming the row or the residue when:
 
 - the `coordinateFile` of row *i* does not end in `-i.xvg`;
 - the states of a histidine are not on consecutive rows numbered 1, 2, 3;

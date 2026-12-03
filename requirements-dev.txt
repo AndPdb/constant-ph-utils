@@ -1,6 +1,6 @@
 # constant-ph-utils development / test requirements
 #   pip install -r requirements-dev.txt     (or: pip install -e ".[test]")
-#   pytest                 # whole suite (about 2 minutes)
+#   pytest                 # whole suite (a few minutes)
 #   pytest -m "not slow"   # skip the two slowest end-to-end runs
 
 -r requirements.txt

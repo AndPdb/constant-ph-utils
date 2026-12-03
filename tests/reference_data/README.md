@@ -94,12 +94,6 @@ Key λ-dynamics settings in `MD.mdp`:
 - charge and multistate constraints on
 - 78 atom collections: 77 sites + the buffer, in the group types ASPT, GLUT, HSPT, ARGT, LYST and BUF
 
-> **Note.** The current analysis code assumes one frame per ps when it labels
-> the time axes of the time-series and convergence plots. With these
-> subsampled files those axis labels are 100× too small. The computed
-> protonation fractions are not affected. This is a known issue that is being
-> fixed.
-
 ### System preparation
 
 Notes from the dataset, describing how the system was built:

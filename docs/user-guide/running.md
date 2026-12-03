@@ -59,7 +59,7 @@ run warns that the standard errors are undefined and draws no error bars.
 
 | Option | Default | Description |
 |---|---|---|
-| `--plot-type {Debug,Publication}` | `Debug` | Panel titles of the histogram, time-series and convergence grids: `Debug` gives coordinate and site numbers (`coord_12-lambda_9`), `Publication` gives residue names (`E75`). |
+| `--plot-type {Debug,Publication}` | `Debug` | Panel titles of the histogram, time-series and convergence grids: `Debug` gives coordinate and site numbers (`coord_4-lambda_4`), `Publication` gives residue names (`E75`). |
 | `--plot-rows N` | as needed | Rows of the grids. By default each grid has the rows its panels need; a given number of rows grows when the panels do not fit. |
 | `--plot-cols N` | `5` | Columns of the grids. Each cell is 3 × 2 inches. |
 | `--no-single-letter` | off | Label residues with three-letter codes (`Glu75`) instead of one-letter codes (`E75`). |
@@ -89,8 +89,9 @@ the run at once with a message naming it:
 - a `--res-ids` number is not a titratable residue;
 - `--threads`, `--xvg-rows`, `--plot-rows` or `--plot-cols` is below 1.
 
-Missing XVG files are found when a replica starts loading, and all of them are
-listed in one error.
+Missing XVG files are found when each replica starts loading, before anything
+is analysed: the error lists those of that replica (the first ten, and how many
+more).
 
 ## Messages
 
@@ -107,6 +108,9 @@ correctly:
 | `Note: chain ... is not in --chains ...` | Chains of the table that are not listed are analysed on their own. |
 | `Note: ignoring charge-buffer coordinate(s) ...` | The `BUF` row of `lambdareference.dat` is skipped. |
 | `Warning: --xvg-rows ... truncated ...` | The trajectories were cut; the results cover only the time given. |
+| `Note: --res-ids plots are made in Publication runs only ...` | `--res-ids` in a `Debug` run draws nothing. |
+| `Note: --res-ids N matches ... residues ...` | Residue N is in several chains that are not pooled; the first one is plotted. |
+| `Note: --chain-plots ... needs chains pooled with --chains ...` | Without pooled chains there is one view: the averaged figures are drawn. |
 
 ## Examples
 
@@ -172,7 +176,7 @@ replica. Three replicas of 120 coordinates and 2 million frames each take about
 changes the results. If the run is killed for lack of memory while loading,
 lower `--threads`.
 
-The time series and convergence curves are drawn and exported at about 2000
+The time series and convergence curves are drawn and exported at 2000 to 4000
 points each: every *k*-th frame, *k* = ⌊frames / 2000⌋, and always the last
 frame. Fractions and statistics use every frame. The number of points can be
 changed from Python with `PlotOptions(max_points=...)` (see the

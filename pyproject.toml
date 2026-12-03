@@ -33,7 +33,7 @@ cph-analysis = "constant_ph_utils.cli:main"
 [project.urls]
 Repository = "https://github.com/AndPdb/constant-ph-utils"
 Documentation = "https://github.com/AndPdb/constant-ph-utils/tree/main/docs"
-DOI = "https://doi.org/10.5281/zenodo.22145295"
+DOI = "https://doi.org/10.5281/zenodo.22145294"   # every version (concept DOI)
 
 [tool.setuptools.dynamic]
 version = { attr = "constant_ph_utils.__version__" }

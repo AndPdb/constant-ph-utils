@@ -155,19 +155,19 @@ runs on the bundled reference system [`tests/reference_data/GTR1I_IF_cph6/`](tes
 
 ```bash
 pip install -e ".[test]"                 # the package and pytest (or: pip install -r requirements-dev.txt)
-pytest                                   # whole suite, about 2 minutes
-pytest -m "not slow"                     # skip the two slowest end-to-end runs, about 1 minute
+pytest                                   # whole suite, a few minutes
+pytest -m "not slow"                     # skip the two slowest end-to-end runs
 ```
 
 Run pytest from the repository root; it tests the code in `src/`, installed or not. All temporary files go to pytest's temporary
-folders; nothing is written inside the repository. On GitHub, every pull request
+folders; no test output is written inside the repository. On GitHub, every pull request
 runs the suite on Python 3.10 to 3.14, on the oldest supported numpy, pandas and
 matplotlib, and on the package built and installed from its wheel; pyflakes
 checks the code (`pip install pyflakes`, then `pyflakes src tests run.py`).
 
 Lines reported as `XFAIL` would be **known bugs**: a test that asserts the correct
 behaviour, labelled with its finding ID (e.g. `F01`), and expected to fail until the
-bug is fixed. Every bug found by the code review of December 2026 is fixed, and its
+bug is fixed. Every bug pinned by the code review of December 2026 is fixed, and its
 test stays as a regression test; a fix that makes such a test pass must also remove
 its marker, otherwise the suite reports it as `XPASS(strict)`. See [`tests/README.md`](tests/README.md) for how the suite works and
 how to add tests.

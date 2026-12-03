@@ -323,10 +323,12 @@ def build_parser() -> argparse.ArgumentParser:
     parser.set_defaults(show_replicas=True)
 
     parser.add_argument('--npz-output', action='store_true', default=False,
-                        help="Save protonation data as .npz files")
+                        help="Save each residue's protonation-fraction statistics "
+                             "as .npz files in <dir-plot>/npz_protfrac")
     parser.add_argument('--csv-output', type=str, default=None,
-                        help="Directory for CSV export of bar-chart means and "
-                             "convergence curves (omit to skip)")
+                        help="Directory for the CSV tables: time series, "
+                             "convergence curves and protonation fractions "
+                             "(omit to skip)")
 
     # --- Performance ---
     parser.add_argument('--threads', type=int, default=8,

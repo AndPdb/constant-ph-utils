@@ -15,6 +15,8 @@ abstract: >-
   statistics across replicas, and generates publication-ready figures.
 repository-code: "https://github.com/AndPdb/constant-ph-utils"
 license: GPL-3.0-or-later
+# The concept DOI: it resolves to the latest version archived on Zenodo
+doi: 10.5281/zenodo.22145294
 version: 0.3.0
 keywords:
   - constant-pH

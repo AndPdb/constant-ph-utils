@@ -70,7 +70,7 @@ creates it must guard its main code with `if __name__ == "__main__":`.
 
 | Class | What it is |
 |---|---|
-| `XVGData(analysis_dir, coordids, num_rows=None, num_threads=2, verbose=False, filenames=None)` | The λ trajectories of one replica, read in parallel when created and indexed by coordinate id: `data[c]` is an (n, 2) array of time (ps) and λ. `filenames` maps each coordinate id to its file name (the `coordinateFile` column); `cphmd-coord-N.xvg` and `lambda-coord-N.xvg` are tried next. Raises `FileNotFoundError` listing every missing file, and `ValueError` when a file cannot be parsed or the coordinates do not share the same time column. `num_rows` truncates every trajectory, with a warning. |
+| `XVGData(analysis_dir, coordids, num_rows=None, num_threads=2, verbose=False, filenames=None)` | The λ trajectories of one replica, read in parallel when created and indexed by coordinate id: for `replica = XVGData(...)`, `replica[c]` is an (n, 2) array of time (ps) and λ. `filenames` maps each coordinate id to its file name (the `coordinateFile` column); `cphmd-coord-N.xvg` and `lambda-coord-N.xvg` are tried next. Raises `FileNotFoundError` listing the missing files (the first ten, and how many more), and `ValueError` when a file cannot be parsed or the coordinates do not share the same time column. `num_rows` truncates every trajectory, with a warning. |
 | `Site(index, chain, resid, resname, coords)` | One titratable residue of one chain: its position in the table (`index`, from 0) and the coordinate ids of its states 1..k (`coords`; three for a histidine). `multistate` tells a histidine. |
 | `ResidueGroup(resname, resid, sites)` | One residue as reported in the results: a single `Site`, or the equivalent sites of the chains pooled with `--chains`, in the order of the chains listed. `resid` is in the numbering of the first chain; `chains` and `multistate` are properties. |
 | `GroupStats` | The statistics of one residue over replicas (see below). |
@@ -100,7 +100,7 @@ names the module it is defined in.
 | Function | Description |
 |---|---|
 | `read_lambda_reference(path)` | Reads `lambdareference.dat` into a table with one row per coordinate: `resname`, `state`, `resid`, `chain`, `coordinateFile` and `coord` (the coordinate id, from 1). Repairs rows with an empty chain, reads `_` as an empty chain, and drops the charge-buffer (`BUF`) rows. Raises `ValueError` on an invalid table, including a residue name or chain that contains `/`, `\` or `..`. |
-| `load_xvg(path, max_rows=None)` | Reads the time and λ columns of one XVG file; returns the array and whether it was truncated. |
+| `load_xvg(filepath, max_rows=None)` | Reads the time and λ columns of one XVG file; returns the array and whether it was truncated. |
 
 `XVGData` is described in the [data model](#data-model).
 
@@ -108,7 +108,7 @@ names the module it is defined in.
 
 | Function | Description |
 |---|---|
-| `build_sites(table)` | Groups the rows into `Site`s, one per titratable residue; checks the states of histidines and that no residue appears twice. |
+| `build_sites(ref)` | Groups the rows into `Site`s, one per titratable residue; checks the states of histidines and that no residue appears twice. |
 | `lambda_ids(sites)` | Maps each coordinate id to its site number from 1 (the `lambda_N` of Debug panel titles). |
 | `build_groups(sites, chains=None)` | The residues reported in the results: every site on its own, or, with `chains`, the sites of those chains paired by name and number (see [Homomers](user-guide/multi-chain.md#pairing)). Raises `ValueError` for an invalid chain list. |
 | `chain_offsets(sites, chains)` | The numbering offset of each chain relative to the first, found from the residues that pair up. |
@@ -117,8 +117,8 @@ names the module it is defined in.
 
 | Function | Description |
 |---|---|
-| `calculate_fractions(array)` | Protonated and deprotonated fractions of one single-site coordinate's (n, 2) array; NaN when no frame is assigned. |
-| `calculate_histidine_fractions(arrays)` | Protonated fraction of a histidine from the arrays of its states 1..k; NaN when no state is ever on. |
+| `calculate_fractions(array_xvg)` | Protonated and deprotonated fractions of one single-site coordinate's (n, 2) array; NaN when no frame is assigned. |
+| `calculate_histidine_fractions(array_xvgs)` | Protonated fraction of a histidine from the arrays of its states 1..k; NaN when no state is ever on. |
 | `site_frame_counts(site, xvg_data)` | Per-frame protonated and deprotonated counts of a site in one replica. |
 | `site_fraction(site, xvg_data)` | Protonated fraction of a site in one replica; NaN when undefined. |
 | `site_timeseries(site, xvg_data)` | Time (ps) and running protonated fraction of a site in one replica. |
@@ -180,7 +180,7 @@ nothing: save them with `fig.savefig(...)` and close them with
 
 | Function | Returns | Description |
 |---|---|---|
-| `PlotOptions(rows=None, cols=5, quality="Debug", single_letter=False, max_points=2000)` | | Layout and titles of the three grids below: `rows=None` sizes a grid to its panels, and a grid too small gets the rows it needs; `quality` sets the panel titles (`"Debug"` or `"Publication"`); about `max_points` points are drawn and exported per curve. |
+| `PlotOptions(rows=None, cols=5, quality="Debug", single_letter=False, max_points=2000)` | | Layout and titles of the three grids below: `rows=None` sizes a grid to its panels, and a grid too small gets the rows it needs; `quality` sets the panel titles (`"Debug"` or `"Publication"`); `max_points` to twice as many points are drawn and exported per curve. `single_letter=False` labels residues `Glu75`; `cph-analysis` passes `True` (`E75`) unless `--no-single-letter`. |
 | `plot_lambda_hist(xvg_data, sites, opts)` | `Figure` | λ histograms of one replica, one panel per coordinate. |
 | `plot_protonation_timeseries(xvg_data, sites, opts)` | `Figure` | Running protonated fraction of each site of one replica against simulated time (ns). |
 | `plot_protonation_convergence(replicas, groups, opts, stats=None, per_chain=False, curves=None)` | `Figure` | Mean ± SE over replicas of the running fraction of each group against elapsed time, with the full-run mean dashed; `per_chain=True` draws one curve per chain. `curves` from `convergence_curves` avoids computing them again. |

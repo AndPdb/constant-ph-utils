@@ -13,3 +13,12 @@ missing from the package fails the check. The other test jobs install the
 package with pip, as the README describes, and pyflakes checks the code. A
 test checks that `requirements.txt` and `environment.yml` list the same
 requirements as `pyproject.toml`.
+
+## Citing every version with one DOI
+
+The README badge, `CITATION.cff` (GitHub's "Cite this repository") and the
+package metadata now give Zenodo's concept DOI,
+[10.5281/zenodo.22145294](https://doi.org/10.5281/zenodo.22145294), which
+always resolves to the latest version, instead of the DOI of 0.1.0. Each
+release keeps its own DOI on Zenodo, e.g.
+[10.5281/zenodo.24757514](https://doi.org/10.5281/zenodo.24757514) for 0.2.0.
