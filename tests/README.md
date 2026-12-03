@@ -96,7 +96,11 @@ right fraction is already known.
    - 20 % of the physical frames sit at λ ≈ −0.08 / 1.08, as in real λ-dynamics;
    - histidine noise is re-centred so that λ₁ + λ₂ + λ₃ = 1, as GROMACS enforces;
    - values are rounded to 4 decimals, as `gmx cphmd` writes them.
-6. Optionally (for `--begin`), put `prefix_frames` frames all in one state
+6. Optionally (`markov_tau`), let the protonated and deprotonated frames
+   follow a two-state Markov chain with a known autocorrelation time, instead
+   of shuffling them, with the unassigned frames at random positions; the
+   truth is then the fraction of the states drawn.
+7. Optionally (for `--begin`), put `prefix_frames` frames all in one state
    before the others, for every site, and start each replica at its own time
    (`t_start`). The truth is the fraction of the frames after the prefix. The
    prefix is drawn after everything else, so the default data are unchanged.
@@ -107,7 +111,7 @@ right fraction is already known.
   - The truth is NaN for a replica with no assigned frame (`frac` returning `None`).
   - Generation options: replicas (three by default, see [Writing new tests](#writing-new-tests)),
     `n_frames` / `lengths`, `dt`, `frac`, `unassigned`, `seed`, `t_start`,
-    `prefix_frames` / `prefix_state`.
+    `prefix_frames` / `prefix_state`, `markov_tau`.
 - `write(data, root, ...)` writes a system in the layout produced by phbuilder
   plus `gmx cphmd -numplot 1`: `lambdareference.dat` and
   `<root>/<replica>/analysis/cphmd-coord-N.xvg`. Format options:
@@ -169,6 +173,11 @@ nothing from the tool. Its docstring states where each rule comes from:
 - **Whole system:** `analyse_arrays` (in memory) and `analyse` (from files) give, per
   `(chain, resname, resid)`: the replica fractions, cumulative series, mean, SE and `n`.
   `analyse(begin_ps=...)` drops the start of each replica first.
+- **Sampling inside one replica:** `states` and `tautomers` per frame,
+  `autocovariance` by direct sums (`np.correlate`, not FFT), `tau_geyer`
+  (initial positive and monotone sequences) and `tau_sokal` (automatic
+  window) by plain loops, and `sampling`, every field of
+  `ReplicaSampling` from its definition.
 
 ### [`outputs.py`](outputs.py): reading what the tool wrote
 
@@ -243,8 +252,9 @@ would, but inside the test process, so the figures can be inspected afterwards:
 |---|---|---|
 | [`test_harness.py`](test_harness.py) | 22 | **The tooling itself**, before anything is judged against it: see below. |
 | [`test_audit_units.py`](test_audit_units.py) | 105 | **The science at function level**, on in-memory data: see below. |
+| [`test_audit_sampling.py`](test_audit_sampling.py) | 14 | **Sampling inside one replica** (`constant_ph_utils.sampling`) at function level: see below. |
 | [`test_audit_cli.py`](test_audit_cli.py) | 31 | **End to end on synthetic systems**: see below. |
-| [`test_audit_golden.py`](test_audit_golden.py) (`slow`) | 5 | **The reference system** `reference_data/GTR1I_IF_cph6/` (GTR1/NPF2.10 at pH 6: 85 coordinates, 77 sites, three replicas of ~564, ~404 and ~512 ns every 100 ps; see [`reference_data/README.md`](reference_data/README.md)): see below. |
+| [`test_audit_golden.py`](test_audit_golden.py) (`slow`) | 6 | **The reference system** `reference_data/GTR1I_IF_cph6/` (GTR1/NPF2.10 at pH 6: 85 coordinates, 77 sites, three replicas of ~564, ~404 and ~512 ns every 100 ps; see [`reference_data/README.md`](reference_data/README.md)): see below. |
 | [`test_findings_loading.py`](test_findings_loading.py) | 8 | **Regression tests** for the input-reading bugs F02–F07 and F53, all fixed (they started as `known_bug` specs: see [Known bugs](#known-bugs)). |
 | [`test_findings_multichain.py`](test_findings_multichain.py) | 12 | **Regression tests** for the multi-chain bugs F09–F16, F20, F32 and C01, all fixed. |
 | [`test_findings_histidine_stats.py`](test_findings_histidine_stats.py) | 5 | **Regression tests** for the histidine and statistics bugs F17–F19 and F25, all fixed. |
@@ -305,9 +315,28 @@ would, but inside the test process, so the figures can be inspected afterwards:
   missing from some chains, chains not listed, ties and invalid chain lists;
 - residue labels, including Amber's `ASHT`, `GLHT` and `HIPT` (Asp, Glu, His);
 - the package layout: each module imports only the modules before it
-  (`inputs` → `residues` → `protonation` → `stats` → `export` → `plotting` →
-  `cli`), and the analysis modules never import matplotlib;
+  (`inputs` → `residues` → `protonation` → `sampling` → `stats` → `export` →
+  `plotting` → `cli`), and the analysis modules never import matplotlib;
 - the coordinate-based functions of 0.1, deprecated in 0.2, are gone.
+
+**`test_audit_sampling.py`** checks, through `constant_ph_utils.sampling`:
+- hand-worked cases: states, changes skipping unassigned frames, the start
+  state from the first assigned frame, time in each state with the last state
+  carried, the longest stay, the halves; strict thresholds; a histidine's
+  tautomer changes counted apart, and two states on unassigned; nothing
+  defined without an assigned frame, and no τ without a change;
+- changes at 100 ps: equal to all frames at 100-ps output, none for 50-ps
+  stays at 1-ps output, undefined for 200-ps output;
+- τ converted with the time per assigned frame (every other frame unassigned);
+- τ of two-state Markov chains and of an AR(1) process, whose τ is known
+  exactly: within the sampling error over 1000 τ, biased low over 10 τ; a long
+  Markov series marked reliable; a slow hidden conformational mode giving a τ
+  over 20 times that of the flips, or a τ marked not reliable;
+- the FFT autocovariance, Geyer's sequences and Sokal's window equal to the
+  direct definitions of the reference;
+- every field equal to the reference on three synthetic replicas with memory
+  (`markov_tau`) and unassigned frames at 2 ps;
+- `group_sampling` as replicas × chains, with None as NaN and flags as 1/0.
 
 **`test_audit_cli.py`** checks that:
 - all outputs are written, the bar charts with their y axis labelled
@@ -360,7 +389,8 @@ would, but inside the test process, so the figures can be inspected afterwards:
 
 **`test_audit_golden.py`** runs the CLI on the reference system and checks that
 fractions, SE, running averages and convergence equal the reference computed from
-the raw XVG files, for every site.
+the raw XVG files, for every site; and that every field of the sampling of
+every site in every replica equals the reference.
 
 ## Known bugs
 

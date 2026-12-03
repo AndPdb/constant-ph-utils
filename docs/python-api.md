@@ -20,6 +20,7 @@ from constant_ph_utils.plotting import PlotOptions, plot_protonation_fraction
 | `constant_ph_utils.inputs` | Reading the XVG files and `lambdareference.dat`. |
 | `constant_ph_utils.residues` | Titratable sites, and the residue groups across chains. |
 | `constant_ph_utils.protonation` | The protonation state of each frame (eqs 18–19), and the protonated fraction of a site. |
+| `constant_ph_utils.sampling` | How each site is sampled inside one replica: changes of state, dwell times, autocorrelation time. |
 | `constant_ph_utils.stats` | Statistics over replicas, the chain-difference test, convergence. |
 | `constant_ph_utils.export` | Everything written to disk except figures: replica labels, the tables behind the figures, CSV and NPZ writers. |
 | `constant_ph_utils.plotting` | The figures: `replica`, `convergence` and `bars`, with the shared `style`. |
@@ -137,6 +138,40 @@ the three-state histidines written by phbuilder: CHARMM36 and Amber ff14SB.
 
 The thresholds are the constants `PROTONATED_BELOW = 0.2` and
 `DEPROTONATED_ABOVE = 0.8`.
+
+### `sampling`: sampling inside one replica
+
+Diagnostics of how each site moves between its states in one replica, over
+the frames of an `XVGData` (after `begin_ps`); they are not error bars (see
+[Sampling inside one replica](reference-manual/protonation-states.md#sampling-inside-one-replica)).
+
+| Function | Description |
+|---|---|
+| `site_states(site, xvg_data)` | The state of each frame as an int8 array: 1 protonated, 0 deprotonated, −1 unassigned (for a histidine, state 1 on, one of states 2..k on, or neither). |
+| `integrated_autocorrelation_time(x, window=5.0)` | τ = ½ + Σ ρ(t) of a series, in frames, as a pair: Geyer's initial positive and monotone sequence estimate, and Sokal's automatic-window estimate with c = `window`. Both NaN for a constant series. |
+| `replica_sampling(site, xvg_data)` | The `ReplicaSampling` of a site in one replica. |
+| `group_sampling(group, replicas)` | The `GroupSampling` of a residue group: one `ReplicaSampling` per replica and chain. |
+
+`ReplicaSampling` holds, for one site in one replica (None or NaN where a
+value does not apply):
+
+| Attribute | Contents |
+|---|---|
+| `n_frames`, `n_assigned`, `unassigned_share` | Frames analysed, frames assigned to a state, and the share of the others |
+| `dt_ps`, `window_ns` | Output interval, and the time the frames cover (`n_frames` · `dt_ps`) |
+| `start_state` | State of the first assigned frame (1 or 0) |
+| `transitions` | Changes of protonation state between consecutive assigned frames (a histidine: state 1 against states 2..k) |
+| `transitions_100ps` | The same over the frames at every 100 ps; None when λ was written less often |
+| `tautomer_transitions` | A histidine's changes between neutral states; None for other residues |
+| `time_protonated_ns`, `time_deprotonated_ns`, `longest_dwell_share` | Time in each state and the longest stay as a share of the frames, the last state kept through unassigned frames |
+| `proton_first_half`, `proton_second_half` | Protonated fraction of each half of the frames |
+| `tau_ns`, `n_eff_tau` | Geyer's τ of the state over the assigned frames, in ns with the time per assigned frame, and n_assigned / (2τ); NaN when the state never changes |
+| `tau_reliable` | False when the assigned frames span fewer than `RELIABLE_SPAN_TAU` (50) τ or Geyer's τ is more than `SLOW_TAIL_RATIO` (2) times Sokal's; None without τ |
+
+`GroupSampling` has `chains`, `per_replica[r][c]` and `array(name)`, which
+gives a field as a (replicas, chains) float array (None as NaN, flags as 1.0
+or 0.0). The constants are `SOKAL_WINDOW = 5.0`, `RELIABLE_SPAN_TAU = 50`,
+`SLOW_TAIL_RATIO = 2.0` and `THINNED_SPACING_PS = 100.0`.
 
 ### `stats`: statistics over replicas
 

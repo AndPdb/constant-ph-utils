@@ -8,6 +8,7 @@ independent reference implementation computed from the raw XVG files.
 import numpy as np
 import pytest
 
+import constant_ph_utils as cph
 from tests import reference as ref
 from tests.conftest import REFERENCE_DATA
 from tests.outputs import find, read_fractions, read_series
@@ -66,3 +67,35 @@ def test_convergence_matches_the_reference(golden, oracle):
         both = n[frames] == len(REPLICAS)
         np.testing.assert_allclose(df["proton_avg"][both], mean[frames][both], rtol=RTOL)
         np.testing.assert_allclose(df["proton_se"][both], se[frames][both], rtol=RTOL, atol=1e-15)
+
+
+def test_sampling_matches_the_reference():
+    """
+    Every field of the sampling of every site in every replica equals the
+    independent reference, computed from the raw XVG files.
+    """
+    table_path = SYSTEM / "lambdareference.dat"
+    table = ref.read_table(table_path)
+    sites = {(s.chain, s.resname, s.resid): s
+             for s in cph.build_sites(cph.read_lambda_reference(str(table_path)))}
+    titrating = unreliable = 0
+    for rep, folder in REPLICAS.items():
+        arrays = {row["coord"]: ref.read_xvg(folder / row["file"]) for row in table}
+        time = list(arrays[table[0]["coord"]][:, 0])
+        lam = {c: a[:, 1] for c, a in arrays.items()}
+        data = cph.XVGData(str(folder), lambda_coords=list(lam), num_threads=4,
+                           filenames={row["coord"]: row["file"] for row in table})
+        for site in ref.sites(table):
+            key = (site["chain"], site["resname"], site["resid"])
+            got = cph.replica_sampling(sites[key], data)
+            expected = ref.sampling(site, lam, time)
+            for name in cph.sampling.FIELDS:
+                g, e = getattr(got, name), expected[name]
+                if e is None or isinstance(e, bool):
+                    assert g is e, (rep, key, name, g, e)
+                else:
+                    assert g == pytest.approx(e, rel=1e-10, nan_ok=True), (rep, key, name, g, e)
+            titrating += got.transitions > 0
+            unreliable += got.tau_reliable is False
+    assert titrating and unreliable                     # both cases occur in the bundled data
+

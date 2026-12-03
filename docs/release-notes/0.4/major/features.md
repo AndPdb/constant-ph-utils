@@ -19,3 +19,23 @@ Choose T from the running averages; the
 explains why the tool does not choose it for you. A `--begin` beyond the end
 of a replica stops the run before anything is loaded. Without `--begin`, or
 with `--begin 0`, every result is unchanged.
+
+## How each site is sampled inside one replica
+
+The new module `constant_ph_utils.sampling` describes how a site moves
+between its states in one replica: the state of each frame, the changes of
+state (also counted at a common 100 ps, since their number depends on how
+often λ was written; a histidine's tautomer changes apart), the time in each
+state and the longest stay, the fraction in each half of the replica, and
+the memory of the protonation state, its integrated autocorrelation time τ
+(Geyer's estimator), with a flag when τ is not reliable. These are
+diagnostics, not error bars: τ is a lower bound of the true memory, because
+a replica cannot show processes slower than itself (see
+[Sampling inside one replica](../../../reference-manual/protonation-states.md#sampling-inside-one-replica)).
+In the bundled system, Glu473 remembers its state for about 54 ns in replica
+MD3, and τ is marked not reliable in 12 of the 92 replica series of sites that
+change state.
+
+`cph-analysis` does not write them yet: they are available from the Python
+API.
+

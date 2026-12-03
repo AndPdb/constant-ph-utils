@@ -78,3 +78,67 @@ The running-average and convergence plots show the running protonated fraction:
 at each frame, the fraction of the assigned frames from the start of the
 replica up to that frame. It is undefined until the first assigned frame, and
 its last value is the replica's protonated fraction.
+
+## Sampling inside one replica
+
+How a site moves between its states inside one replica says whether its
+fraction can be trusted, but not how precise it is: the uncertainty is the
+standard error over replicas ([Statistics](statistics.md)). The Python API
+describes the sampling of a site in one replica with `replica_sampling` (see
+the [Python API](../python-api.md#sampling-sampling-inside-one-replica)),
+over the frames analysed (after `--begin`):
+
+- **The state of each frame**: protonated, deprotonated or unassigned, as
+  above; for a histidine, state 1 against states 2 and 3.
+- **Changes of state** between consecutive assigned frames. Unassigned frames
+  are skipped, so a site that leaves a state and returns without reaching
+  the other is not counted. A histidine's changes between its two neutral
+  states, which leave the protonated fraction unchanged, are counted apart.
+  The number depends on how often λ was written: frequent output catches
+  brief crossings that 100-ps output misses. The changes are therefore also
+  counted over the frames at every 100 ps, so that replicas written at
+  different intervals compare.
+- **Time in each state and the longest stay**, keeping the last state through
+  unassigned frames, and the **fraction in each half** of the replica.
+- **The memory τ of the protonation state.**
+
+"The autocorrelation of λ" can mean two different things. λ fluctuates
+inside its well and forgets that wiggle within picoseconds, which says
+nothing about protonation: for a site that never changes state, it would
+count every frame as an independent sample. What matters is how long the
+site remembers whether it is protonated: here, the integrated autocorrelation
+time τ of the state (1 protonated, 0 deprotonated) over the assigned frames,
+
+τ = ½ + Σ<sub>t≥1</sub> ρ(t),  N<sub>eff</sub> = N / (2τ),
+
+so that N frames hold about N<sub>eff</sub> independent samples (2τ is the
+statistical inefficiency of Chodera, 2016). τ is estimated with Geyer's
+(1992) initial positive and initial monotone sequence estimators, and
+converted to ns with the time per assigned frame, so that unassigned frames do
+not shorten it. In the bundled system, for the sites that change state at
+least ten times in a replica, half of the values lie between 0.09 and 4 ns;
+Glu473 in replica MD3 reaches 54 ns.
+
+**τ is a lower bound of the true memory.** It sees only what the replica
+samples. A site that flips quickly but is mostly protonated in one
+conformation and mostly deprotonated in another, between which the protein
+moves rarely, has a fraction set by those rare moves, which no number of
+flips can average out. As Hayes et al. (2017) put it, "fluctuations in
+alchemical λ space cannot become statistically independent until barrier
+crossing occurs, though slower dynamics in the environment may further limit
+independence". Only replicas that differ in these slow processes reveal them.
+
+τ is also fragile: it is biased low when the replica spans few τ (in
+simulated two-state series, the median estimate is 0.56 of the true τ over
+10 τ, 0.87 over 50 τ and 0.91 over 100 τ), and a slow tail of the
+autocorrelation can be cut off. τ is therefore marked **not reliable** when the assigned frames span
+fewer than 50 τ, or when Geyer's τ exceeds twice the value of Sokal's
+automatic window (Sokal, 1997; Madras & Sokal, 1988), which cuts a slow tail
+off. A site that never changes state has no τ: its series carries no
+information on its memory. τ is not taken as the first zero of the
+autocorrelation function either, a rule that, in the words of Huang, Harris &
+Shen (2018), "worked well for most residues, but not so for residues that
+have S values that are not converged".
+
+The [references](README.md#references) list the sources.
+

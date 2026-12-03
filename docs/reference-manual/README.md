@@ -5,7 +5,7 @@ uncertainties.
 
 | Page | Contents |
 |---|---|
-| [Protonation states](protonation-states.md) | How each frame is classified, for single-site residues and histidines; the protonated fraction of a replica and its running fraction. |
+| [Protonation states](protonation-states.md) | How each frame is classified, for single-site residues and histidines; the protonated fraction of a replica and its running fraction; how a site is sampled inside one replica. |
 | [Statistics over replicas](statistics.md) | Mean, standard error, degrees of freedom and 95 % interval over replicas; chains of a homomer; the chain-difference test; the convergence curves; discarding the start of each replica. |
 
 ## References
@@ -46,6 +46,39 @@ reviewed in:
    the equilibrated region and the time required for convergence",
    *J. Chem. Phys.* **120**, 2618–2628 (2004),
    [doi:10.1063/1.1638996](https://doi.org/10.1063/1.1638996).
+
+The sampling of a site inside one replica (`constant_ph_utils.sampling`) uses
+the autocorrelation-time estimators of:
+
+7. C. J. Geyer,
+   "Practical Markov Chain Monte Carlo",
+   *Stat. Sci.* **7**, 473–483 (1992),
+   [doi:10.1214/ss/1177011137](https://doi.org/10.1214/ss/1177011137).
+8. A. D. Sokal,
+   "Monte Carlo Methods in Statistical Mechanics: Foundations and New
+   Algorithms", in *Functional Integration*, NATO ASI Series B **361**,
+   131–192 (Springer, 1997),
+   [doi:10.1007/978-1-4899-0319-8_6](https://doi.org/10.1007/978-1-4899-0319-8_6).
+9. N. Madras and A. D. Sokal,
+   "The pivot algorithm: A highly efficient Monte Carlo method for the
+   self-avoiding walk",
+   *J. Stat. Phys.* **50**, 109–186 (1988),
+   [doi:10.1007/BF01022990](https://doi.org/10.1007/BF01022990).
+
+and draws on the λ-dynamics literature for what it can and cannot show:
+
+10. R. L. Hayes, K. A. Armacost, J. Z. Vilseck and C. L. Brooks III,
+    "Adaptive Landscape Flattening Accelerates Sampling of Alchemical Space
+    in Multisite λ Dynamics",
+    *J. Phys. Chem. B* **121**, 3626–3635 (2017),
+    [doi:10.1021/acs.jpcb.6b09656](https://doi.org/10.1021/acs.jpcb.6b09656).
+11. Y. Huang, R. C. Harris and J. Shen,
+    "Generalized Born Based Continuous Constant pH Molecular Dynamics in
+    Amber: Implementation, Benchmarking and Analysis",
+    *J. Chem. Inf. Model.* **58**, 1372–1383 (2018),
+    [doi:10.1021/acs.jcim.8b00227](https://doi.org/10.1021/acs.jcim.8b00227).
+
+The statistical inefficiency 2τ is that of Chodera (2016), reference 4.
 
 The [test suite](../../tests/README.md) checks every number the tool writes
 against a separate implementation of these rules.

@@ -66,3 +66,13 @@ reads the times of the first and last data rows of an XVG file without
 loading it, and `xvg_path(analysis_dir, coord_id, filenames=None)` gives the
 file `XVGData` reads for a coordinate.
 
+## The `sampling` module
+
+`constant_ph_utils.sampling`, between `protonation` and `stats`, adds
+`site_states`, `integrated_autocorrelation_time`, `replica_sampling` (a
+`ReplicaSampling` per site and replica), `group_sampling` (a `GroupSampling`
+per residue group, replicas × chains) and the constants `SOKAL_WINDOW`,
+`RELIABLE_SPAN_TAU`, `SLOW_TAIL_RATIO` and `THINNED_SPACING_PS`; all are
+importable from `constant_ph_utils`. See the
+[Python API](../../../python-api.md#sampling-sampling-inside-one-replica).
+

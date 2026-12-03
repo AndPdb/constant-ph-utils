@@ -672,8 +672,8 @@ def test_convergence_counts_from_the_start_of_each_replica(tmp_path):
 # ---------------------------------------------------------- package layout ---
 
 #: Each module may import only modules of a lower rank: dependencies point one way.
-MODULE_RANK = {"inputs": 0, "residues": 1, "protonation": 2, "stats": 3, "export": 4,
-               "plotting.style": 6, "plotting.replica": 7,
+MODULE_RANK = {"inputs": 0, "residues": 1, "protonation": 2, "sampling": 3, "stats": 4,
+               "export": 5, "plotting.style": 6, "plotting.replica": 7,
                "plotting.convergence": 7, "plotting.bars": 7, "plotting": 8, "cli": 9}
 
 
@@ -696,7 +696,7 @@ def _package_imports(path, package_dir):
 
 def test_modules_depend_only_on_earlier_ones():
     """
-    inputs -> residues -> protonation -> stats -> export -> plotting -> cli:
+    inputs -> residues -> protonation -> sampling -> stats -> export -> plotting -> cli:
     a module imports only modules before it, and the analysis modules never
     import matplotlib.
     """

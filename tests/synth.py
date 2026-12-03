@@ -23,6 +23,10 @@ are covered. The three histidine coordinates always sum to 1.
 Optionally, every site starts with a block of frames all in one state (an
 "equilibration prefix", for --begin), and each replica starts at its own time.
 The truth is the fraction of the frames after the prefix.
+
+With ``markov_tau``, the states are not shuffled but follow a two-state Markov
+chain with that integrated autocorrelation time (in frames), as a site that
+remembers its state; the truth is then the fraction of the states drawn.
 """
 
 from dataclasses import dataclass, field
@@ -92,7 +96,8 @@ def generate(rows: Sequence[Row], replicas: Sequence[str] = ("MD1", "MD2", "MD3"
              frac: Optional[Callable[[int, str, int], Optional[float]]] = None,
              unassigned: float = 0.1, seed: int = 0,
              t_start: Optional[Sequence[float]] = None, prefix_frames: int = 0,
-             prefix_state: str = "deprotonated") -> SynthData:
+             prefix_state: str = "deprotonated",
+             markov_tau: Optional[float] = None) -> SynthData:
     """
     Build a synthetic system in memory.
 
@@ -108,6 +113,11 @@ def generate(rows: Sequence[Row], replicas: Sequence[str] = ("MD1", "MD2", "MD3"
         prefix_frames: frames added before the others, all in ``prefix_state``
             ('protonated' or 'deprotonated') for every site; not in the truth.
             0 (the default) generates exactly the data of earlier versions.
+        markov_tau: if given, the protonated and deprotonated frames follow a
+            two-state Markov chain with stationary fraction p and integrated
+            autocorrelation time ``markov_tau`` frames (lag-1 correlation
+            r = (2τ - 1) / (2τ + 1)), and ``n_un`` frames at random positions
+            are unassigned; default: shuffled blocks, as in earlier versions.
     """
     rng = np.random.default_rng(seed)
     data = SynthData(rows=list(rows), replicas=list(replicas), time={}, lam={}, truth={})
@@ -121,12 +131,15 @@ def generate(rows: Sequence[Row], replicas: Sequence[str] = ("MD1", "MD2", "MD3"
             p = frac(s, chain, r) if frac is not None else float(rng.uniform(0.05, 0.95))
             n_un = nf if p is None else int(round(unassigned * nf))
             n_as = nf - n_un
-            n_p = 0 if p is None else int(round(p * n_as))
-            n_d = n_as - n_p
-            data.truth[(s, chain, rep)] = n_p / (n_p + n_d) if n_as else float("nan")
+            if markov_tau is None or p is None:
+                n_p = 0 if p is None else int(round(p * n_as))
+                block = np.array([1] * n_p + [2] * (n_as - n_p) + [0] * n_un)  # 1 prot, 2 deprot, 0 unassigned
+                rng.shuffle(block)
+            else:
+                block = _markov_block(rng, nf, p, n_un, markov_tau)
+            n_p, n_d = int(np.sum(block == 1)), int(np.sum(block == 2))
+            data.truth[(s, chain, rep)] = n_p / (n_p + n_d) if n_p + n_d else float("nan")
 
-            block = np.array([1] * n_p + [2] * n_d + [0] * n_un)     # 1 prot, 2 deprot, 0 unassigned
-            rng.shuffle(block)
             lams = _lambdas(block, k, rng)
             if prefix_frames:            # drawn after the rest: the default data are unchanged
                 state = {"protonated": 1, "deprotonated": 2}[prefix_state]
@@ -180,6 +193,25 @@ def make_fixture(root, rows: Sequence[Row], header: str = "coord#", blank_chain:
     """``write(generate(rows, **gen), root, ...)``."""
     return write(generate(rows, **gen), root, header=header, blank_chain=blank_chain,
                  layout=layout, table_tail=table_tail, file_prefix=file_prefix)
+
+
+def _markov_block(rng, nf: int, p: float, n_un: int, tau: float) -> np.ndarray:
+    """
+    States 1 (protonated) / 2 (deprotonated) of a two-state Markov chain with
+    stationary fraction p and τ = (1 + r) / (2 (1 - r)) frames, r = 1 - a - b
+    (a = P(1 -> 2), b = P(2 -> 1)); then n_un frames at random set to 0.
+    """
+    r = (2.0 * tau - 1.0) / (2.0 * tau + 1.0)
+    leave = {1: (1.0 - r) * (1.0 - p), 2: (1.0 - r) * p}
+    u = rng.random(nf)
+    state = 1 if rng.random() < p else 2
+    block = np.empty(nf, dtype=int)
+    for i in range(nf):
+        block[i] = state
+        if u[i] < leave[state]:
+            state = 3 - state
+    block[rng.choice(nf, n_un, replace=False)] = 0
+    return block
 
 
 def _noise(rng, shape, scale=0.02):

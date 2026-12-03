@@ -244,3 +244,121 @@ def analyse(table_path, replica_dirs: Dict[str, Path], begin_ps: float = 0.0) ->
         keep = time - time[0] >= begin_ps - 1e-6
         lam_by_rep[label] = {coord: a[keep, 1] for coord, a in arrays.items()}
     return analyse_arrays(table, lam_by_rep)
+
+
+# --------------------------------------------------- sampling in one replica ---
+# Written from the definitions, sharing nothing with constant_ph_utils.sampling:
+# the autocovariance by direct sums (np.correlate, not FFT), the estimators and
+# every count by plain loops.
+
+def states(site: dict, lam: Dict[int, np.ndarray]) -> List[int]:
+    """Per frame: 1 protonated, 0 deprotonated, -1 unassigned (eqs 18-19)."""
+    prot, deprot = frame_counts(site, lam)
+    return [1 if p == 1 and d == 0 else 0 if p == 0 and d == 1 else -1
+            for p, d in zip(prot, deprot)]
+
+
+def tautomers(site: dict, lam: Dict[int, np.ndarray]) -> List[int]:
+    """Per frame: the neutral histidine state on (2..k), 0 otherwise."""
+    st = states(site, lam)
+    out = []
+    for i, s in enumerate(st):
+        on = [k for k, c in enumerate(site["coords"][1:], start=2) if lam[c][i] > DEPROT_ABOVE]
+        out.append(on[0] if s == 0 else 0)
+    return out
+
+
+def autocovariance(x: Sequence[float]) -> np.ndarray:
+    """γ(t) = (1/n) Σ_{i<n-t} (x_i - x̄)(x_{i+t} - x̄), by direct sums."""
+    d = np.asarray(x, dtype=float) - float(np.mean(x))
+    return np.correlate(d, d, mode="full")[len(d) - 1:] / len(d)
+
+
+def tau_geyer(x: Sequence[float]) -> float:
+    """
+    Geyer (1992): Γ_m = ρ(2m) + ρ(2m+1) summed while positive, made
+    non-increasing; τ = -1/2 + Σ Γ_m (NaN if constant or not positive).
+    """
+    if len(x) < 2 or len(set(x)) == 1:
+        return float("nan")
+    gamma = autocovariance(x)
+    rho = gamma / gamma[0]
+    total, last = 0.0, float("inf")
+    for m in range(len(x) // 2):
+        g = rho[2 * m] + rho[2 * m + 1]
+        if g <= 0:
+            break
+        last = min(last, g)
+        total += last
+    tau = -0.5 + total
+    return tau if tau > 0 else float("nan")
+
+
+def tau_sokal(x: Sequence[float], c: float = 5.0) -> float:
+    """Sokal (1997): τ(M) = 1/2 + Σ_{t<=M} ρ(t) at the first M >= c τ(M)."""
+    if len(x) < 2 or len(set(x)) == 1:
+        return float("nan")
+    gamma = autocovariance(x)
+    tau = 0.5
+    for m in range(1, len(x)):
+        tau += gamma[m] / gamma[0]
+        if m >= c * tau:
+            return tau
+    return tau
+
+
+def sampling(site: dict, lam: Dict[int, np.ndarray], time: Sequence[float]) -> dict:
+    """The fields of constant_ph_utils.ReplicaSampling, from their definitions."""
+    st = states(site, lam)
+    n = len(st)
+    assigned = [s for s in st if s >= 0]
+    dt = (time[-1] - time[0]) / (n - 1) if n >= 2 else float("nan")
+
+    def changes(seq):
+        a = [s for s in seq if s >= 0]
+        return sum(1 for i in range(1, len(a)) if a[i] != a[i - 1])
+
+    thinned = None
+    if n < 2:
+        thinned = 0
+    elif dt <= 100.0 + 1e-6:
+        rows, mark = [], 0.0
+        for i, t in enumerate(time):
+            if t - time[0] >= mark - 1e-6:
+                rows.append(i)
+                while mark <= t - time[0] + 1e-6:
+                    mark += 100.0
+        thinned = changes([st[i] for i in rows])
+
+    taut = None
+    if len(site["coords"]) > 1:
+        tt = [t for t, s in zip(tautomers(site, lam), st) if s >= 0]
+        taut = sum(1 for i in range(1, len(tt)) if tt[i] and tt[i - 1] and tt[i] != tt[i - 1])
+
+    carried, last = [], -1
+    for s in st:
+        last = s if s >= 0 else last
+        carried.append(last)
+    kept = [c for c in carried if c >= 0]
+    longest = run = 0
+    for i, c in enumerate(kept):
+        run = run + 1 if i and c == kept[i - 1] else 1
+        longest = max(longest, run)
+
+    def frac(seq):
+        a = [s for s in seq if s >= 0]
+        return sum(a) / len(a) if a else float("nan")
+
+    tau = tau_geyer([float(s) for s in assigned])
+    sokal = tau_sokal([float(s) for s in assigned])
+    return dict(
+        n_frames=n, n_assigned=len(assigned),
+        unassigned_share=(n - len(assigned)) / n, dt_ps=dt, window_ns=n * dt / 1000,
+        start_state=assigned[0] if assigned else None,
+        transitions=changes(st), transitions_100ps=thinned, tautomer_transitions=taut,
+        time_protonated_ns=kept.count(1) * dt / 1000, time_deprotonated_ns=kept.count(0) * dt / 1000,
+        longest_dwell_share=longest / n if kept else float("nan"),
+        proton_first_half=frac(st[:n // 2]), proton_second_half=frac(st[n // 2:]),
+        tau_ns=tau * (n * dt / len(assigned)) / 1000 if assigned else float("nan"),
+        n_eff_tau=len(assigned) / (2 * tau) if assigned else float("nan"),
+        tau_reliable=(None if math.isnan(tau) else (len(assigned) >= 50 * tau and tau <= 2 * sokal)))

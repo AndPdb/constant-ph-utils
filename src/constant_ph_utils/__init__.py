@@ -9,6 +9,8 @@ modules, each depending only on those before it:
 - ``residues``: titratable sites and the residue groups across chains;
 - ``protonation``: the protonation state of each frame (eqs 18-19) and the
   protonated fraction of a site;
+- ``sampling``: how each site is sampled inside one replica (changes of
+  state, dwell times, autocorrelation time);
 - ``stats``: statistics over replicas and convergence;
 - ``export``: replica labels, the tables behind the figures, and the CSV
   and NPZ writers.
@@ -41,6 +43,9 @@ from .residues import (HISTIDINE_GROUPS, Site, build_sites, site_ids, ResidueGro
 from .protonation import (PROTONATED_BELOW, DEPROTONATED_ABOVE, calculate_fractions,
                           calculate_histidine_fractions, site_frame_counts, site_fraction,
                           site_running_avg, group_fractions)
+from .sampling import (SOKAL_WINDOW, RELIABLE_SPAN_TAU, SLOW_TAIL_RATIO, THINNED_SPACING_PS,
+                       site_states, integrated_autocorrelation_time, ReplicaSampling,
+                       replica_sampling, GroupSampling, group_sampling)
 from .stats import (avg_se, t_cdf, t_quantile, CHAIN_DIFF_MIN, GroupStats, fraction_stats,
                     group_stats, group_convergence, convergence_curves)
 from .export import (replica_labels, check_output_names, sampled_frames, running_avg_table,
@@ -54,6 +59,9 @@ __all__ = [
     "Site", "build_sites", "site_ids", "ResidueGroup", "chain_offsets", "build_groups",
     "PROTONATED_BELOW", "DEPROTONATED_ABOVE", "calculate_fractions", "calculate_histidine_fractions",
     "site_frame_counts", "site_fraction", "site_running_avg", "group_fractions",
+    "SOKAL_WINDOW", "RELIABLE_SPAN_TAU", "SLOW_TAIL_RATIO", "THINNED_SPACING_PS",
+    "site_states", "integrated_autocorrelation_time", "ReplicaSampling", "replica_sampling",
+    "GroupSampling", "group_sampling",
     "avg_se", "t_cdf", "t_quantile", "CHAIN_DIFF_MIN", "GroupStats", "fraction_stats",
     "group_stats", "group_convergence", "convergence_curves",
     "replica_labels", "check_output_names", "sampled_frames", "running_avg_table",
