@@ -1,7 +1,7 @@
 # constant-ph-utils runtime dependencies, to run it from a checkout without
 # installing the package (python run.py). Requires Python >= 3.10.
 # Installing the package (pip install .) installs them too: keep this file in
-# step with the dependencies in pyproject.toml.
+# step with the dependencies in pyproject.toml (a test checks it).
 #   pip install -r requirements.txt
 
 numpy>=1.23        # np.loadtxt max_rows ignores comment lines

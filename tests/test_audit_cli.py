@@ -446,16 +446,28 @@ def test_pyproject_command_and_version_resolve():
     assert getattr(importlib.import_module(module), name) == cph.__version__
 
 
-def test_requirements_txt_matches_pyproject():
+def test_requirement_files_match_pyproject():
     """
-    requirements.txt (for running from a checkout without installing) lists
-    the same requirements as pyproject.toml, which pip installs with the package.
+    requirements.txt (for running from a checkout without installing) and
+    environment.yml (the conda environment) list the same requirements as
+    pyproject.toml, which pip installs with the package.
     """
     tomllib = pytest.importorskip("tomllib")                  # Python >= 3.11
-    project = tomllib.loads((ROOT / "pyproject.toml").read_text())
-    lines = (line.split("#")[0].strip() for line in (ROOT / "requirements.txt").read_text().splitlines())
-    requirements = [line.replace(" ", "") for line in lines if line]
-    assert requirements == [req.replace(" ", "") for req in project["project"]["dependencies"]]
+    project = tomllib.loads((ROOT / "pyproject.toml").read_text())["project"]
+    expected = [req.replace(" ", "") for req in project["dependencies"]]
+
+    def entries(text):
+        """The lines of a requirement file, without comments and spaces."""
+        lines = (line.split("#")[0].replace(" ", "") for line in text.splitlines())
+        return [line for line in lines if line]
+
+    assert entries((ROOT / "requirements.txt").read_text()) == expected
+
+    # environment.yml: the "- name" lines after "dependencies:", but pip (which
+    # installs the package); conda-forge's matplotlib-base is matplotlib
+    conda = [line.lstrip("-").replace("matplotlib-base", "matplotlib") for line in
+             entries((ROOT / "environment.yml").read_text().split("dependencies:", 1)[1])]
+    assert [name for name in conda if name != "pip"] == ["python" + project["requires-python"], *expected]
 
 def test_analysis_api_does_not_load_matplotlib():
     """The analysis API imports without matplotlib; only constant_ph_utils.plotting needs it."""

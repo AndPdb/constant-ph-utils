@@ -11,5 +11,5 @@ then the wheel from it), installs the wheel and runs the `cph-analysis`
 command and the whole test suite against the installed copy, so a file
 missing from the package fails the check. The other test jobs install the
 package with pip, as the README describes, and pyflakes checks the code. A
-test checks that `requirements.txt` lists the same requirements as
-`pyproject.toml`.
+test checks that `requirements.txt` and `environment.yml` list the same
+requirements as `pyproject.toml`.
