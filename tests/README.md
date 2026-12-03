@@ -169,7 +169,9 @@ nothing from the tool. Its docstring states where each rule comes from:
   - `chain_difference` runs the paired chain test; `t975` gives Student's t
     (exact for 1 and 2 degrees of freedom, 4-decimal table values otherwise).
   - `convergence` gives the mean and SE across replicas frame by frame, skipping
-    replicas that are not yet defined, and also returns `n` per frame.
+    replicas that are not yet defined, and also returns `n` per frame;
+    `convergence_elapsed` aligns the replicas on the time elapsed since each
+    start instead, by plain loops.
 - **Whole system:** `analyse_arrays` (in memory) and `analyse` (from files) give, per
   `(chain, resname, resid)`: the replica fractions, cumulative series, mean, SE and `n`,
   and the fractions and mean with the cutoffs 0.1/0.9 (`log_odds_shift` gives the shift).
@@ -255,9 +257,9 @@ would, but inside the test process, so the figures can be inspected afterwards:
 | File | Tests | What it checks |
 |---|---|---|
 | [`test_harness.py`](test_harness.py) | 22 | **The tooling itself**, before anything is judged against it: see below. |
-| [`test_audit_units.py`](test_audit_units.py) | 107 | **The science at function level**, on in-memory data: see below. |
+| [`test_audit_units.py`](test_audit_units.py) | 109 | **The science at function level**, on in-memory data: see below. |
 | [`test_audit_sampling.py`](test_audit_sampling.py) | 25 | **Sampling inside one replica** (`constant_ph_utils.sampling`) and the sampling checks of each residue (`GroupStats`), at function level: see below. |
-| [`test_audit_cli.py`](test_audit_cli.py) | 41 | **End to end on synthetic systems**: see below. |
+| [`test_audit_cli.py`](test_audit_cli.py) | 42 | **End to end on synthetic systems**: see below. |
 | [`test_audit_golden.py`](test_audit_golden.py) (`slow`) | 9 | **The reference system** `reference_data/GTR1I_IF_cph6/` (GTR1/NPF2.10 at pH 6: 85 coordinates, 77 sites, three replicas of ~564, ~404 and ~512 ns every 100 ps; see [`reference_data/README.md`](reference_data/README.md)): see below. |
 | [`test_findings_loading.py`](test_findings_loading.py) | 8 | **Regression tests** for the input-reading bugs F02–F07 and F53, all fixed (they started as `known_bug` specs: see [Known bugs](#known-bugs)). |
 | [`test_findings_multichain.py`](test_findings_multichain.py) | 12 | **Regression tests** for the multi-chain bugs F09–F16, F20, F32 and C01, all fixed. |
@@ -317,7 +319,10 @@ would, but inside the test process, so the figures can be inspected afterwards:
   spacing and starting at different times; with `begin_ps`, convergence
   counting from each replica's start (curves starting at `begin_ps`, a replica
   left out before its first frame kept) and the `frame` columns giving rows of
-  the XVG files;
+  the XVG files; `ConvergenceCurve` unpacking as before, with each replica's
+  values at the points drawn averaging to `avg`, per chain too; a column per
+  replica in `convergence_table`, refused for a label named like a column or
+  for curves computed for other points;
 - which residues of a homomer are pooled (`build_groups`, `chain_offsets`):
   pairing by residue identity with per-chain numbering offsets, residues
   missing from some chains, chains not listed, ties and invalid chain lists;
@@ -362,7 +367,10 @@ would, but inside the test process, so the figures can be inspected afterwards:
   "Protonated fraction";
 - there is one CSV row per site, with per-replica fractions, mean and SE equal
   to the truth and the reference (rtol 1e-12);
-- time-series and convergence CSVs equal the reference;
+- time-series and convergence CSVs equal the reference, with each replica's
+  column of the convergence tables equal to its running fraction aligned on
+  elapsed time (`convergence_elapsed`), also for replicas of different
+  lengths, after `--begin`, and per chain;
 - every frame appears in the λ histograms;
 - the time axes are labelled in ns of simulated time at 1 ps output spacing;
 - Debug mode makes only the per-replica plots;

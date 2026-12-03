@@ -65,11 +65,19 @@ def test_running_avg_match_the_reference(golden, oracle, rep):
 
 
 def test_convergence_matches_the_reference(golden, oracle):
+    """
+    The convergence table equals the reference, and each replica's column its
+    running fraction (all replicas start at 0 ps and are written every
+    100 ps, so frame by frame).
+    """
     series = read_series(golden.cwd / "out/csv/protonation_convergence.csv")
     for (chain, resname, resid), site in oracle.items():
         df = find(series, resname, resid)
         mean, se, n = ref.convergence([site["cumulative"][r] for r in REPLICAS])
         frames = df["frame"].to_numpy()
+        for rep in REPLICAS:
+            np.testing.assert_allclose(df[rep], site["cumulative"][rep][frames], rtol=RTOL,
+                                       equal_nan=True)
         both = n[frames] == len(REPLICAS)
         np.testing.assert_allclose(df["proton_avg"][both], mean[frames][both], rtol=RTOL)
         np.testing.assert_allclose(df["proton_se"][both], se[frames][both], rtol=RTOL, atol=1e-15)

@@ -467,3 +467,25 @@ def analyse_sampling(table_path, replica_dirs: Dict[str, Path], begin_ps: float 
             key = (site["chain"], site["resname"], site["resid"])
             out.setdefault(key, {})[label] = sampling(site, lam, list(time[keep]))
     return out
+
+
+def convergence_elapsed(series: Dict[str, tuple]) -> tuple:
+    """
+    Running fractions of replicas aligned on elapsed time: ``series[label] =
+    (time since the replica's start, running fraction)``. The grid is the
+    elapsed time of the replica that ends first; each replica contributes its
+    value at its last frame at or before each time (NaN before its first
+    frame). Returns (grid, {label: values on the grid}), by plain loops.
+    """
+    ends = {label: t[-1] for label, (t, _) in series.items()}
+    first = min(ends, key=ends.get)
+    grid = series[first][0]
+    values = {}
+    for label, (t, f) in series.items():
+        out, j = [], -1
+        for g in grid:
+            while j + 1 < len(t) and t[j + 1] <= g + 1e-6:
+                j += 1
+            out.append(f[j] if j >= 0 else float("nan"))
+        values[label] = np.array(out)
+    return grid, values

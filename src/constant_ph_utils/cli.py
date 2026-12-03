@@ -370,7 +370,7 @@ def run(args):
         csv_views = ([False, True] if pooled else [False]) if CSV_OUTPUT else []
         for per_chain in dict.fromkeys(views + csv_views):
             suffix = "_chains" if per_chain else ""
-            curves = {g: convergence_curves(g, replicas, per_chain) for g in groups}
+            curves = {g: convergence_curves(g, replicas, per_chain, opts.max_points) for g in groups}
             if per_chain in views:
                 fig = plot_protonation_convergence(replicas, groups, opts, stats=stats,
                                                    per_chain=per_chain, curves=curves)
@@ -379,7 +379,7 @@ def run(args):
                 plt.close(fig)
             if per_chain in csv_views:
                 write_table(convergence_table(replicas, groups, per_chain, opts.max_points,
-                                              curves=curves),
+                                              curves=curves, labels=labels),
                             os.path.join(CSV_OUTPUT, f"protonation_convergence{suffix}.csv"))
 
         # ## Protonation fraction

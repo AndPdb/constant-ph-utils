@@ -11,7 +11,7 @@ from typing import Sequence
 
 import numpy as np
 
-from ..export import sampled_frames
+from ..stats import sampled_frames
 from ..protonation import site_running_avg
 from ..residues import Site
 from .style import PlotOptions, _finish, _grid, _panel_title, _spans_chains, _time_axis

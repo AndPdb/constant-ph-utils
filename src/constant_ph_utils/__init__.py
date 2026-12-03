@@ -48,8 +48,9 @@ from .sampling import (SOKAL_WINDOW, RELIABLE_SPAN_TAU, SLOW_TAIL_RATIO, THINNED
                        replica_sampling, GroupSampling, group_sampling)
 from .stats import (avg_se, t_cdf, t_quantile, CHAIN_DIFF_MIN, FEW_SAMPLES, UNASSIGNED_MAX,
                     SLOW_MODES_LEVEL, GroupStats, fraction_stats,
-                    group_stats, group_convergence, convergence_curves)
-from .export import (replica_labels, check_output_names, sampled_frames, running_avg_table,
+                    group_stats, group_convergence, ConvergenceCurve, convergence_curves,
+                    sampled_frames)
+from .export import (replica_labels, check_output_names, running_avg_table,
                      convergence_table, fraction_tables, write_table, save_running_avg_npz,
                      save_fraction_npz)
 
@@ -65,7 +66,7 @@ __all__ = [
     "GroupSampling", "group_sampling",
     "avg_se", "t_cdf", "t_quantile", "CHAIN_DIFF_MIN", "FEW_SAMPLES", "UNASSIGNED_MAX",
     "SLOW_MODES_LEVEL", "GroupStats", "fraction_stats",
-    "group_stats", "group_convergence", "convergence_curves",
+    "group_stats", "group_convergence", "ConvergenceCurve", "convergence_curves",
     "replica_labels", "check_output_names", "sampled_frames", "running_avg_table",
     "convergence_table",
     "fraction_tables", "write_table", "save_running_avg_npz", "save_fraction_npz",

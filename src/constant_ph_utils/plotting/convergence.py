@@ -11,10 +11,9 @@ from typing import List, Sequence
 import matplotlib.pyplot as plt
 import numpy as np
 
-from ..export import sampled_frames
 from ..inputs import XVGData
 from ..residues import ResidueGroup
-from ..stats import convergence_curves, group_stats
+from ..stats import convergence_curves, group_stats, sampled_frames
 from .style import (SUBTITLE_TOP, PlotOptions, _chain_colors, _chain_legend, _chains_of,
                     _finish, _grid, _group_name, _panel_title, _stats_note, _time_axis)
 
@@ -81,7 +80,7 @@ def plot_protonation_convergence(replicas: List[XVGData], groups: Sequence[Resid
     all_chains = _chains_of(groups)
     colors = _chain_colors(groups)
     if curves is None:
-        curves = {g: convergence_curves(g, replicas, per_chain) for g in groups}
+        curves = {g: convergence_curves(g, replicas, per_chain, opts.max_points) for g in groups}
     for ax, group in zip(axes, groups):
         ax.set_title(_group_name(group, opts.single_letter, all_chains)
                      if opts.quality == "Publication"
@@ -120,7 +119,7 @@ def single_residue_convergence(group: ResidueGroup, replicas: List[XVGData],
     if stats is None:
         stats = group_stats(group, replicas)
     fig, ax = plt.subplots()
-    _draw_convergence(ax, group, convergence_curves(group, replicas, per_chain), stats,
+    _draw_convergence(ax, group, convergence_curves(group, replicas, per_chain, max_points), stats,
                       max_points, _chain_colors([group]), label=name)
     if per_chain:
         ax.plot([], [], color="0.3", linestyle="--", linewidth=0.8,

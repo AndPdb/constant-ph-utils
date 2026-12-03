@@ -115,3 +115,12 @@ odds from `proton_avg`; the NPZ files hold them as
 `res_proton_avg_cutoffs_01_09` and `cutoff_shift`. See
 [Output files](../../../user-guide/output-files.md#sampling-checks).
 
+## Each replica in the convergence tables
+
+`protonation_convergence.csv` and `protonation_convergence_chains.csv` gain
+one column per replica, named after it: that replica's running protonated
+fraction at each time (with `--chains`, the average of its chains, or the
+chain of `site_chain`), whose average over replicas is `proton_avg`. With
+three replicas the ± SE band is a 58 % interval; the replicas themselves
+show which one stands apart. The other columns are unchanged.
+

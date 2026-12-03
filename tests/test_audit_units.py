@@ -677,6 +677,57 @@ def test_convergence_on_elapsed_time():
     assert list(n) == [3] * 7
 
 
+def test_convergence_curves_keep_each_replica():
+    """
+    convergence_curves gives ConvergenceCurve objects that unpack as the five
+    values of 0.3 (chain, time, avg, se, n), and hold each replica's running
+    fraction at the points drawn (sampled_frames): the three replicas of
+    test_convergence_on_elapsed_time, on the elapsed times of the shortest,
+    average to avg. Per chain, each curve has its chain's values.
+    """
+    site = cph.Site(0, "A", 10, "ASPT", (1,))
+    group = cph.ResidueGroup("ASPT", 10, (site,))
+    lam1 = np.array([0.0, 1.0, 0.0, 0.0, 1.0, 1.0, 0.0])
+    lam2 = np.array([1.0, 0.0, 0.0, 1.0, 0.0])
+    lam3 = np.array([0.0, 0.0, 1.0, 1.0, 1.0, 0.0, 1.0, 0.0, 0.0])
+    reps = [{1: np.column_stack([np.arange(7.0), lam1])},
+            {1: np.column_stack([100.0 + 2.0 * np.arange(5), lam2])},
+            {1: np.column_stack([20.0 + np.arange(9), lam3])}]
+    (curve,) = cph.convergence_curves(group, reps, max_points=3)
+    chain, time, avg, se, n = curve
+    assert isinstance(curve, cph.ConvergenceCurve) and chain is None and curve.n_replicas is n
+    assert list(curve.points) == list(cph.sampled_frames(7, 3)) == [0, 2, 4, 6]
+    expected = np.vstack([_running(lam1), _running(lam2)[[0, 0, 1, 1, 2, 2, 3]], _running(lam3)[:7]])
+    np.testing.assert_allclose(curve.replica_values, expected[:, curve.points], rtol=1e-12)
+    np.testing.assert_allclose(np.mean(curve.replica_values, axis=0), avg[curve.points], rtol=1e-12)
+
+    dimer = cph.ResidueGroup("ASPT", 10, (site, cph.Site(1, "B", 10, "ASPT", (2,))))
+    reps = [{1: r[1], 2: np.column_stack([r[1][:, 0], 1.0 - r[1][:, 1]])} for r in reps]
+    a, b = cph.convergence_curves(dimer, reps, per_chain=True, max_points=3)
+    assert (a.chain, b.chain) == ("A", "B")
+    np.testing.assert_allclose(a.replica_values + b.replica_values, 1.0, rtol=1e-12)
+
+
+def test_convergence_table_has_a_column_per_replica():
+    """
+    convergence_table(labels=...) adds each replica's values; a label named
+    like a column, or curves computed for other points, are refused.
+    """
+    site = cph.Site(0, "A", 10, "ASPT", (1,))
+    group = cph.ResidueGroup("ASPT", 10, (site,))
+    rng = np.random.default_rng(3)
+    reps = [{1: np.column_stack([np.arange(50.0), rng.choice([0.05, 0.95], 50)])} for _ in range(3)]
+    table = cph.convergence_table(reps, [group], max_points=10, labels=["MD1", "MD2", "MD3"])
+    assert list(table.columns[-4:]) == ["n_replicas", "MD1", "MD2", "MD3"]
+    np.testing.assert_allclose(table[["MD1", "MD2", "MD3"]].mean(axis=1), table["proton_avg"], rtol=1e-12)
+    with pytest.raises(ValueError, match="'time_ps'"):
+        cph.convergence_table(reps, [group], labels=["time_ps", "MD2", "MD3"])
+    curves = {group: cph.convergence_curves(group, reps, max_points=10)}
+    with pytest.raises(ValueError, match="other points"):
+        cph.convergence_table(reps, [group], max_points=20, curves=curves, labels=["MD1", "MD2", "MD3"])
+    assert "MD1" not in cph.convergence_table(reps, [group], max_points=20, curves=curves).columns
+
+
 def test_convergence_counts_from_the_start_of_each_replica(tmp_path):
     """
     With begin_ps, the convergence time still counts from each replica's first

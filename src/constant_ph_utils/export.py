@@ -11,7 +11,7 @@ Licensed under GPL-3.0-or-later; see LICENSE for the full text.
 import os
 import warnings
 from pathlib import Path
-from typing import Dict, List, Sequence, Tuple
+from typing import Dict, List, Optional, Sequence, Tuple
 
 import numpy as np
 import pandas as pd
@@ -20,9 +20,9 @@ from .inputs import XVGData, _leaves_folder
 from .protonation import site_running_avg
 from .residues import ResidueGroup, Site
 from .sampling import FIELDS as SAMPLING_FIELDS
-from .stats import GroupStats, _elapsed, _shortest, convergence_curves
+from .stats import GroupStats, _elapsed, _shortest, convergence_curves, sampled_frames
 
-__all__ = ["replica_labels", "check_output_names", "sampled_frames", "running_avg_table",
+__all__ = ["replica_labels", "check_output_names", "running_avg_table",
            "convergence_table", "fraction_tables", "write_table", "save_running_avg_npz",
            "save_fraction_npz"]
 
@@ -139,14 +139,6 @@ def check_output_names(labels: Sequence[str], chains: Sequence[str] = ()) -> Non
                 f"Rename the folder.")
 
 
-def sampled_frames(n: int, max_points: int) -> np.ndarray:
-    """Frames drawn and exported: a regular stride of about max_points frames, plus the last."""
-    if n == 0:
-        return np.arange(0)
-    idx = np.arange(0, n, max(1, n // max_points))
-    return idx if idx[-1] == n - 1 else np.append(idx, n - 1)
-
-
 def running_avg_table(xvg_data: XVGData, sites: Sequence[Site], max_points: int = 2000) -> pd.DataFrame:
     """
     The running protonated fraction of each site of one replica at the frames
@@ -166,10 +158,11 @@ def running_avg_table(xvg_data: XVGData, sites: Sequence[Site], max_points: int 
 
 
 def _curves_frames(group: ResidueGroup, curves, max_points: int,
-                   first_row: int = 0) -> List[pd.DataFrame]:
+                   first_row: int = 0, labels: Sequence[str] = ()) -> List[pd.DataFrame]:
     """The plotted points of a group's convergence curves, as CSV blocks."""
     frames = []
-    for chain, time, mean, se, n in curves:
+    for curve in curves:
+        chain, time, mean, se, n = curve
         idx = sampled_frames(len(mean), max_points)
         block = {"chain": "+".join(group.chains)}
         if chain is not None:
@@ -177,30 +170,47 @@ def _curves_frames(group: ResidueGroup, curves, max_points: int,
         block.update(resname=group.resname, resid=group.resid, frame=first_row + idx,
                      time_ps=time[idx],
                      proton_avg=mean[idx], proton_se=se[idx], n_replicas=n[idx])
+        if labels:
+            points = getattr(curve, "points", None)
+            if points is None or not np.array_equal(points, idx):
+                raise ValueError("the curves hold each replica's values at other points: compute "
+                                 "them with convergence_curves(..., max_points) of this table.")
+            block.update(zip(labels, curve.replica_values))
         frames.append(pd.DataFrame(block))
     return frames
 
 
 def convergence_table(replicas: Sequence[XVGData], groups: Sequence[ResidueGroup],
                       per_chain: bool = False, max_points: int = 2000,
-                      curves=None) -> pd.DataFrame:
+                      curves=None, labels: Optional[Sequence[str]] = None) -> pd.DataFrame:
     """
     The points of the convergence curves (as plotted) as one table: columns
     chain, [site_chain,] resname, resid, frame (the row of the XVG files of
     the shortest replica, from 0), time_ps (elapsed since the start of the
-    replicas), proton_avg, proton_se, n_replicas.
+    replicas), proton_avg, proton_se, n_replicas, and with ``labels`` one
+    column per replica, named by its label: that replica's running fraction
+    (of the site_chain alone with ``per_chain``), whose average is proton_avg.
     ``per_chain`` gives one curve per chain of each group (site_chain).
-    ``curves`` ({group: convergence_curves(group, replicas, per_chain)}) is
-    computed if omitted.
+    ``curves`` ({group: convergence_curves(group, replicas, per_chain,
+    max_points)}) is computed if omitted.
+
+    Raises:
+        ValueError: if a label would overwrite another column
+            (check_output_names), or the curves were computed with another
+            max_points.
     """
+    if labels is not None:
+        labels = _unique_labels(labels)
+        check_output_names(labels)
     if curves is None:
-        curves = {g: convergence_curves(g, replicas, per_chain) for g in groups}
+        curves = {g: convergence_curves(g, replicas, per_chain, max_points) for g in groups}
     first_row = 0
     if groups and replicas:              # the grid is the shortest replica's (group_convergence)
         coord = groups[0].sites[0].lambda_coords[0]
         grid = _shortest([_elapsed(rep, rep[coord][:, 0]) for rep in replicas])
         first_row = getattr(replicas[grid], "begin_row", 0)
-    frames = [f for g in groups for f in _curves_frames(g, curves[g], max_points, first_row)]
+    frames = [f for g in groups for f in _curves_frames(g, curves[g], max_points, first_row,
+                                                         labels or ())]
     return pd.concat(frames, ignore_index=True) if frames else pd.DataFrame()
 
 

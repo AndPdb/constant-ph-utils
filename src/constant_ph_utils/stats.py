@@ -9,6 +9,7 @@ Licensed under GPL-3.0-or-later; see LICENSE for the full text.
 
 import math
 import warnings
+from collections import namedtuple
 from dataclasses import dataclass, replace
 from typing import Optional, Sequence, Tuple
 
@@ -21,7 +22,7 @@ from .sampling import GroupSampling, group_sampling
 
 __all__ = ["avg_se", "t_cdf", "t_quantile", "CHAIN_DIFF_MIN", "FEW_SAMPLES", "UNASSIGNED_MAX",
            "SLOW_MODES_LEVEL", "GroupStats", "fraction_stats", "group_stats",
-           "group_convergence", "convergence_curves"]
+           "group_convergence", "ConvergenceCurve", "convergence_curves", "sampled_frames"]
 
 
 def avg_se(values) -> Tuple[float, float, int]:
@@ -543,6 +544,14 @@ def _shortest(elapsed: Sequence[np.ndarray]) -> int:
     return min(range(len(elapsed)), key=lambda r: elapsed[r][-1] if len(elapsed[r]) else 0.0)
 
 
+def sampled_frames(n: int, max_points: int) -> np.ndarray:
+    """Frames drawn and exported: a regular stride of about max_points frames, plus the last."""
+    if n == 0:
+        return np.arange(0)
+    idx = np.arange(0, n, max(1, n // max_points))
+    return idx if idx[-1] == n - 1 else np.append(idx, n - 1)
+
+
 def group_convergence(group: ResidueGroup, replicas: Sequence[XVGData]):
     """
     Running protonated fraction of a group over replicas, against the time
@@ -560,7 +569,14 @@ def group_convergence(group: ResidueGroup, replicas: Sequence[XVGData]):
     Returns:
         (elapsed time in ps, average, se, n_replicas), with n_replicas the
         number of replicas defined at each time (se is NaN where it is < 2).
+        ConvergenceCurve.replica_values (convergence_curves) gives each
+        replica's values.
     """
+    return _convergence(group, replicas)[:4]
+
+
+def _convergence(group: ResidueGroup, replicas: Sequence[XVGData]):
+    """group_convergence, plus the (replicas, times) running fractions it averages."""
     per_replica = []
     for rep in replicas:
         series = [site_running_avg(site, rep) for site in group.sites]
@@ -582,19 +598,53 @@ def group_convergence(group: ResidueGroup, replicas: Sequence[XVGData]):
         mean = np.nanmean(stack, axis=0)
         sd = np.nanstd(stack, axis=0, ddof=1)
     se = np.where(n >= 2, sd / np.sqrt(np.maximum(n, 1)), np.nan)
-    return grid, mean, se, n
+    return grid, mean, se, n, stack
 
 
-def convergence_curves(group: ResidueGroup, replicas: Sequence[XVGData], per_chain: bool = False):
+_CurveFields = namedtuple("_CurveFields", "chain time avg se n_replicas")
+
+
+class ConvergenceCurve(_CurveFields):
     """
-    The group's running fraction over replicas, [(None, time, mean, se, n)], or
-    each chain's on its own, [(chain, time, mean, se, n), ...] (group_convergence).
+    One convergence curve: (chain, time, avg, se, n_replicas) as before 0.4,
+    so ``for chain, time, avg, se, n in curves`` still works, plus each
+    replica's own running fraction at the points drawn and exported.
+
+    Attributes:
+        chain: the chain of a per-chain curve, None for the group's.
+        time, avg, se, n_replicas: group_convergence, at every time.
+        points: the indices into time drawn and exported
+            (sampled_frames(len(time), max_points)).
+        replica_values: (replicas, len(points)) running fraction of each
+            replica at those points (its chains averaged, or the chain of a
+            per-chain curve); NaN before its first frame or first assigned
+            frame. avg is the average of its defined values.
     """
-    if not per_chain:
-        return [(None, *group_convergence(group, replicas))]
-    return [(site.chain, *group_convergence(ResidueGroup(group.resname, group.resid, (site,)),
-                                            replicas))
-            for site in group.sites]
+
+    def __new__(cls, chain, time, avg, se, n_replicas, points=None, replica_values=None):
+        curve = super().__new__(cls, chain, time, avg, se, n_replicas)
+        curve.points = points
+        curve.replica_values = replica_values
+        return curve
+
+
+def convergence_curves(group: ResidueGroup, replicas: Sequence[XVGData], per_chain: bool = False,
+                       max_points: int = 2000):
+    """
+    The group's running fraction over replicas, [ConvergenceCurve(None, ...)],
+    or each chain's on its own, [ConvergenceCurve(chain, ...), ...]
+    (group_convergence), with each replica's values at the max_points to
+    2 max_points points drawn and exported.
+    """
+    parts = ([(None, group)] if not per_chain else
+             [(site.chain, ResidueGroup(group.resname, group.resid, (site,))) for site in group.sites])
+    curves = []
+    for chain, part in parts:
+        time, avg, se, n, rows = _convergence(part, replicas)
+        points = sampled_frames(len(time), max_points)
+        curves.append(ConvergenceCurve(chain, time, avg, se, n, points=points,
+                                       replica_values=rows[:, points]))
+    return curves
 
 
 # Names before 0.4: still importable until 0.5, with a FutureWarning on use.

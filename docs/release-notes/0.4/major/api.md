@@ -101,3 +101,14 @@ cutoffs, `protonated_below` and `deprotonated_above` (0.2 and 0.8 by default;
 `group_stats` fills the new `GroupStats.avg_cutoffs_01_09`, and the property
 `cutoff_shift` gives the change of log₁₀ odds.
 
+## Convergence curves keep each replica
+
+`convergence_curves(group, replicas, per_chain=False, max_points=2000)` now
+returns `ConvergenceCurve` objects. They unpack as the five values of 0.3,
+`(chain, time, avg, se, n_replicas)`, so existing code works, and add
+`points` and `replica_values`: each replica's running fraction at the points
+drawn and exported. Only those points are kept, so the memory used does not
+grow with the trajectories. `convergence_table` takes `labels=` to write them
+as one column per replica. `sampled_frames` is now defined in `stats`; it is
+still importable from `export` and from `constant_ph_utils`.
+

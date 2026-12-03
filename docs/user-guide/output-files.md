@@ -164,6 +164,7 @@ the per-chain values whatever `--chain-plots` is.
 | `proton_avg` | Average over replicas of the running protonated fraction |
 | `proton_se` | Its standard error; empty where fewer than two replicas are defined |
 | `n_replicas` | Number of replicas defined at this time |
+| one column per replica, e.g. `MD1` | That replica's running protonated fraction at this time (with `--chains`, the average of its chains), whose average over replicas is `proton_avg`; empty before its first frame or first assigned frame |
 
 ### `protonation_convergence_chains.csv`
 

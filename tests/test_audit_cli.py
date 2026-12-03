@@ -112,6 +112,34 @@ def test_convergence_equals_reference(single, oracle):
         np.testing.assert_allclose(df["proton_se"][both], se[frames][both], rtol=RTOL, atol=1e-15)
 
 
+def replica_columns_equal_reference(fx, res, oracle, name="protonation_convergence.csv"):
+    """Each replica column of a convergence table equals its running fraction on elapsed time."""
+    series = read_series(res.cwd / f"out/csv/{name}")
+    times = {}
+    for rep in fx.replicas:
+        t = ref.read_xvg(next(fx.replica_dirs[rep].glob("*-coord-1.xvg")))[:, 0]
+        times[rep] = t
+    for (chain, resname, resid), site in oracle.items():
+        df = find(series, resname, resid)
+        cut = {rep: len(times[rep]) - len(site["cumulative"][rep]) for rep in fx.replicas}
+        grid, values = ref.convergence_elapsed(
+            {rep: (times[rep][cut[rep]:] - times[rep][0], site["cumulative"][rep]) for rep in fx.replicas})
+        rows = np.searchsorted(grid, df["time_ps"].to_numpy())
+        np.testing.assert_allclose(grid[rows], df["time_ps"], rtol=RTOL)
+        for rep in fx.replicas:
+            np.testing.assert_allclose(df[rep], values[rep][rows], rtol=RTOL, equal_nan=True)
+        np.testing.assert_allclose(df[list(fx.replicas)].mean(axis=1), df["proton_avg"], rtol=RTOL)
+
+
+def test_convergence_table_has_each_replica(single, oracle):
+    """
+    protonation_convergence.csv has one column per replica, its running
+    fraction aligned on elapsed time (reference), averaging to proton_avg.
+    """
+    fx, res = single
+    replica_columns_equal_reference(fx, res, oracle)
+
+
 def test_time_axes_at_1_ps_spacing(single):
     """
     With lambda written every 1 ps (phbuilder's default), the last point of
@@ -274,6 +302,7 @@ def test_unequal_replicas_are_weighted_equally_and_reported(make_run):
     shortest = min(fx.time[rep][-1] for rep in fx.replicas)
     for df in conv.values():
         assert df["time_ps"].iloc[-1] == pytest.approx(shortest)
+    replica_columns_equal_reference(fx, res, oracle)
 
 
 # ------------------------------------------------------------------ --begin ---
@@ -324,6 +353,8 @@ def test_begin_discards_the_start_of_every_replica(make_run):
         mean, se, n = ref.convergence([site["cumulative"][r] for r in fx.replicas])
         idx = conv["frame"].to_numpy() - PREFIX
         np.testing.assert_allclose(conv["proton_avg"], mean[idx], rtol=RTOL)
+        for rep in fx.replicas:                     # equal spacing: the same frames after the start
+            np.testing.assert_allclose(conv[rep], site["cumulative"][rep][idx], rtol=RTOL)
 
     npz = np.load(res.cwd / "out/npz_proton_fraction/ASPT_10_protonation_fraction.npz")
     site = oracle[("A", "ASPT", 10)]
@@ -715,12 +746,31 @@ def test_chain_plots_both_draws_each_chain(make_run):
 
 
 def test_default_chain_plots_average_but_csv_has_each_chain(make_run):
-    """Without --chain-plots the figures average the chains; the CSVs still hold each chain."""
+    """
+    Without --chain-plots the figures average the chains; the CSVs still hold
+    each chain, with each replica's values.
+    """
     fx, res = make_run("audit_dimer", build_dimer)
     res.check()
     assert not any("_chains" in n for n in res.figures), sorted(res.figures)
     table = pd.read_csv(res.cwd / "out/csv/protonation_convergence_chains.csv")
     assert set(table["site_chain"]) == {"A", "B"}
+    # Each replica column: that chain's running fraction (per-chain table), the
+    # average of the chains (averaged table); equal spacing, so frame by frame
+    oracle = ref.analyse(fx.table, fx.replica_dirs)
+    averaged = pd.read_csv(res.cwd / "out/csv/protonation_convergence.csv")
+    for resname, resid, _, _ in basic_rows("A"):
+        cum = {ch: oracle[(ch, resname, resid)]["cumulative"] for ch in "AB"}
+        for ch in "AB":
+            rows = table[(table.resid == resid) & (table.site_chain == ch)]
+            for rep in fx.replicas:
+                np.testing.assert_allclose(rows[rep], cum[ch][rep][rows["frame"]], rtol=RTOL)
+        rows = averaged[averaged.resid == resid]
+        for rep in fx.replicas:                     # the chains defined at each frame
+            pair = np.vstack([cum["A"][rep][rows["frame"]], cum["B"][rep][rows["frame"]]])
+            with np.errstate(invalid="ignore"):
+                expected = np.nansum(pair, axis=0) / np.isfinite(pair).sum(axis=0)
+            np.testing.assert_allclose(rows[rep], expected, rtol=RTOL)
 
 
 def build_dimer_separate(base):
