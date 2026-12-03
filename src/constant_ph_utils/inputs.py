@@ -9,7 +9,8 @@ Licensed under GPL-3.0-or-later; see LICENSE for the full text.
 import operator
 import os
 from concurrent.futures import ProcessPoolExecutor, as_completed
-from dataclasses import dataclass, field
+import warnings
+from dataclasses import InitVar, dataclass, field
 from typing import Dict, List, Optional, Tuple
 
 import numpy as np
@@ -62,7 +63,8 @@ class XVGData:
 
     Args:
         analysis_dir: Directory containing the XVG files.
-        coordids: Coordinate ids to load. Every file must exist.
+        lambda_coords: Lambda-coordinate ids to load. Every file must exist.
+            ``coordids``, the name before 0.4, still works but warns.
         num_rows: Optional cap on the data rows read per file (truncates the
             trajectory; a warning is printed when it does). None reads all.
         num_threads: Number of worker processes used for loading.
@@ -75,15 +77,21 @@ class XVGData:
     """
 
     analysis_dir: str
-    coordids: List[int] = field(default_factory=list)
+    lambda_coords: List[int] = field(default_factory=list)
     num_rows: Optional[int] = None
     num_threads: int = 2
     verbose: bool = False
     filenames: Optional[Dict[int, str]] = None
+    coordids: InitVar[Optional[List[int]]] = None      # name before 0.4; warns
     data: Dict[int, np.ndarray] = field(
         default_factory=dict, init=False, repr=False)
 
-    def __post_init__(self):
+    def __post_init__(self, coordids=None):
+        if coordids is not None:
+            warnings.warn("XVGData(coordids=...) is deprecated and will be removed in 0.5; "
+                          "use XVGData(lambda_coords=...).", FutureWarning, stacklevel=3)
+            if not self.lambda_coords:
+                self.lambda_coords = list(coordids)
         # safe place to call the loader after the instance exists
         self.load_all_data()
 
@@ -110,7 +118,7 @@ class XVGData:
             ValueError: if a file cannot be parsed, or if the coordinates of
                 this directory do not share the same time column.
         """
-        missing = [self._path(cid) for cid in self.coordids
+        missing = [self._path(cid) for cid in self.lambda_coords
                    if not os.path.exists(self._path(cid))]
         if missing:
             shown = "\n  ".join(missing[:10])
@@ -126,7 +134,7 @@ class XVGData:
         with ProcessPoolExecutor(max_workers=self.num_threads) as executor:
             futures_dict = {}
 
-            for coord_id in self.coordids:
+            for coord_id in self.lambda_coords:
                 coord_xvg_path = self._path(coord_id)
                 if self.verbose:
                     print(coord_xvg_path, flush=True)

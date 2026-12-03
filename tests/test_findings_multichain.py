@@ -125,11 +125,11 @@ def test_unlisted_chain_does_not_scramble_outputs(make_run):
         for ch in ("A", "B"):
             fig = res.figures[f"{rep}_{ch}_histograms.png"]
             assert len([ax for ax in fig.axes if ax.patches]) == n_coords, (rep, ch)
-            series = read_series(res.cwd / f"out/csv/{rep}_{ch}_protonation_timeseries.csv")
+            series = read_series(res.cwd / f"out/csv/{rep}_{ch}_protonation_running_avg.csv")
             df = find(series, "ASPT", 10)
             expected = oracle[(ch, "ASPT", 10)]["cumulative"][rep][df["frame"].to_numpy()]
             # the running fraction is undefined (NaN) until the first assigned frame
-            assert df["prot_fraction"].to_numpy() == pytest.approx(expected, rel=RTOL, nan_ok=True), (rep, ch)
+            assert df["proton_running_avg"].to_numpy() == pytest.approx(expected, rel=RTOL, nan_ok=True), (rep, ch)
 
 
 def build_f13(base):
@@ -188,7 +188,7 @@ def build_offset_dimer(base):
 
 
 # F16, fixed: kept as a regression test.
-def test_second_chain_timeseries_have_its_own_residues(make_run):
+def test_second_chain_running_avg_have_its_own_residues(make_run):
     """
     Chain B is numbered 1010-1040. Its time-series CSV must list chain B's
     residue numbers and chain B's data, not chain A's.
@@ -197,12 +197,12 @@ def test_second_chain_timeseries_have_its_own_residues(make_run):
     res.check()
     oracle = ref.analyse(fx.table, fx.replica_dirs)
     for rep in fx.replicas:
-        series = read_series(res.cwd / f"out/csv/{rep}_B_protonation_timeseries.csv")
+        series = read_series(res.cwd / f"out/csv/{rep}_B_protonation_running_avg.csv")
         assert {ri for (_, _, ri) in series} == {1010, 1030, 1040}, rep
         for resname, resid, ch, _ in small_rows("B", offset=1000):
             df = find(series, resname, resid)
             expected = oracle[(ch, resname, resid)]["cumulative"][rep][df["frame"].to_numpy()]
-            assert df["prot_fraction"].to_numpy() == pytest.approx(expected, rel=RTOL, nan_ok=True)
+            assert df["proton_running_avg"].to_numpy() == pytest.approx(expected, rel=RTOL, nan_ok=True)
 
 
 # F32, fixed: kept as a regression test.
@@ -211,7 +211,7 @@ def test_second_chain_figures_have_no_empty_panels(make_run):
     fx, res = make_run("offset_dimer", build_offset_dimer, render=False)
     res.check()
     for rep in fx.replicas:
-        for kind in ("histograms", "timeseries"):
+        for kind in ("histograms", "running_avg"):
             fig = res.figures[f"{rep}_B_{kind}.png"]
             empty = [ax for ax in fig.axes if ax.get_visible() and ax.axison
                      and not (ax.patches or ax.lines or ax.collections)]
@@ -249,5 +249,5 @@ def test_outputs_identify_the_chain(make_run):
     for s, (resname, resid, ch, _) in enumerate(fx.rows):
         truth = [fx.truth[(s, ch, rep)] for rep in fx.replicas]
         assert find(rows, resname, resid, chain=ch).replicas == pytest.approx(truth, rel=RTOL)
-    npz = [f for f in res.cwd.rglob("*.npz") if f.parent.name == "npz_protfrac"]
+    npz = [f for f in res.cwd.rglob("*.npz") if f.parent.name == "npz_proton_fraction"]
     assert len(npz) == len(fx.rows), f"{len(npz)} fraction NPZ files for {len(fx.rows)} residues"

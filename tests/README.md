@@ -150,7 +150,7 @@ nothing from the tool. Its docstring states where each rule comes from:
 - **Per frame:** `frame_counts` returns per-frame protonated / deprotonated
   counts (for histidine, the number of states 2..k above 0.8, i.e. N₂ + N₃).
   `counts`, `fraction` and `cumulative` are derived from it, so the end of a
-  time series always equals the bar value. `fraction` is NaN when nothing is assigned.
+  running average always equals the bar value. `fraction` is NaN when nothing is assigned.
 - **Statistics:**
   - `mean_se` computes the mean ± std(ddof=1)/√n by hand.
   - `replica_level` averages the chains of each replica, then takes mean ± SE
@@ -165,9 +165,11 @@ nothing from the tool. Its docstring states where each rule comes from:
 ### [`outputs.py`](outputs.py): reading what the tool wrote
 
 All knowledge of the CSV format lives here, so a format change only touches
-this file. Both 0.1's format (`replica_<k>` columns, no chain) and
-the current one (a `chain` column, replica columns named after the replicas,
-an `n` column) are accepted.
+this file. 0.1's format (`replica_<k>` columns, no chain), that of 0.2-0.3 (a
+`chain` column, replica columns named after the replicas, `prot_avg`,
+`prot_se`, `n`) and that of 0.4 (`proton_avg`, `proton_se`, `n_replicas`) are
+accepted. The oracle (`reference.py`) keeps its own names (`mean_se`, `coords`):
+it is written independently of the tool.
 
 - `read_fractions` reads `protonation_fractions.csv` into
   `{(chain|None, resname, resid): FractionRow(avg, se, replicas, n)}`. Per-replica
@@ -232,7 +234,7 @@ would, but inside the test process, so the figures can be inspected afterwards:
 | File | Tests | What it checks |
 |---|---|---|
 | [`test_harness.py`](test_harness.py) | 22 | **The tooling itself**, before anything is judged against it: see below. |
-| [`test_audit_units.py`](test_audit_units.py) | 83 | **The science at function level**, on in-memory data: see below. |
+| [`test_audit_units.py`](test_audit_units.py) | 97 | **The science at function level**, on in-memory data: see below. |
 | [`test_audit_cli.py`](test_audit_cli.py) | 27 | **End to end on synthetic systems**: see below. |
 | [`test_audit_golden.py`](test_audit_golden.py) (`slow`) | 5 | **The reference system** `reference_data/GTR1I_IF_cph6/` (GTR1/NPF2.10 at pH 6: 85 coordinates, 77 sites, three replicas of ~564, ~404 and ~512 ns every 100 ps; see [`reference_data/README.md`](reference_data/README.md)): see below. |
 | [`test_findings_loading.py`](test_findings_loading.py) | 8 | **Regression tests** for the input-reading bugs F02–F07 and F53, all fixed (they started as `known_bug` specs: see [Known bugs](#known-bugs)). |
@@ -269,11 +271,12 @@ would, but inside the test process, so the figures can be inspected afterwards:
   read, and refused by the NPZ writers before they write anything;
 - the replica names derived from the folders, and a folder given twice rejected;
 - a replica name or pooled chain that would overwrite a column of
-  `protonation_fractions.csv` (`n`, `dof`, `chain`, `prot_avg`, `A_avg`,
-  `chains_differ`; a chain `prot`) refused, and ordinary names keeping every column;
+  `protonation_fractions.csv` (`n_replicas`, `dof`, `chain`, `proton_avg`, `A_avg`,
+  `chains_differ`; a chain `proton`) refused, and ordinary names keeping every column;
 - the plotting functions only draw: none writes a file;
 - the replica statistics: Student's t (and `t_cdf` still correct but
-  warning that it is deprecated; `GroupStats.df` a warning alias of `dof`),
+  warning that it is deprecated; every name renamed in 0.4 still working
+  with a warning, and unknown names still raising),
   the 95 % interval clipped to [0, 1] with
   its flag (below 0, above 1, both, inside, SE 0, n = 1) and written to the
   NPZ files, chains averaged within each replica,
@@ -316,7 +319,7 @@ would, but inside the test process, so the figures can be inspected afterwards:
   gives the exact fractions;
 - bad inputs (missing replica folders or table, a replica given twice,
   `--threads 0`) stop the run before any data is loaded;
-- a replica folder named like a CSV column (`n`) or a pooled chain `prot`
+- a replica folder named like a CSV column (`n_replicas`) or a pooled chain `proton`
   stops the run before any data is loaded, naming the culprit;
 - a residue name that would put an NPZ file outside `--dir-plot`
   (`../../ASPT`) stops the run before any output;
@@ -328,7 +331,7 @@ would, but inside the test process, so the figures can be inspected afterwards:
   `pyproject.toml`.
 
 **`test_audit_golden.py`** runs the CLI on the reference system and checks that
-fractions, SE, time series and convergence equal the reference computed from
+fractions, SE, running averages and convergence equal the reference computed from
 the raw XVG files, for every site.
 
 ## Known bugs
@@ -373,7 +376,7 @@ code with the fix it must pass.
 
 Output contract assumed by the specs: with `--chains`, a residue paired across
 chains is reported in **one** row; λ histograms stay one panel per λ
-coordinate, while time series, convergence and fractions are one per residue.
+coordinate, while running averages, convergence and fractions are one per residue.
 Multi-chain statistics treat the replica as the independent sample (chains
 averaged within each replica), as decided for 0.2. The F37 test needs a single
 replica, so it is the one deliberate exception to the three-replica rule.

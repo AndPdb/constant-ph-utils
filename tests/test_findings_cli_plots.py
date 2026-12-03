@@ -89,7 +89,7 @@ def test_time_axes_with_2_ps_spacing(make_run):
     fx, res = make_run("time_2ps", build_2ps, render=False)
     res.check()
     ends = {rep: fx.time[rep][-1] / 1000 for rep in fx.replicas}
-    expected = {f"{rep}_timeseries.png": ends[rep] for rep in fx.replicas}
+    expected = {f"{rep}_running_avg.png": ends[rep] for rep in fx.replicas}
     expected[f"{'-'.join(fx.replicas)}_convergence.png"] = min(ends.values())   # cut to the shortest
     for name, t_end in expected.items():
         for t in last_point_times_ns(res.figures[name], name):
@@ -108,7 +108,7 @@ def test_short_runs_are_analysed(make_run):
     fx, res = make_run("short_run", build_short, render=False)
     res.check()
     for rep in fx.replicas:
-        assert drawn_panels(res.figures[f"{rep}_timeseries.png"]), rep
+        assert drawn_panels(res.figures[f"{rep}_running_avg.png"]), rep
 
 
 # --------------------------------------------------------------- grid layout ---
@@ -118,7 +118,7 @@ def assert_every_panel_kept(fx, res):
     n_coords = sum(k for *_, k in fx.rows)
     for rep in fx.replicas:
         assert len(drawn_panels(res.figures[f"{rep}_histograms.png"])) == n_coords, f"{rep} histograms"
-        assert len(drawn_panels(res.figures[f"{rep}_timeseries.png"])) >= len(fx.rows), f"{rep} time series"
+        assert len(drawn_panels(res.figures[f"{rep}_running_avg.png"])) >= len(fx.rows), f"{rep} time series"
     conv = f"{'-'.join(fx.replicas)}_convergence.png"
     assert len(drawn_panels(res.figures[conv])) >= len(fx.rows), conv
 
@@ -161,7 +161,7 @@ def test_plot_flags_reach_every_grid(make_run):
     """
     fx, res = make_run("plot_flags", build_flags, render=False)
     res.check()
-    names = [f"{rep}_{kind}.png" for rep in fx.replicas for kind in ("histograms", "timeseries")]
+    names = [f"{rep}_{kind}.png" for rep in fx.replicas for kind in ("histograms", "running_avg")]
     names.append(f"{'-'.join(fx.replicas)}_convergence.png")
     for name in names:
         panels = drawn_panels(res.figures[name])
@@ -202,7 +202,7 @@ def test_sibling_replicas_get_distinct_outputs(tmp_path):
     out = tmp_path / "out"
     hist = {n for n in res.figures if n.endswith("_histograms.png")}
     assert len(hist) == 3, f"histogram figures: {sorted(hist)}"
-    for pattern in ("*_histograms.png", "*_timeseries.png", "csv/*_protonation_timeseries.csv"):
+    for pattern in ("*_histograms.png", "*_running_avg.png", "csv/*_protonation_running_avg.csv"):
         files = sorted(p.name for p in out.glob(pattern))
         assert len(files) == 3, f"{pattern}: {files}"
 

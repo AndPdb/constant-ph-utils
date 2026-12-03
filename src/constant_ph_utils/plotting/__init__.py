@@ -1,7 +1,8 @@
 """
 The figures of constant-ph-utils (needs matplotlib).
 
-- ``replica``: the λ histograms and protonation time series of one replica;
+- ``replica``: the λ histograms and the running average of the protonated
+  fraction in one replica;
 - ``convergence``: the convergence over replicas, as a grid or for one residue;
 - ``bars``: the protonation-fraction bar charts;
 - ``style``: the shared options, labels, layout and colours.
@@ -14,14 +15,25 @@ Copyright (C) 2026  Andrea Pasquadibisceglie
 Licensed under GPL-3.0-or-later; see LICENSE for the full text.
 """
 
+import warnings
+
 from .bars import plot_protonation_fraction
 from .convergence import plot_protonation_convergence, single_residue_convergence
-from .replica import plot_lambda_hist, plot_protonation_timeseries
+from .replica import _RENAMED, plot_lambda_hist, plot_protonation_running_avg
 from .style import CHAIN_COLORS, ONE_LETTER, PANEL_INCHES, RESIDUE_OF_GROUP, PlotOptions
 
 __all__ = [
-    "PlotOptions", "plot_lambda_hist", "plot_protonation_timeseries",
+    "PlotOptions", "plot_lambda_hist", "plot_protonation_running_avg",
     "plot_protonation_convergence", "single_residue_convergence",
     "plot_protonation_fraction",
     "ONE_LETTER", "RESIDUE_OF_GROUP", "PANEL_INCHES", "CHAIN_COLORS",
 ]
+
+
+def __getattr__(name):
+    """plot_protonation_timeseries, the name before 0.4, still works until 0.5 (it warns)."""
+    if name in _RENAMED:
+        warnings.warn(f"{__name__}.{name} is deprecated and will be removed in 0.5; "
+                      f"use {_RENAMED[name]}.", FutureWarning, stacklevel=2)
+        return globals()[_RENAMED[name]]
+    raise AttributeError(f"module {__name__!r} has no attribute {name!r}")

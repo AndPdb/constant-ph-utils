@@ -59,11 +59,11 @@ def test_publication_run_writes_all_outputs(single):
     fx, res = single
     out = res.cwd / "out"
     prefix = "-".join(fx.replicas)                    # MD1-MD2-MD3
-    pngs = [f"{r}_{kind}.png" for r in fx.replicas for kind in ("histograms", "timeseries")]
+    pngs = [f"{r}_{kind}.png" for r in fx.replicas for kind in ("histograms", "running_avg")]
     for name in pngs + [f"{prefix}_convergence.png"]:
         assert (out / name).stat().st_size > 0, name
     assert any(n.startswith(f"{prefix}_protonfraction") for n in res.figures)
-    csvs = [f"{r}_protonation_timeseries.csv" for r in fx.replicas]
+    csvs = [f"{r}_protonation_running_avg.csv" for r in fx.replicas]
     for name in csvs + ["protonation_convergence.csv", "protonation_fractions.csv"]:
         assert (out / "csv" / name).exists(), name
 
@@ -83,14 +83,14 @@ def test_fractions_equal_exact_truth_and_reference(single, oracle):
 
 
 @pytest.mark.parametrize("rep", ["MD1", "MD2", "MD3"])
-def test_timeseries_equal_reference(single, oracle, rep):
+def test_running_avg_equal_reference(single, oracle, rep):
     fx, res = single
-    series = read_series(res.cwd / f"out/csv/{rep}_protonation_timeseries.csv")
+    series = read_series(res.cwd / f"out/csv/{rep}_protonation_running_avg.csv")
     assert len(series) == len(fx.rows)
     for (chain, resname, resid), site in oracle.items():
         df = find(series, resname, resid)
         expected = site["cumulative"][rep][df["frame"].to_numpy()]
-        np.testing.assert_allclose(df["prot_fraction"], expected, rtol=RTOL, equal_nan=True)
+        np.testing.assert_allclose(df["proton_running_avg"], expected, rtol=RTOL, equal_nan=True)
 
 
 def test_convergence_equals_reference(single, oracle):
@@ -102,8 +102,8 @@ def test_convergence_equals_reference(single, oracle):
         frames = df["frame"].to_numpy()
         both = n[frames] == len(fx.replicas)      # frames where every replica is defined
         assert both.mean() > 0.99
-        np.testing.assert_allclose(df["prot_mean"][both], mean[frames][both], rtol=RTOL)
-        np.testing.assert_allclose(df["prot_se"][both], se[frames][both], rtol=RTOL, atol=1e-15)
+        np.testing.assert_allclose(df["proton_avg"][both], mean[frames][both], rtol=RTOL)
+        np.testing.assert_allclose(df["proton_se"][both], se[frames][both], rtol=RTOL, atol=1e-15)
 
 
 def test_time_axes_at_1_ps_spacing(single):
@@ -114,7 +114,7 @@ def test_time_axes_at_1_ps_spacing(single):
     """
     fx, res = single
     ends = {rep: fx.time[rep][-1] / 1000 for rep in fx.replicas}
-    expected = {f"{rep}_timeseries.png": ends[rep] for rep in fx.replicas}
+    expected = {f"{rep}_running_avg.png": ends[rep] for rep in fx.replicas}
     expected[f"{'-'.join(fx.replicas)}_convergence.png"] = min(ends.values())
     for name, t_end in expected.items():
         checked = 0
@@ -144,8 +144,8 @@ def test_debug_mode_makes_only_per_replica_plots(make_run):
     fx, res = make_run("audit_debug", build_debug)
     res.check()
     for rep in fx.replicas:
-        assert {f"{rep}_histograms.png", f"{rep}_timeseries.png"} <= set(res.figures)
-        assert (res.cwd / f"out/csv/{rep}_protonation_timeseries.csv").exists()
+        assert {f"{rep}_histograms.png", f"{rep}_running_avg.png"} <= set(res.figures)
+        assert (res.cwd / f"out/csv/{rep}_protonation_running_avg.csv").exists()
     assert not any("convergence" in n or "protonfraction" in n for n in res.figures)
     assert not (res.cwd / "out/csv/protonation_fractions.csv").exists()
 
@@ -154,20 +154,20 @@ def test_statistics_report_n_df_and_t_interval(single):
     """
     Every SE comes with n, its degrees of freedom and a 95 % interval from
     Student's t, clipped to [0, 1] with a flag saying when clipping changed it;
-    the raw interval can be rebuilt from prot_avg and prot_se.
+    the raw interval can be rebuilt from proton_avg and proton_se.
     """
     fx, res = single
     table = pd.read_csv(res.cwd / "out/csv/protonation_fractions.csv")
     clipped = 0
     for (chain, resname, resid), site in ref.analyse(fx.table, fx.replica_dirs).items():
         line = table[(table.resname == resname) & (table.resid == resid)].iloc[0]
-        assert (line["n"], line["dof"]) == (3, 2)
+        assert (line["n_replicas"], line["dof"]) == (3, 2)
         half = ref.t975(2) * site["se"]
         low, high = site["mean"] - half, site["mean"] + half
         assert (line["ci95_low"], line["ci95_high"]) == \
             (pytest.approx(max(low, 0.0), rel=1e-9, abs=1e-12), pytest.approx(min(high, 1.0), rel=1e-9))
         assert bool(line["ci95_clipped"]) == (low < 0 or high > 1)
-        rebuilt = line["prot_avg"] - ref.t975(2) * line["prot_se"]
+        rebuilt = line["proton_avg"] - ref.t975(2) * line["proton_se"]
         assert rebuilt == pytest.approx(low, rel=1e-9, abs=1e-12)
         clipped += bool(line["ci95_clipped"])
     assert 0 < clipped < len(table)          # both cases occur in this fixture
@@ -207,7 +207,7 @@ def test_dimer_averages_chains_within_each_replica(make_run):
         mine = long[(long.resname == resname) & (long.resid == resid)]
         assert len(mine) == 6, "3 replicas x 2 chains"
         for r in mine.itertuples():
-            assert r.prot_fraction == pytest.approx(values[r.replica][r.sample_chain], rel=RTOL)
+            assert r.proton_fraction == pytest.approx(values[r.replica][r.site_chain], rel=RTOL)
 
 
 def build_asymmetric_dimer(base):
@@ -302,12 +302,12 @@ def test_chain_plots_both_draws_each_chain(make_run):
 
     table = pd.read_csv(res.cwd / "out/csv/protonation_convergence_chains.csv")
     for (ch, rn, ri), site in ref.analyse(fx.table, fx.replica_dirs).items():
-        df = table[(table.sample_chain == ch) & (table.resname == rn) & (table.resid == ri)]
+        df = table[(table.site_chain == ch) & (table.resname == rn) & (table.resid == ri)]
         mean, se, n = ref.convergence([site["cumulative"][r] for r in fx.replicas])
         frames = df["frame"].to_numpy()
         both = n[frames] == len(fx.replicas)
-        np.testing.assert_allclose(df["prot_mean"][both], mean[frames][both], rtol=RTOL)
-        np.testing.assert_allclose(df["prot_se"][both], se[frames][both], rtol=RTOL, atol=1e-15)
+        np.testing.assert_allclose(df["proton_avg"][both], mean[frames][both], rtol=RTOL)
+        np.testing.assert_allclose(df["proton_se"][both], se[frames][both], rtol=RTOL, atol=1e-15)
 
 
 def test_default_chain_plots_average_but_csv_has_each_chain(make_run):
@@ -316,7 +316,7 @@ def test_default_chain_plots_average_but_csv_has_each_chain(make_run):
     res.check()
     assert not any("_chains" in n for n in res.figures), sorted(res.figures)
     table = pd.read_csv(res.cwd / "out/csv/protonation_convergence_chains.csv")
-    assert set(table["sample_chain"]) == {"A", "B"}
+    assert set(table["site_chain"]) == {"A", "B"}
 
 
 def build_dimer_separate(base):
@@ -379,7 +379,7 @@ def test_phbuilder_15_system(make_run):
         row = find(rows, resname, resid, chain="")
         truth = [fx.truth[(s, chain, rep)] for rep in fx.replicas]
         np.testing.assert_allclose(row.replicas, truth, rtol=RTOL)
-    titles = [ax.get_title() for ax in res.figures["MD1_timeseries.png"].axes]
+    titles = [ax.get_title() for ax in res.figures["MD1_running_avg.png"].axes]
     assert titles and not any(":" in t for t in titles), titles
 
 
@@ -426,18 +426,19 @@ def test_bad_inputs_stop_the_run_before_loading(tmp_path):
 
 def test_names_that_would_overwrite_a_column_stop_the_run_before_loading(tmp_path):
     """
-    A replica folder named like a column of protonation_fractions.csv ('n'), or a
-    pooled chain whose columns would take another column's name ('prot' gives
-    prot_avg), stops the run before any data is loaded, naming the culprit.
+    A replica folder named like a column of protonation_fractions.csv
+    ('n_replicas'), or a pooled chain whose columns would take another column's
+    name ('proton' gives proton_avg), stops the run before any data is loaded,
+    naming the culprit.
     """
-    fx = make_fixture(tmp_path / "named_n", basic_rows(), replicas=("n", "MD2", "MD3"), seed=15)
+    fx = make_fixture(tmp_path / "named_n", basic_rows(), replicas=("n_replicas", "MD2", "MD3"), seed=15)
     res = run_args(tmp_path, cli_args(fx))
-    assert_user_error(res, match=r"replica folder 'n'.*column 'n'")
+    assert_user_error(res, match=r"replica folder 'n_replicas'.*column 'n_replicas'")
     assert "Loading XVG data" not in res.output
 
-    fx = make_fixture(tmp_path / "chain_prot", basic_rows("prot") + basic_rows("B"), seed=16)
-    res = run_args(tmp_path, cli_args(fx, extra=["--chains", "prot", "B"]))
-    assert_user_error(res, match=r"chain 'prot'.*'prot_avg'")
+    fx = make_fixture(tmp_path / "chain_proton", basic_rows("proton") + basic_rows("B"), seed=16)
+    res = run_args(tmp_path, cli_args(fx, extra=["--chains", "proton", "B"]))
+    assert_user_error(res, match=r"chain 'proton'.*'proton_avg'")
     assert "Loading XVG data" not in res.output
 
 
@@ -450,7 +451,7 @@ def test_grid_rows_follow_the_panels_by_default(tmp_path):
     res = run_args(tmp_path, args)
     res.check()
     assert res.figures["MD1_histograms.png"].get_figheight() == pytest.approx(4.0)   # 7 panels, 5 cols
-    assert res.figures["MD1_timeseries.png"].get_figheight() == pytest.approx(2.0)   # 5 panels
+    assert res.figures["MD1_running_avg.png"].get_figheight() == pytest.approx(2.0)   # 5 panels
 
 
 # ------------------------------------------------------------ entry points ---

@@ -23,3 +23,10 @@ installed with the package. `t_quantile` is not affected.
 `GroupStats.dof`, because `df` reads like a pandas DataFrame. The old name
 still returns the same number, but warns (`FutureWarning`) and will be removed
 in 0.5: use `GroupStats.dof`.
+
+## The names renamed in 0.4
+
+Every Python name in the table of
+[Changes to the Python API](api.md#clearer-names) still works in 0.4, but
+using it warns (`FutureWarning`) and names its replacement. They will be
+removed in 0.5.

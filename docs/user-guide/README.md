@@ -14,7 +14,7 @@ convergence and the final protonation fractions.
    `gmx cphmd -numplot 1` ([Input files](input-files.md)).
 3. **Run `cph-analysis`** on all replicas at once
    ([Running the analysis](running.md)).
-4. **Check sampling** in each replica's λ histograms and time series: λ
+4. **Check sampling** in each replica's λ histograms and running averages: λ
    should spend most frames near 0 or 1, and a residue should switch state
    often enough for its running fraction to settle.
 5. **Check convergence** over replicas: each curve should level off and meet

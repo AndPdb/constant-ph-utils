@@ -23,12 +23,12 @@ in file names and in the CSV columns:
 | `pH7/MD1 pH8/MD1 pH8/MD2` | `pH7-MD1`, `pH8-MD1`, `pH8-MD2` |
 
 A name must not equal a column of `protonation_fractions.csv` (`chain`,
-`resname`, `resid`, `prot_avg`, `prot_se`, `n`, `dof`, `ci95_low`, `ci95_high`,
+`resname`, `resid`, `proton_avg`, `proton_se`, `n_replicas`, `dof`, `ci95_low`, `ci95_high`,
 `ci95_clipped`, `chains_differ`, or `X_avg`, `X_se`, `X_diff` of a pooled
-chain X), or of the convergence tables (`sample_chain`, `frame`, `time_ps`,
-`prot_mean`): its column would overwrite that one. With `--csv-output`, a
+chain X), or of the convergence tables (`site_chain`, `frame`, `time_ps`): its
+column would overwrite that one. With `--csv-output`, a
 Publication run stops before loading and asks you to rename the folder. For
-the same reason a chain called `prot` cannot be pooled with `--chains`.
+the same reason a chain called `proton` cannot be pooled with `--chains`.
 
 Below, `{MD}` is a replica's name and `{prefix}` joins the names of all
 replicas, e.g. `MD1-MD2-MD3`.
@@ -38,14 +38,14 @@ replicas, e.g. `MD1-MD2-MD3`.
 | File | Made | Contents |
 |---|---|---|
 | `{MD}_histograms.png` | always | [λ histograms](#λ-histograms) of one replica |
-| `{MD}_timeseries.png` | always | [Protonation time series](#protonation-time-series) of one replica |
+| `{MD}_running_avg.png` | always | [Running average of the protonated fraction](#running-average-of-the-protonated-fraction) in one replica |
 | `{prefix}_convergence.png` | `Publication` runs (not with `--chain-plots separate`) | [Convergence](#convergence) over replicas |
 | `{prefix}_protonfraction.png`, or `_1.png`, `_2.png`, … for several pages | `Publication` runs (not with `--chain-plots separate`) | [Protonation fractions](#protonation-fractions) |
 | `Res_{N}.png` | `Publication` runs with `--res-ids` (not with `--chain-plots separate`) | [Convergence of one residue](#convergence-of-one-residue) |
 | `{prefix}_convergence_chains.png`, `{prefix}_protonfraction_chains….png`, `Res_{N}_chains.png` | with `--chains` and `--chain-plots separate` or `both` | The same, with one bar or curve per chain |
 
-With `--chains`, the histograms and time series are drawn per replica and
-chain, as `{MD}_{chain}_histograms.png` and `{MD}_{chain}_timeseries.png`: the
+With `--chains`, the histograms and running averages are drawn per replica and
+chain, as `{MD}_{chain}_histograms.png` and `{MD}_{chain}_running_avg.png`: the
 chains listed first, then any other chain of the table. Without `--chains`, a
 figure holds every chain.
 
@@ -66,7 +66,7 @@ obvious:
 With `--plot-type Debug`, the panels of the grids are titled with the
 coordinate and site numbers, e.g. `coord_14-lambda_12` (coordinate 14 is the
 12th site; the histidine before it has three coordinates), or
-`coord_11-13-lambda_11` for that histidine's time series.
+`coord_11-13-lambda_11` for that histidine's running average.
 
 ### λ histograms
 
@@ -76,16 +76,16 @@ coordinate: a histidine has three panels, titled `state 1`, `state 2` and
 its frames near 0 (protonated) and 1 (deprotonated); frames between 0.2 and
 0.8 are not counted in the fractions.
 
-### Protonation time series
+### Running average of the protonated fraction
 
-The running protonated fraction of each residue in one replica: the fraction
-of the assigned frames (protonated or deprotonated) from the first frame up to
+The running average of the protonated fraction of each residue in one replica:
+the fraction of the assigned frames (protonated or deprotonated) from the first frame up to
 each time, against the simulated time of the XVG files in ns. A histidine has
 one panel. The last point of each curve is the replica's protonated fraction.
 
 ### Convergence
 
-One panel per residue: the mean over replicas of the running protonated
+One panel per residue: the average over replicas of the running protonated
 fraction (line) ± its standard error (band), against the time elapsed since
 the start of each replica, up to the end of the shortest. The dashed line is
 the mean over the full runs, the value of the bar chart: a converged curve
@@ -133,24 +133,24 @@ including the last frame (see [Memory and run time](running.md#memory-and-run-ti
 
 | File | Made | One row per |
 |---|---|---|
-| [`{MD}_protonation_timeseries.csv`](#md_protonation_timeseriescsv) | always | residue and plotted frame of one replica |
+| [`{MD}_protonation_running_avg.csv`](#md_protonation_running_avgcsv) | always | residue and plotted frame of one replica |
 | [`protonation_convergence.csv`](#protonation_convergencecsv) | `Publication` runs | residue and plotted time |
 | [`protonation_convergence_chains.csv`](#protonation_convergence_chainscsv) | `Publication` runs with `--chains` | residue, chain and plotted time |
 | [`protonation_fractions.csv`](#protonation_fractionscsv) | `Publication` runs | residue |
 | [`protonation_fractions_long.csv`](#protonation_fractions_longcsv) | `Publication` runs | residue, replica and chain |
 
-With `--chains`, the time series are written per replica and chain, as
-`{MD}_{chain}_protonation_timeseries.csv`. The CSV files hold the averaged and
+With `--chains`, the running averages are written per replica and chain, as
+`{MD}_{chain}_protonation_running_avg.csv`. The CSV files hold the averaged and
 the per-chain values whatever `--chain-plots` is.
 
-### `{MD}_protonation_timeseries.csv`
+### `{MD}_protonation_running_avg.csv`
 
 | Column | Contents |
 |---|---|
 | `chain`, `resname`, `resid` | The residue |
 | `frame` | Frame index in the replica, from 0 |
 | `time_ps` | Simulated time of the frame (ps), as in the XVG files |
-| `prot_fraction` | Running protonated fraction up to this frame; empty before the first assigned frame |
+| `proton_running_avg` | Running average of the protonated fraction up to this frame; empty before the first assigned frame |
 
 ### `protonation_convergence.csv`
 
@@ -159,29 +159,29 @@ the per-chain values whatever `--chain-plots` is.
 | `chain`, `resname`, `resid` | The residue |
 | `frame` | Frame index in the shortest replica, from 0 |
 | `time_ps` | Time elapsed since the start of the replicas (ps) |
-| `prot_mean` | Mean over replicas of the running protonated fraction |
-| `prot_se` | Its standard error; empty where fewer than two replicas are defined |
-| `n` | Number of replicas defined at this time |
+| `proton_avg` | Average over replicas of the running protonated fraction |
+| `proton_se` | Its standard error; empty where fewer than two replicas are defined |
+| `n_replicas` | Number of replicas defined at this time |
 
 ### `protonation_convergence_chains.csv`
 
-The columns of `protonation_convergence.csv`, plus `sample_chain` after
-`chain`: the values are those of chain `sample_chain` alone, over replicas.
+The columns of `protonation_convergence.csv`, plus `site_chain` after
+`chain`: the values are those of chain `site_chain` alone, over replicas.
 
 ### `protonation_fractions.csv`
 
 | Column | Contents |
 |---|---|
 | `chain`, `resname`, `resid` | The residue |
-| `prot_avg` | Mean protonated fraction over replicas |
-| `prot_se` | Standard error of the mean, std / √n with n − 1 in the std; empty for n < 2 |
-| `n` | Number of replicas with a defined fraction |
+| `proton_avg` | Average protonated fraction over replicas |
+| `proton_se` | Standard error of the average, std / √n with n − 1 in the std (n = `n_replicas`); empty for n < 2 |
+| `n_replicas` | Number of replicas with a defined fraction |
 | `dof` | Degrees of freedom of the standard error, n − 1 (called `df` before 0.4) |
 | `ci95_low`, `ci95_high` | 95 % confidence interval, mean ± t(0.975, n − 1) · SE, clipped to [0, 1] (see [Statistics](../reference-manual/statistics.md#mean-standard-error-and-95--interval)); empty for n < 2 |
-| `ci95_clipped` | `True` when clipping changed the interval (the raw one is `prot_avg` ± t · `prot_se`); empty for n < 2 |
-| one column per replica, e.g. `MD1` | That replica's protonated fraction (with `--chains`, the mean of its chains); empty if undefined |
-| `{X}_avg`, `{X}_se` | With `--chains`, for each chain `X`: its own mean and standard error over replicas |
-| `{X}_diff` | With `--chains`: the mean over replicas of chain `X` minus the mean of the other chains |
+| `ci95_clipped` | `True` when clipping changed the interval (the raw one is `proton_avg` ± t · `proton_se`); empty for n < 2 |
+| one column per replica, e.g. `MD1` | That replica's protonated fraction (with `--chains`, the average of its chains); empty if undefined |
+| `{X}_avg`, `{X}_se` | With `--chains`, for each chain `X`: its own average and standard error over replicas |
+| `{X}_diff` | With `--chains`: the average over replicas of chain `X` minus the average of the other chains |
 | `chains_differ` | With `--chains`: the chains flagged as different (`A`, or `A+B`), empty if none; see [Chain differences](multi-chain.md#chain-differences) |
 
 How these are computed is described in
@@ -195,27 +195,27 @@ Every fraction the statistics are made from, for your own analyses:
 |---|---|
 | `chain`, `resname`, `resid` | The residue, as in `protonation_fractions.csv` |
 | `replica` | The replica's name |
-| `sample_chain` | The chain of this value |
-| `prot_fraction` | The protonated fraction of the residue in this replica and chain; empty if undefined |
+| `site_chain` | The chain of the site this value comes from |
+| `proton_fraction` | The protonated fraction of the residue in this replica and chain; empty if undefined |
 
 ## NPZ files
 
 With `--npz-output`, a `Publication` run saves each residue's statistics in
-`<dir-plot>/npz_protfrac/{resname}_{resid}_protonation_fraction.npz`, with the
+`<dir-plot>/npz_proton_fraction/{resname}_{resid}_protonation_fraction.npz`, with the
 chain prefix of the [residue labels](#residue-labels) when there is one
 (`A_GLUT_20_…`, `B_GLUT_70_…`). Each file holds:
 
 | Key | Contents |
 |---|---|
-| `res_prot_avg`, `res_prot_se`, `n` | Mean, standard error and number of replicas, as in `protonation_fractions.csv` |
+| `res_proton_avg`, `res_proton_se`, `n_replicas` | Average, standard error and number of replicas, as in `protonation_fractions.csv` |
 | `ci95_low`, `ci95_high`, `ci95_clipped` | The 95 % interval clipped to [0, 1], and 1.0 when clipping changed it (0.0 otherwise); all NaN for n < 2 |
-| `replica_values` | Each replica's fraction (the mean of its chains) |
+| `replica_values` | Each replica's fraction (the average of its chains) |
 | `values` | The fraction of each replica (rows) and chain (columns) |
 | `chains` | The chains of the columns of `values` |
 
 ```python
 import numpy as np
 
-d = np.load("plots/npz_protfrac/GLUT_75_protonation_fraction.npz")
-print(d["res_prot_avg"], d["res_prot_se"], d["n"])
+d = np.load("plots/npz_proton_fraction/GLUT_75_protonation_fraction.npz")
+print(d["res_proton_avg"], d["res_proton_se"], d["n_replicas"])
 ```

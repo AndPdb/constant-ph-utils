@@ -68,7 +68,7 @@ def _group_name(group: ResidueGroup, single_letter: bool, all_chains=None) -> st
 @dataclass(frozen=True)
 class PlotOptions:
     """
-    Layout and labels of the overview grids (lambda histograms, time series,
+    Layout and labels of the overview grids (lambda histograms, running averages,
     convergence).
 
     Attributes:
@@ -162,12 +162,12 @@ def _panel_title(site: Site, opts: PlotOptions, show_chain: bool,
         if show_chain and site.chain:
             title = f"{site.chain}:{title}"
         if coord is not None and site.multistate:
-            title += f" state {site.coords.index(coord) + 1}"
+            title += f" state {site.lambda_coords.index(coord) + 1}"
         return title
     if coord is None and site.multistate:
-        coords = f"{site.coords[0]}-{site.coords[-1]}"
+        coords = f"{site.lambda_coords[0]}-{site.lambda_coords[-1]}"
     else:
-        coords = str(coord if coord is not None else site.coords[0])
+        coords = str(coord if coord is not None else site.lambda_coords[0])
     return f"coord_{coords}-lambda_{site.index + 1}"
 
 

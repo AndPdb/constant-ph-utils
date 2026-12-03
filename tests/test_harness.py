@@ -156,7 +156,7 @@ def test_csv_readers_never_hide_data(tmp_path):
                  "GLUT,20,0.5,0.1,0.4,0.6,0.5\nGLUT,20,0.7,0.1,0.6,0.8,0.7\n")
     with pytest.raises(OutputFormatError):
         read_fractions(p)                                  # two rows for one residue
-    p.write_text("chain,resname,resid,prot_avg,prot_se,n,MD1,MD2,MD3\n"
+    p.write_text("chain,resname,resid,proton_avg,proton_se,n_replicas,MD1,MD2,MD3\n"
                  ",GLUT,20,0.5,0.1,3,0.4,0.6,0.5\nA,GLUT,20,0.7,,1,0.7,,\n")
     rows = read_fractions(p, labels=["MD1", "MD2", "MD3"])
     assert set(rows) == {("", "GLUT", 20), ("A", "GLUT", 20)}, "blank chain ids are kept"
@@ -171,7 +171,7 @@ def test_csv_readers_never_hide_data(tmp_path):
     assert find(rows, "GLUT", 20, chain="A").avg == 0.7
 
     # per-(replica, chain) columns, 'NA' cells, a chain literally called 'NA'
-    p.write_text("chain,resname,resid,prot_avg,prot_se,MD1_A,MD1_B,MD2_A,MD2_B,MD3_A,MD3_B\n"
+    p.write_text("chain,resname,resid,proton_avg,proton_se,MD1_A,MD1_B,MD2_A,MD2_B,MD3_A,MD3_B\n"
                  "NA,GLUT,20,0.5,0.1,0.4,0.6,NA,0.5,0.45,0.55\n")
     row = read_fractions(p, labels=["MD1", "MD2", "MD3"])[("NA", "GLUT", 20)]
     assert len(row.replicas) == 6 and math.isnan(row.replicas[2])
@@ -183,10 +183,10 @@ def test_csv_readers_never_hide_data(tmp_path):
     assert count_rows(p, "HSPT", 30) == 2 and count_rows(p, "HSPT", 99) == 0
 
     s = tmp_path / "ts.csv"
-    s.write_text("resname,resid,frame,prot_fraction\n"
+    s.write_text("resname,resid,frame,proton_running_avg\n"
                  "HSPT,30,0,1.0\nHSPT,30,1,0.5\nHSPT,30,0,1.0\nHSPT,30,1,0.5\n")
     assert len(read_series(s)[(None, "HSPT", 30)]) == 2, "identical repeated blocks collapse"
-    s.write_text("resname,resid,frame,prot_fraction\nHSPT,30,0,1.0\nHSPT,30,0,0.0\n")
+    s.write_text("resname,resid,frame,proton_running_avg\nHSPT,30,0,1.0\nHSPT,30,0,0.0\n")
     with pytest.raises(OutputFormatError):
         read_series(s)                                     # conflicting values are not hidden
 
@@ -300,6 +300,6 @@ def test_cli_harness_runs_the_real_program(tmp_path):
     (tmp_path / "out").mkdir()
     res = run_cli(cli_args(fx, run_type="Debug"), cwd=tmp_path).check()
     for rep in ("MD1", "MD2", "MD3"):
-        assert {f"{rep}_histograms.png", f"{rep}_timeseries.png"} <= set(res.figures)
+        assert {f"{rep}_histograms.png", f"{rep}_running_avg.png"} <= set(res.figures)
         assert (tmp_path / "out" / f"{rep}_histograms.png").stat().st_size > 0
     assert "Done" in res.stdout

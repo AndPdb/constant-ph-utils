@@ -9,6 +9,7 @@ Licensed under GPL-3.0-or-later; see LICENSE for the full text.
 """
 
 import os
+import warnings
 from pathlib import Path
 from typing import Dict, List, Sequence, Tuple
 
@@ -16,21 +17,21 @@ import numpy as np
 import pandas as pd
 
 from .inputs import XVGData, _leaves_folder
-from .protonation import site_timeseries
+from .protonation import site_running_avg
 from .residues import ResidueGroup, Site
 from .stats import GroupStats, convergence_curves
 
-__all__ = ["replica_labels", "check_output_names", "sample_frames", "timeseries_table",
-           "convergence_table", "fraction_tables", "write_table", "save_timeseries_npz",
+__all__ = ["replica_labels", "check_output_names", "sampled_frames", "running_avg_table",
+           "convergence_table", "fraction_tables", "write_table", "save_running_avg_npz",
            "save_fraction_npz"]
 
 #: Fixed columns of the CSV tables that also have one column per replica, named
 #: after its folder (protonation_fractions.csv; the convergence tables use the
 #: same names). A replica label, or a pooled chain's columns X_avg, X_se and
 #: X_diff, must not take one of these names.
-FIXED_COLUMNS = ("chain", "resname", "resid", "prot_avg", "prot_se", "n", "dof",
+FIXED_COLUMNS = ("chain", "resname", "resid", "proton_avg", "proton_se", "n_replicas", "dof",
                  "ci95_low", "ci95_high", "ci95_clipped", "chains_differ",
-                 "sample_chain", "frame", "time_ps", "prot_mean")
+                 "site_chain", "frame", "time_ps")
 
 #: Columns written for every pooled chain X: X_avg, X_se, X_diff.
 CHAIN_SUFFIXES = ("_avg", "_se", "_diff")
@@ -87,9 +88,9 @@ def check_output_names(labels: Sequence[str], chains: Sequence[str] = ()) -> Non
 
     protonation_fractions.csv has one column per replica, named by its label,
     and the columns X_avg, X_se and X_diff for every pooled chain X. A name that
-    equals another column would overwrite it: a replica folder called 'n' or
+    equals another column would overwrite it: a replica folder called 'n_replicas' or
     'chain', a folder called 'A_avg' next to a pooled chain A, or a pooled chain
-    called 'prot' (prot_avg, prot_se).
+    called 'proton' (proton_avg, proton_se).
 
     Args:
         labels: replica labels (replica_labels).
@@ -119,7 +120,7 @@ def check_output_names(labels: Sequence[str], chains: Sequence[str] = ()) -> Non
                 f"Rename the folder.")
 
 
-def sample_frames(n: int, max_points: int) -> np.ndarray:
+def sampled_frames(n: int, max_points: int) -> np.ndarray:
     """Frames drawn and exported: a regular stride of about max_points frames, plus the last."""
     if n == 0:
         return np.arange(0)
@@ -127,19 +128,19 @@ def sample_frames(n: int, max_points: int) -> np.ndarray:
     return idx if idx[-1] == n - 1 else np.append(idx, n - 1)
 
 
-def timeseries_table(xvg_data: XVGData, sites: Sequence[Site], max_points: int = 2000) -> pd.DataFrame:
+def running_avg_table(xvg_data: XVGData, sites: Sequence[Site], max_points: int = 2000) -> pd.DataFrame:
     """
     The running protonated fraction of each site of one replica at the frames
-    drawn by plot_protonation_timeseries: columns chain, resname, resid, frame
-    (0-based index), time_ps, prot_fraction.
+    drawn by plot_protonation_running_avg: columns chain, resname, resid, frame
+    (0-based index), time_ps, proton_running_avg.
     """
     frames = []
     for site in sites:
-        time, frac = site_timeseries(site, xvg_data)
-        idx = sample_frames(len(frac), max_points)
+        time, frac = site_running_avg(site, xvg_data)
+        idx = sampled_frames(len(frac), max_points)
         frames.append(pd.DataFrame({
             "chain": site.chain, "resname": site.resname, "resid": site.resid,
-            "frame": idx, "time_ps": time[idx], "prot_fraction": frac[idx]}))
+            "frame": idx, "time_ps": time[idx], "proton_running_avg": frac[idx]}))
     return pd.concat(frames, ignore_index=True) if frames else pd.DataFrame()
 
 
@@ -147,12 +148,12 @@ def _curves_frames(group: ResidueGroup, curves, max_points: int) -> List[pd.Data
     """The plotted points of a group's convergence curves, as CSV blocks."""
     frames = []
     for chain, time, mean, se, n in curves:
-        idx = sample_frames(len(mean), max_points)
+        idx = sampled_frames(len(mean), max_points)
         block = {"chain": "+".join(group.chains)}
         if chain is not None:
-            block["sample_chain"] = chain
+            block["site_chain"] = chain
         block.update(resname=group.resname, resid=group.resid, frame=idx, time_ps=time[idx],
-                     prot_mean=mean[idx], prot_se=se[idx], n=n[idx])
+                     proton_avg=mean[idx], proton_se=se[idx], n_replicas=n[idx])
         frames.append(pd.DataFrame(block))
     return frames
 
@@ -162,9 +163,9 @@ def convergence_table(replicas: Sequence[XVGData], groups: Sequence[ResidueGroup
                       curves=None) -> pd.DataFrame:
     """
     The points of the convergence curves (as plotted) as one table: columns
-    chain, [sample_chain,] resname, resid, frame (0-based index in the shortest
-    replica), time_ps (elapsed), prot_mean, prot_se, n (replicas).
-    ``per_chain`` gives one curve per chain of each group (sample_chain).
+    chain, [site_chain,] resname, resid, frame (0-based index in the shortest
+    replica), time_ps (elapsed), proton_avg, proton_se, n_replicas.
+    ``per_chain`` gives one curve per chain of each group (site_chain).
     ``curves`` ({group: convergence_curves(group, replicas, per_chain)}) is
     computed if omitted.
     """
@@ -181,7 +182,7 @@ def fraction_tables(groups: Sequence[ResidueGroup], stats: Dict[ResidueGroup, Gr
 
     Returns:
         wide: one row per residue group: chain (the chains of the group, e.g.
-            'A+B'), resname, resid, prot_avg, prot_se, n, dof (degrees of freedom),
+            'A+B'), resname, resid, proton_avg, proton_se, n_replicas, dof (degrees of freedom),
             ci95_low and
             ci95_high (the 95 % interval clipped to [0, 1]), ci95_clipped
             (whether clipping changed it), one column per replica label (that replica's fraction,
@@ -189,7 +190,7 @@ def fraction_tables(groups: Sequence[ResidueGroup], stats: Dict[ResidueGroup, Gr
             pooled chain X: X_avg, X_se (over replicas) and X_diff (X minus the
             other chains), plus chains_differ (the flagged chains).
         long: one row per residue group, replica and chain: chain, resname,
-            resid, replica, sample_chain, prot_fraction.
+            resid, replica, site_chain, proton_fraction.
 
     Raises:
         ValueError: if a replica label or pooled chain would overwrite another
@@ -203,15 +204,15 @@ def fraction_tables(groups: Sequence[ResidueGroup], stats: Dict[ResidueGroup, Gr
         s = stats[g]
         low, high = s.ci95_bounded
         row = {"chain": "+".join(g.chains), "resname": g.resname, "resid": g.resid,
-               "prot_avg": s.mean, "prot_se": s.se, "n": s.n,
-               "dof": s.dof if s.n > 0 else pd.NA, "ci95_low": low, "ci95_high": high,
+               "proton_avg": s.avg, "proton_se": s.se, "n_replicas": s.n_replicas,
+               "dof": s.dof if s.n_replicas > 0 else pd.NA, "ci95_low": low, "ci95_high": high,
                "ci95_clipped": s.ci95_clipped}
         row.update(zip(labels, s.replica_values))
         if pooled_chains:
             by_chain = {ch: k for k, ch in enumerate(g.chains)}
             for ch in pooled_chains:
                 k = by_chain.get(ch)
-                row[f"{ch}_avg"] = s.chain_mean[k] if k is not None else np.nan
+                row[f"{ch}_avg"] = s.chain_avg[k] if k is not None else np.nan
                 row[f"{ch}_se"] = s.chain_se[k] if k is not None else np.nan
                 row[f"{ch}_diff"] = s.chain_diff[k] if k is not None else np.nan
             row["chains_differ"] = "+".join(ch for ch, f in zip(g.chains, s.chain_flag) if f)
@@ -219,8 +220,8 @@ def fraction_tables(groups: Sequence[ResidueGroup], stats: Dict[ResidueGroup, Gr
         for r, label in enumerate(labels):
             for k, ch in enumerate(g.chains):
                 long.append({"chain": "+".join(g.chains), "resname": g.resname,
-                             "resid": g.resid, "replica": label, "sample_chain": ch,
-                             "prot_fraction": s.values[r, k]})
+                             "resid": g.resid, "replica": label, "site_chain": ch,
+                             "proton_fraction": s.values[r, k]})
     wide = pd.DataFrame(wide)
     if len(wide):
         wide["dof"] = wide["dof"].astype("Int64")
@@ -251,19 +252,19 @@ def _file_stems(stems: List[str]) -> List[str]:
     return stems
 
 
-def save_timeseries_npz(xvg_data: XVGData, sites: Sequence[Site], folder) -> None:
+def save_running_avg_npz(xvg_data: XVGData, sites: Sequence[Site], folder) -> None:
     """
     Save each site's full running protonated fraction in one replica as
-    ``[<chain>_]<resname>_<resid>_protonation_timeseries.npz`` in ``folder``,
-    with arrays time_ps and res_prot_ts.
+    ``[<chain>_]<resname>_<resid>_protonation_running_avg.npz`` in ``folder``,
+    with arrays time_ps and res_proton_running_avg.
     """
     stems = _file_stems([f"{site.chain}_{site.resname}_{site.resid}" if site.chain
                          else f"{site.resname}_{site.resid}" for site in sites])
     os.makedirs(folder, exist_ok=True)
     for site, stem in zip(sites, stems):
-        time, frac = site_timeseries(site, xvg_data)
-        np.savez(os.path.join(folder, f"{stem}_protonation_timeseries.npz"),
-                 time_ps=time, res_prot_ts=frac)
+        time, frac = site_running_avg(site, xvg_data)
+        np.savez(os.path.join(folder, f"{stem}_protonation_running_avg.npz"),
+                 time_ps=time, res_proton_running_avg=frac)
 
 
 def save_fraction_npz(groups: Sequence[ResidueGroup], stats: Dict[ResidueGroup, GroupStats],
@@ -271,7 +272,7 @@ def save_fraction_npz(groups: Sequence[ResidueGroup], stats: Dict[ResidueGroup, 
     """
     Save each residue's statistics as
     ``[<chains>_]<resname>_<resid>_protonation_fraction.npz`` in ``folder``, with
-    res_prot_avg, res_prot_se, n, ci95_low and ci95_high (the 95 % interval
+    res_proton_avg, res_proton_se, n_replicas, ci95_low and ci95_high (the 95 % interval
     clipped to [0, 1]), ci95_clipped (1.0 or 0.0; NaN when the interval is
     undefined), replica_values, values (replicas x chains) and chains. The chains prefix the name when they are not all the chains of
     the results, as in the figure labels.
@@ -286,8 +287,21 @@ def save_fraction_npz(groups: Sequence[ResidueGroup], stats: Dict[ResidueGroup, 
         low, high = s.ci95_bounded
         clipped = s.ci95_clipped
         np.savez(os.path.join(folder, f"{stem}_protonation_fraction.npz"),
-                 res_prot_avg=s.mean, res_prot_se=s.se, n=s.n,
+                 res_proton_avg=s.avg, res_proton_se=s.se, n_replicas=s.n_replicas,
                  ci95_low=low, ci95_high=high,
                  ci95_clipped=np.nan if clipped is None else float(clipped),
                  replica_values=s.replica_values, values=s.values,
                  chains=np.array(group.chains))
+
+
+# Names before 0.4: still importable until 0.5, with a FutureWarning on use.
+_RENAMED = {"sample_frames": "sampled_frames", "timeseries_table": "running_avg_table",
+            "save_timeseries_npz": "save_running_avg_npz"}
+
+
+def __getattr__(name):
+    if name in _RENAMED:
+        warnings.warn(f"{__name__}.{name} is deprecated and will be removed in 0.5; "
+                      f"use {_RENAMED[name]}.", FutureWarning, stacklevel=2)
+        return globals()[_RENAMED[name]]
+    raise AttributeError(f"module {__name__!r} has no attribute {name!r}")

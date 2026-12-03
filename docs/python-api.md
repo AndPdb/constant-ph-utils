@@ -48,13 +48,13 @@ if __name__ == "__main__":          # XVGData loads with worker processes
     sites = build_sites(table)
     groups = build_groups(sites)                  # build_groups(sites, ["A", "B"]) pools chains
     files = dict(zip(table["coord"], table["coordinateFile"]))
-    coords = [c for site in sites for c in site.coords]
-    replicas = [XVGData(p, coordids=coords, filenames=files, num_threads=4) for p in paths]
+    coords = [c for site in sites for c in site.lambda_coords]
+    replicas = [XVGData(p, lambda_coords=coords, filenames=files, num_threads=4) for p in paths]
 
     stats = {g: group_stats(g, replicas) for g in groups}
     wide, long = fraction_tables(groups, stats, replica_labels(paths))
     write_table(wide, "csv/protonation_fractions.csv")
-    print(wide[["resname", "resid", "prot_avg", "prot_se", "n", "ci95_low", "ci95_high"]].head())
+    print(wide[["resname", "resid", "proton_avg", "proton_se", "n_replicas", "ci95_low", "ci95_high"]].head())
 
     his = [g for g in groups if g.multistate]
     fig = plot_protonation_convergence(replicas, his, PlotOptions(cols=2, quality="Publication"),
@@ -70,8 +70,8 @@ creates it must guard its main code with `if __name__ == "__main__":`.
 
 | Class | What it is |
 |---|---|
-| `XVGData(analysis_dir, coordids, num_rows=None, num_threads=2, verbose=False, filenames=None)` | The λ trajectories of one replica, read in parallel when created and indexed by coordinate id: for `replica = XVGData(...)`, `replica[c]` is an (n, 2) array of time (ps) and λ. `filenames` maps each coordinate id to its file name (the `coordinateFile` column); `cphmd-coord-N.xvg` and `lambda-coord-N.xvg` are tried next. Raises `FileNotFoundError` listing the missing files (the first ten, and how many more), and `ValueError` when a file cannot be parsed or the coordinates do not share the same time column. `num_rows` truncates every trajectory, with a warning. |
-| `Site(index, chain, resid, resname, coords)` | One titratable residue of one chain: its position in the table (`index`, from 0) and the coordinate ids of its states 1..k (`coords`; three for a histidine). `multistate` tells a histidine. |
+| `XVGData(analysis_dir, lambda_coords, num_rows=None, num_threads=2, verbose=False, filenames=None)` | The λ trajectories of one replica, read in parallel when created and indexed by λ-coordinate id (`coordids=`, the name before 0.4, still works but warns): for `replica = XVGData(...)`, `replica[c]` is an (n, 2) array of time (ps) and λ. `filenames` maps each coordinate id to its file name (the `coordinateFile` column); `cphmd-coord-N.xvg` and `lambda-coord-N.xvg` are tried next. Raises `FileNotFoundError` listing the missing files (the first ten, and how many more), and `ValueError` when a file cannot be parsed or the coordinates do not share the same time column. `num_rows` truncates every trajectory, with a warning. |
+| `Site(index, chain, resid, resname, lambda_coords)` | One titratable residue of one chain: its position in the table (`index`, from 0) and the λ-coordinate ids of its states 1..k (`lambda_coords`, called `coords` before 0.4; three for a histidine). `multistate` tells a histidine. |
 | `ResidueGroup(resname, resid, sites)` | One residue as reported in the results: a single `Site`, or the equivalent sites of the chains pooled with `--chains`, in the order of the chains listed. `resid` is in the numbering of the first chain; `chains` and `multistate` are properties. |
 | `GroupStats` | The statistics of one residue over replicas (see below). |
 
@@ -80,13 +80,16 @@ creates it must guard its main code with `if __name__ == "__main__":`.
 | Attribute | Contents |
 |---|---|
 | `values` | Protonated fraction of each replica (rows) and chain (columns); NaN where undefined |
-| `replica_values` | Each replica's fraction, the mean of its defined chains |
-| `mean`, `se`, `n` | Mean and standard error over the `n` replicas with a defined value; `se` is NaN for n < 2 |
-| `dof`, `ci95` | Degrees of freedom (n − 1) and the 95 % interval (low, high) from Student's t, unclipped. `df`, the old name of `dof`, still works in 0.4 but warns; it is removed in 0.5. |
+| `replica_values` | Each replica's fraction, the average of its defined chains |
+| `avg`, `se`, `n_replicas` | Average and standard error over the `n_replicas` replicas with a defined value; `se` is NaN for fewer than 2 |
+| `dof`, `ci95` | Degrees of freedom (`n_replicas` − 1) and the 95 % interval (low, high) from Student's t, unclipped |
 | `ci95_bounded`, `ci95_clipped` | The 95 % interval clipped to [0, 1], as written to the CSV and NPZ files, and whether clipping changed it (`None` when the interval is undefined) |
-| `chain_mean`, `chain_se`, `chain_n` | The same for each chain on its own |
-| `chain_diff`, `chain_flag` | Each chain's mean difference from the other chains, and whether it is flagged |
+| `chain_avg`, `chain_se`, `chain_n_replicas` | The same for each chain on its own |
+| `chain_diff`, `chain_flag` | Each chain's average difference from the other chains, and whether it is flagged |
 | `asymmetric` | Whether any chain is flagged |
+
+The names before 0.4 (`mean`, `n`, `df`, `chain_mean`, `chain_n`) still work
+but warn (`FutureWarning`); they are removed in 0.5.
 
 How these are computed is described in the
 [reference manual](reference-manual/statistics.md).
@@ -122,10 +125,11 @@ names the module it is defined in.
 | `calculate_histidine_fractions(array_xvgs)` | Protonated fraction of a histidine from the arrays of its states 1..k; NaN when no state is ever on. |
 | `site_frame_counts(site, xvg_data)` | Per-frame protonated and deprotonated counts of a site in one replica. |
 | `site_fraction(site, xvg_data)` | Protonated fraction of a site in one replica; NaN when undefined. |
-| `site_timeseries(site, xvg_data)` | Time (ps) and running protonated fraction of a site in one replica. |
+| `site_running_avg(site, xvg_data)` | Time (ps) and running average of the protonated fraction of a site in one replica. |
 | `group_fractions(group, replicas)` | Protonated fraction of a group in each replica and chain, as a (replicas, chains) array. |
 
-The thresholds are the constants `PROT_BELOW = 0.2` and `DEPROT_ABOVE = 0.8`.
+The thresholds are the constants `PROTONATED_BELOW = 0.2` and
+`DEPROTONATED_ABOVE = 0.8`.
 
 ### `stats`: statistics over replicas
 
@@ -133,9 +137,9 @@ The thresholds are the constants `PROT_BELOW = 0.2` and `DEPROT_ABOVE = 0.8`.
 |---|---|
 | `group_stats(group, replicas, min_difference=0.1)` | The `GroupStats` of a group. |
 | `fraction_stats(values, min_difference=0.1)` | The `GroupStats` of a (replicas, chains) array of fractions. |
-| `group_convergence(group, replicas)` | Running fraction over replicas against the time elapsed since each replica's start, up to the end of the shortest: elapsed time (ps), mean, standard error and `n` at each time. |
-| `convergence_curves(group, replicas, per_chain=False)` | The convergence curves of a group as drawn and exported: `[(None, time, mean, se, n)]`, or one `(chain, ...)` per chain. |
-| `mean_se(values)` | Mean, standard error and number of defined values. |
+| `group_convergence(group, replicas)` | Running fraction over replicas against the time elapsed since each replica's start, up to the end of the shortest: elapsed time (ps), average, standard error and number of replicas at each time. |
+| `convergence_curves(group, replicas, per_chain=False)` | The convergence curves of a group as drawn and exported: `[(None, time, avg, se, n_replicas)]`, or one `(chain, ...)` per chain. |
+| `avg_se(values)` | Average, standard error and number of defined values. |
 | `t_quantile(q, dof)` | Quantile of Student's t with `dof` degrees of freedom, computed by SciPy (`scipy.stats.t`). |
 | `t_cdf(t, df)` | **Deprecated in 0.4, removed in 0.5.** Distribution function of Student's t; warns (`FutureWarning`) and names its replacement, `scipy.stats.t.cdf(t, df)`. |
 
@@ -151,17 +155,27 @@ figures draw, as in the [CSV files](user-guide/output-files.md#csv-files) of
 |---|---|
 | `replica_labels(paths)` | Short distinct names of replica folders, as used in output names (see [Replica names](user-guide/output-files.md#replica-names)). Raises `ValueError` when a folder is given twice. |
 | `check_output_names(labels, chains=())` | Raises `ValueError` when a replica label or a pooled chain (its `X_avg`, `X_se`, `X_diff` columns) would overwrite another column of the CSV tables. `fraction_tables` calls it; `cph-analysis` calls it before loading. |
-| `timeseries_table(xvg_data, sites, max_points=2000)` | The running fraction of each site of one replica at the points drawn, as in `{MD}_protonation_timeseries.csv`. |
+| `running_avg_table(xvg_data, sites, max_points=2000)` | The running average of the protonated fraction of each site of one replica at the points drawn, as in `{MD}_protonation_running_avg.csv`. |
 | `convergence_table(replicas, groups, per_chain=False, max_points=2000, curves=None)` | The points of the convergence curves, as in `protonation_convergence.csv` (or `protonation_convergence_chains.csv` with `per_chain=True`). `curves` from `convergence_curves` avoids computing them again. |
 | `fraction_tables(groups, stats, labels)` | The `protonation_fractions.csv` and `protonation_fractions_long.csv` tables, with one column per replica named by `labels`. Raises `ValueError` when a name would overwrite another column (`check_output_names`). |
 | `write_table(table, path)` | Writes a table as CSV, without its index, creating the folder. |
-| `save_timeseries_npz(xvg_data, sites, folder)` | Saves each site's full running fraction in one replica as `[<chain>_]<resname>_<resid>_protonation_timeseries.npz` (`time_ps`, `res_prot_ts`). |
+| `save_running_avg_npz(xvg_data, sites, folder)` | Saves each site's full running average in one replica as `[<chain>_]<resname>_<resid>_protonation_running_avg.npz` (`time_ps`, `res_proton_running_avg`). |
 | `save_fraction_npz(groups, stats, folder)` | Saves each residue's statistics as `[<chains>_]<resname>_<resid>_protonation_fraction.npz` (see [NPZ files](user-guide/output-files.md#npz-files)). |
-| `sample_frames(n, max_points)` | The frames drawn and exported out of `n`: a regular stride of about `max_points`, always with the last frame. |
+| `sampled_frames(n, max_points)` | The frames drawn and exported out of `n`: a regular stride of about `max_points`, always with the last frame. |
 
 Both NPZ writers raise `ValueError`, before writing anything, when a residue
 name or chain contains `/`, `\` or `..`, which would put a file outside
 `folder`.
+
+### Names renamed in 0.4
+
+These names of 0.3 still work in 0.4 but warn (`FutureWarning`) and are
+removed in 0.5: `PROT_BELOW`, `DEPROT_ABOVE` (now `PROTONATED_BELOW`,
+`DEPROTONATED_ABOVE`), `site_timeseries` (`site_running_avg`), `mean_se`
+(`avg_se`), `sample_frames` (`sampled_frames`), `timeseries_table`
+(`running_avg_table`), `save_timeseries_npz` (`save_running_avg_npz`),
+`plotting.plot_protonation_timeseries` (`plot_protonation_running_avg`), the
+`GroupStats` and `Site` attributes above and `XVGData(coordids=...)`.
 
 ### Removed: the coordinate-based functions of 0.1
 
@@ -174,7 +188,7 @@ are removed in 0.3. Their replacements are listed in the
 ## Figures: `constant_ph_utils.plotting`
 
 Everything below is importable from `constant_ph_utils.plotting`. `PlotOptions`
-is defined in `plotting.style`, the λ histograms and time series in
+is defined in `plotting.style`, the λ histograms and running averages in
 `plotting.replica`, the convergence plots in `plotting.convergence` and the
 bar charts in `plotting.bars`. Every function returns its figures and writes
 nothing: save them with `fig.savefig(...)` and close them with
@@ -183,10 +197,10 @@ nothing: save them with `fig.savefig(...)` and close them with
 
 | Function | Returns | Description |
 |---|---|---|
-| `PlotOptions(rows=None, cols=5, quality="Debug", single_letter=False, max_points=2000)` | | Layout and titles of the three grids below: `rows=None` sizes a grid to its panels, and a grid too small gets the rows it needs; `quality` sets the panel titles (`"Debug"` or `"Publication"`); `max_points` to twice as many points are drawn and exported per curve. `single_letter=False` labels residues `Glu75`; `cph-analysis` passes `True` (`E75`) unless `--no-single-letter`. |
+| `PlotOptions(rows=None, cols=5, quality="Debug", single_letter=False, max_points=2000)` | | Layout and titles of the three grids below: `rows=None` sizes a grid to its panels, and a grid too small gets the rows it needs; `quality` sets the panel titles (`"Debug"` or `"Publication"`, as `--plot-type`); `max_points` to twice as many points are drawn and exported per curve. `single_letter=False` labels residues `Glu75`; `cph-analysis` passes `True` (`E75`) unless `--no-single-letter`. |
 | `plot_lambda_hist(xvg_data, sites, opts)` | `Figure` | λ histograms of one replica, one panel per coordinate. |
-| `plot_protonation_timeseries(xvg_data, sites, opts)` | `Figure` | Running protonated fraction of each site of one replica against simulated time (ns). |
-| `plot_protonation_convergence(replicas, groups, opts, stats=None, per_chain=False, curves=None)` | `Figure` | Mean ± SE over replicas of the running fraction of each group against elapsed time, with the full-run mean dashed; `per_chain=True` draws one curve per chain. `curves` from `convergence_curves` avoids computing them again. |
+| `plot_protonation_running_avg(xvg_data, sites, opts)` | `Figure` | Running average of the protonated fraction of each site of one replica against simulated time (ns). |
+| `plot_protonation_convergence(replicas, groups, opts, stats=None, per_chain=False, curves=None)` | `Figure` | Average ± SE over replicas of the running fraction of each group against elapsed time, with the full-run average dashed; `per_chain=True` draws one curve per chain. `curves` from `convergence_curves` avoids computing them again. |
 | `plot_protonation_fraction(replicas, groups, stats=None, single_letter=False, max_bars_per_subplot=25, show_replicas=True, per_chain=False)` | `list` of `Figure` | The protonation-fraction pages. |
 | `single_residue_convergence(group, replicas, single_letter=True, all_chains=None, stats=None, max_points=2000, per_chain=False)` | `Figure` | The convergence of one group as its own figure. |
 

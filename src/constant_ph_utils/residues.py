@@ -7,6 +7,7 @@ Copyright (C) 2026  Andrea Pasquadibisceglie
 Licensed under GPL-3.0-or-later; see LICENSE for the full text.
 """
 
+import warnings
 from collections import Counter
 from dataclasses import dataclass
 from typing import Dict, List, Optional, Sequence, Tuple
@@ -29,7 +30,7 @@ class Site:
     Attributes:
         index: 0-based position of the site in the table.
         chain, resid, resname: identity of the residue.
-        coords: coordinate ids of states 1..k, in state order. Single-site
+        lambda_coords: lambda-coordinate ids of states 1..k, in state order. Single-site
             groups have one coordinate (lambda = 0 protonated, 1 deprotonated);
             a multistate histidine has three, one per state, and state 1 is
             the doubly protonated form.
@@ -38,11 +39,18 @@ class Site:
     chain: str
     resid: int
     resname: str
-    coords: Tuple[int, ...]
+    lambda_coords: Tuple[int, ...]
 
     @property
     def multistate(self) -> bool:
-        return len(self.coords) > 1
+        return len(self.lambda_coords) > 1
+
+    @property
+    def coords(self) -> Tuple[int, ...]:
+        """Deprecated in 0.4, removed in 0.5: use lambda_coords. Warns (FutureWarning)."""
+        warnings.warn("Site.coords is deprecated and will be removed in 0.5; "
+                      "use Site.lambda_coords.", FutureWarning, stacklevel=2)
+        return self.lambda_coords
 
 
 def build_sites(ref: pd.DataFrame) -> List[Site]:
@@ -93,7 +101,7 @@ def build_sites(ref: pd.DataFrame) -> List[Site]:
 
 def lambda_ids(sites: List[Site]) -> Dict[int, int]:
     """Map each coordinate id to its 1-based site ('lambda') number."""
-    return {coord: site.index + 1 for site in sites for coord in site.coords}
+    return {coord: site.index + 1 for site in sites for coord in site.lambda_coords}
 
 
 @dataclass(frozen=True)

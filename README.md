@@ -27,7 +27,7 @@ Constant-pH MD simulations in GROMACS, set up with [phbuilder](https://gitlab.co
 This toolkit reads those files for all replicas of a system, classifies every frame as protonated (λ < 0.2) or deprotonated (λ > 0.8), and provides:
 
 - **Lambda histograms** — distribution of λ values per residue.
-- **Protonation time series** — running protonated fraction of each residue in each replica, against simulated time.
+- **Running averages** — running average of the protonated fraction of each residue in each replica, against simulated time.
 - **Convergence plots** — mean ± SE across replicas as a function of simulation time, with the mean over the full runs for comparison.
 - **Protonation fraction bar charts** — publication-ready panels grouped by residue type, with mean ± SE error bars and one dot per replica overlaid on each bar.
 - **Single-residue convergence** — focused convergence view for residues of interest.
@@ -109,7 +109,7 @@ cph-analysis \
 ```
 
 - `--lambdaref-path` is the folder of phbuilder's `lambdareference.dat`, and `--paths-md` gives one folder per replica, holding its XVG files: see [Input files](docs/user-guide/input-files.md).
-- This runs in `Publication` mode (the default): λ histograms and time series of each replica, then convergence plots and protonation-fraction bar charts over the replicas. In case of a **single trajectory**, add `--run-type Debug`.
+- This runs in `Publication` mode (the default): λ histograms and running averages of each replica, then convergence plots and protonation-fraction bar charts over the replicas. In case of a **single trajectory**, add `--run-type Debug`.
 - `python run.py` (from the repository folder, without installing) and `python -m constant_ph_utils` take the same options.
 - Every option is described in [Running the analysis](docs/user-guide/running.md), and every figure and CSV column in [Output files](docs/user-guide/output-files.md). For homodimers and other homomers, see [Homomers](docs/user-guide/multi-chain.md).
 

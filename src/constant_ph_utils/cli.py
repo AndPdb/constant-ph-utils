@@ -17,10 +17,10 @@ import numpy as np
 
 from . import __version__
 from .export import (check_output_names, convergence_table, fraction_tables, replica_labels,
-                     save_fraction_npz, timeseries_table, write_table)
+                     save_fraction_npz, running_avg_table, write_table)
 from .inputs import XVGData, read_lambda_reference
 from .plotting import (PlotOptions, plot_lambda_hist, plot_protonation_convergence,
-                       plot_protonation_fraction, plot_protonation_timeseries,
+                       plot_protonation_fraction, plot_protonation_running_avg,
                        single_residue_convergence)
 from .residues import build_groups, build_sites
 from .stats import CHAIN_DIFF_MIN, convergence_curves, group_stats
@@ -60,7 +60,7 @@ def report_statistics(groups, stats, replicas, labels):
     if flagged:
         details = "; ".join(
             f"{g.resname} {g.resid}: " + ", ".join(
-                f"{ch} {m:.2f}" for ch, m in zip(g.chains, stats[g].chain_mean))
+                f"{ch} {m:.2f}" for ch, m in zip(g.chains, stats[g].chain_avg))
             for g in flagged[:10])
         more = f"; and {len(flagged) - 10} more" if len(flagged) > 10 else ""
         print(f"Warning: {len(flagged)} residue(s) differ between chains (paired "
@@ -121,7 +121,7 @@ def run(args):
     # Check the arguments; name each replica after its folder
     table_path, labels = check_inputs(args)
 
-    # Layout and titles of the overview grids (histograms, time series, convergence)
+    # Layout and titles of the overview grids (histograms, running averages, convergence)
     opts = PlotOptions(rows=PLOT_ROWS, cols=PLOT_COLS, quality=PLOT_TYPE,
                        single_letter=SINGLE_LETTER)
 
@@ -178,7 +178,7 @@ def run(args):
 
     replicas, runs = [], []
     for path, title in zip(PATHS_MD, labels):
-        data = XVGData(path, coordids=[c for s in sites for c in s.coords],
+        data = XVGData(path, lambda_coords=[c for s in sites for c in s.lambda_coords],
                        num_rows=XVG_ROWS, num_threads=THREADS, verbose=VERBOSE,
                        filenames=xvg_files)
         replicas.append(data)
@@ -194,16 +194,16 @@ def run(args):
         fig.savefig(os.path.join(OUTPUT_DIR_PLOT, f"{label}_histograms.png"))
         plt.close(fig)
 
-    # Protonation fraction time series
-    print("Plotting protonation time series", flush=True)
+    # Running average of the protonated fraction
+    print("Plotting protonation running averages", flush=True)
 
     for label, data, run_sites in runs:
-        fig = plot_protonation_timeseries(data, run_sites, opts)
-        fig.savefig(os.path.join(OUTPUT_DIR_PLOT, f"{label}_timeseries.png"))
+        fig = plot_protonation_running_avg(data, run_sites, opts)
+        fig.savefig(os.path.join(OUTPUT_DIR_PLOT, f"{label}_running_avg.png"))
         plt.close(fig)
         if CSV_OUTPUT:
-            write_table(timeseries_table(data, run_sites, opts.max_points),
-                        os.path.join(CSV_OUTPUT, f"{label}_protonation_timeseries.csv"))
+            write_table(running_avg_table(data, run_sites, opts.max_points),
+                        os.path.join(CSV_OUTPUT, f"{label}_protonation_running_avg.csv"))
 
     if RUN_TYPE == "Publication":     # In case we have replicas
 
@@ -248,7 +248,7 @@ def run(args):
             write_table(wide, os.path.join(CSV_OUTPUT, "protonation_fractions.csv"))
             write_table(long, os.path.join(CSV_OUTPUT, "protonation_fractions_long.csv"))
         if NPZ_OUTPUT:
-            save_fraction_npz(groups, stats, os.path.join(OUTPUT_DIR_PLOT, "npz_protfrac"))
+            save_fraction_npz(groups, stats, os.path.join(OUTPUT_DIR_PLOT, "npz_proton_fraction"))
         for per_chain in views:
             figures = plot_protonation_fraction(
                 replicas, groups, stats=stats, per_chain=per_chain,
@@ -299,12 +299,17 @@ def build_parser() -> argparse.ArgumentParser:
     # --- Run / plot mode ---
     parser.add_argument('--run-type', choices=['Debug', 'Publication'],
                         default='Publication',
-                        help="Debug runs single-replica plots only; "
-                             "Publication adds convergence and fraction plots")
+                        help="What is computed. Publication (default): everything, "
+                             "including the statistics over replicas, convergence "
+                             "and fraction plots and tables. Debug: only the plots "
+                             "of each replica, no statistics. Independent of "
+                             "--plot-type")
     parser.add_argument('--plot-type', choices=['Debug', 'Publication'],
                         default='Debug',
-                        help="Debug shows coordinate and site IDs in the "
-                             "panel titles; Publication shows residue names")
+                        help="Only the panel titles. Debug (default): coordinate and "
+                             "site numbers; Publication: residue names. Independent "
+                             "of --run-type: a default run is a Publication run with "
+                             "Debug titles")
 
     # --- Grid dimensions ---
     parser.add_argument('--plot-rows', type=int, default=None,
@@ -329,9 +334,9 @@ def build_parser() -> argparse.ArgumentParser:
 
     parser.add_argument('--npz-output', action='store_true', default=False,
                         help="Save each residue's protonation-fraction statistics "
-                             "as .npz files in <dir-plot>/npz_protfrac")
+                             "as .npz files in <dir-plot>/npz_proton_fraction")
     parser.add_argument('--csv-output', type=str, default=None,
-                        help="Directory for the CSV tables: time series, "
+                        help="Directory for the CSV tables: running averages, "
                              "convergence curves and protonation fractions "
                              "(omit to skip)")
 

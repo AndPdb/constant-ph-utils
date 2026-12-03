@@ -6,6 +6,7 @@ Copyright (C) 2026  Andrea Pasquadibisceglie
 Licensed under GPL-3.0-or-later; see LICENSE for the full text.
 """
 
+import warnings
 from typing import List, Sequence, Tuple
 
 import numpy as np
@@ -13,16 +14,16 @@ import numpy as np
 from .inputs import XVGData
 from .residues import ResidueGroup
 
-__all__ = ["PROT_BELOW", "DEPROT_ABOVE", "calculate_fractions", "calculate_histidine_fractions", "site_frame_counts", "site_fraction", "site_timeseries", "group_fractions"]
+__all__ = ["PROTONATED_BELOW", "DEPROTONATED_ABOVE", "calculate_fractions", "calculate_histidine_fractions", "site_frame_counts", "site_fraction", "site_running_avg", "group_fractions"]
 
 
 #: Single-site groups: lambda below this is protonated (Aho et al. 2022, eq 18).
-PROT_BELOW = 0.2
+PROTONATED_BELOW = 0.2
 
 
 #: Single-site groups: lambda above this is deprotonated; for a multistate
 #: group, a state is "on" when its lambda is above this (eq 19).
-DEPROT_ABOVE = 0.8
+DEPROTONATED_ABOVE = 0.8
 
 
 def calculate_fractions(array_xvg: np.ndarray) -> Tuple[float, float]:
@@ -40,8 +41,8 @@ def calculate_fractions(array_xvg: np.ndarray) -> Tuple[float, float]:
         (protonated, deprotonated) fractions of the assigned frames; both NaN
         when no frame is assigned (the fraction is then undefined).
     """
-    prot = array_xvg[:, 1] < PROT_BELOW
-    deprot = array_xvg[:, 1] > DEPROT_ABOVE
+    prot = array_xvg[:, 1] < PROTONATED_BELOW
+    deprot = array_xvg[:, 1] > DEPROTONATED_ABOVE
     total = prot.sum() + deprot.sum()
     if total == 0:
         return float("nan"), float("nan")
@@ -63,16 +64,16 @@ def calculate_histidine_fractions(array_xvgs: List[np.ndarray]) -> float:
     Returns:
         The protonated fraction, or NaN when no state is ever "on".
     """
-    npr = np.sum(array_xvgs[0][:, 1] > DEPROT_ABOVE)
-    nde = sum(np.sum(a[:, 1] > DEPROT_ABOVE) for a in array_xvgs[1:])
+    npr = np.sum(array_xvgs[0][:, 1] > DEPROTONATED_ABOVE)
+    nde = sum(np.sum(a[:, 1] > DEPROTONATED_ABOVE) for a in array_xvgs[1:])
     if npr + nde == 0:
         return float("nan")
     return npr / (nde + npr)
 
 
-def _site_coords(site) -> Tuple[int, ...]:
+def _site_lambda_coords(site) -> Tuple[int, ...]:
     """Coordinate ids of states 1..k of a Site (or of a sequence of ids)."""
-    return tuple(getattr(site, "coords", site))
+    return tuple(getattr(site, "lambda_coords", site))
 
 
 def site_frame_counts(site, xvg_data) -> Tuple[np.ndarray, np.ndarray]:
@@ -81,39 +82,39 @@ def site_frame_counts(site, xvg_data) -> Tuple[np.ndarray, np.ndarray]:
 
     Single-site groups: lambda < 0.2 / lambda > 0.8 (eq 18). Multistate
     groups: state 1 "on" / number of states 2..k "on" (eq 19). Fractions and
-    time series both derive from these counts, so the last point of a time
-    series always equals the fraction.
+    running averages both derive from these counts, so the last point of a
+    running average always equals the fraction.
 
     Args:
         site: a Site, or the coordinate ids of its states 1..k.
         xvg_data: the replica's XVGData, or any mapping coord id -> (n, 2) array.
     """
-    coords = _site_coords(site)
+    coords = _site_lambda_coords(site)
     if len(coords) == 1:
         lam = xvg_data[coords[0]][:, 1]
-        return (lam < PROT_BELOW).astype(np.int64), (lam > DEPROT_ABOVE).astype(np.int64)
-    prot = (xvg_data[coords[0]][:, 1] > DEPROT_ABOVE).astype(np.int64)
-    deprot = sum((xvg_data[c][:, 1] > DEPROT_ABOVE).astype(np.int64) for c in coords[1:])
+        return (lam < PROTONATED_BELOW).astype(np.int64), (lam > DEPROTONATED_ABOVE).astype(np.int64)
+    prot = (xvg_data[coords[0]][:, 1] > DEPROTONATED_ABOVE).astype(np.int64)
+    deprot = sum((xvg_data[c][:, 1] > DEPROTONATED_ABOVE).astype(np.int64) for c in coords[1:])
     return prot, deprot
 
 
 def site_fraction(site, xvg_data) -> float:
     """Protonated fraction of a site in one replica (NaN if no frame is assigned)."""
-    coords = _site_coords(site)
+    coords = _site_lambda_coords(site)
     if len(coords) == 1:
         return calculate_fractions(xvg_data[coords[0]])[0]
     return calculate_histidine_fractions([xvg_data[c] for c in coords])
 
 
-def site_timeseries(site, xvg_data) -> Tuple[np.ndarray, np.ndarray]:
+def site_running_avg(site, xvg_data) -> Tuple[np.ndarray, np.ndarray]:
     """
-    Running protonated fraction of a site in one replica.
+    Running average of the protonated fraction of a site in one replica.
 
     Returns:
         (time in ps, fraction of the assigned frames up to each frame); the
         fraction is NaN until the first assigned frame.
     """
-    coords = _site_coords(site)
+    coords = _site_lambda_coords(site)
     prot, deprot = site_frame_counts(coords, xvg_data)
     p, d = np.cumsum(prot), np.cumsum(deprot)
     total = p + d
@@ -128,3 +129,16 @@ def group_fractions(group: ResidueGroup, replicas: Sequence[XVGData]) -> np.ndar
     """
     return np.array([[site_fraction(site, rep) for site in group.sites] for rep in replicas],
                     dtype=float).reshape(len(replicas), len(group.sites))
+
+
+# Names before 0.4: still importable until 0.5, with a FutureWarning on use.
+_RENAMED = {"PROT_BELOW": "PROTONATED_BELOW", "DEPROT_ABOVE": "DEPROTONATED_ABOVE",
+            "site_timeseries": "site_running_avg"}
+
+
+def __getattr__(name):
+    if name in _RENAMED:
+        warnings.warn(f"{__name__}.{name} is deprecated and will be removed in 0.5; "
+                      f"use {_RENAMED[name]}.", FutureWarning, stacklevel=2)
+        return globals()[_RENAMED[name]]
+    raise AttributeError(f"module {__name__!r} has no attribute {name!r}")

@@ -63,10 +63,10 @@ def plot_protonation_fraction(replicas: List[XVGData], groups: Sequence[ResidueG
         for group in members:
             s = stats[group]
             if per_chain:
-                bars_ = [(s.chain_mean[k], s.chain_se[k], s.values[:, k], colors[ch])
+                bars_ = [(s.chain_avg[k], s.chain_se[k], s.values[:, k], colors[ch])
                          for k, ch in enumerate(group.chains)]
             else:
-                bars_ = [(s.mean, s.se, s.replica_values, bar_color)]
+                bars_ = [(s.avg, s.se, s.replica_values, bar_color)]
             entries.append((_group_name(group, single_letter, all_chains), bars_))
 
         group_data[resname] = entries

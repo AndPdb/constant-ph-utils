@@ -35,8 +35,8 @@ true fraction, which lies in [0, 1]: if it is inside the raw interval, it is
 inside the clipped one. So the clipped interval keeps the 95 % coverage and
 only drops impossible values. A clipped [0, 1] says plainly that the replicas
 do not pin the fraction down. The tables flag every clipped interval
-(`ci95_clipped`), and the raw one can be rebuilt as `prot_avg` ±
-t(0.975, n − 1) · `prot_se`.
+(`ci95_clipped`), and the raw one can be rebuilt as `proton_avg` ±
+t(0.975, n − 1) · `proton_se`.
 
 Grossfield et al. (2018, §7.2) note that intervals built from a coverage factor
 can cross a physical limit, and suggest a bootstrap for such observables. With
@@ -100,7 +100,7 @@ the simulations stopped earlier:
    replica contributes its value at its last frame at or before each time, so
    replicas written at different spacing are aligned;
 3. at each time, the mean and standard error are computed over the replicas
-   whose running fraction is defined, *n* of them (the `n` column of the CSV
+   whose running fraction is defined, *n* of them (the `n_replicas` column of the CSV
    file), with the standard error undefined where n < 2.
 
 The dashed line is the mean over the full runs, the value of the bar chart.

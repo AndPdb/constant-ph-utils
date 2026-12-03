@@ -11,7 +11,7 @@ from typing import List, Sequence
 import matplotlib.pyplot as plt
 import numpy as np
 
-from ..export import sample_frames
+from ..export import sampled_frames
 from ..inputs import XVGData
 from ..residues import ResidueGroup
 from ..stats import convergence_curves, group_stats
@@ -27,18 +27,18 @@ def _draw_convergence(ax, group, curves, stats, max_points, colors=None, label="
     a dashed line: one curve for the group, or one per chain in its colour.
     """
     for chain, time, mean, se, n in curves:
-        idx = sample_frames(len(mean), max_points)
+        idx = sampled_frames(len(mean), max_points)
         t_ns = time[idx] / 1000.0
         if chain is None:
             ax.plot(t_ns, mean[idx], label=label)
             ax.fill_between(t_ns, (mean - se)[idx], (mean + se)[idx], alpha=0.5, label="± SE")
-            full, line_color = stats.mean, "0.3"
+            full, line_color = stats.avg, "0.3"
             full_label = "mean over full runs"
         else:
             color = colors[chain]
             ax.plot(t_ns, mean[idx], color=color, label=f"chain {chain}")
             ax.fill_between(t_ns, (mean - se)[idx], (mean + se)[idx], color=color, alpha=0.3)
-            full, line_color = stats.chain_mean[group.chains.index(chain)], color
+            full, line_color = stats.chain_avg[group.chains.index(chain)], color
             full_label = None
         if np.isfinite(full):
             ax.axhline(full, color=line_color, linestyle="--", linewidth=0.8, label=full_label)
@@ -129,5 +129,5 @@ def single_residue_convergence(group: ResidueGroup, replicas: List[XVGData],
     ax.set_ylabel("Protonation fraction")
     ax.set_xlabel("Time (ns)")
     ax.legend()
-    ax.set_title(f"Convergence {name} (n = {stats.n} replicas)")
+    ax.set_title(f"Convergence {name} (n = {stats.n_replicas} replicas)")
     return fig

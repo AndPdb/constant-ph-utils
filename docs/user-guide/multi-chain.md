@@ -8,7 +8,7 @@ own, or pool the copies with `--chains` to get one result per residue.
 
 Every residue of every chain is analysed on its own: one bar, one convergence
 panel and one CSV row per residue and chain. Residues are labelled with their
-chain (`A:E20`, `B:E20`), and each replica's histograms and time series hold
+chain (`A:E20`, `B:E20`), and each replica's histograms and running averages hold
 every chain in one figure.
 
 ## Pooling chains with `--chains`
@@ -58,7 +58,7 @@ the sample:
 
 1. each replica's protonated fraction is the mean of its chains;
 2. the result is the mean ± SE over the replicas, which are weighted equally;
-3. `n` counts replicas, not replicas × chains, and the 95 % interval uses
+3. `n_replicas` counts replicas, not replicas × chains, and the 95 % interval uses
    Student's t with n − 1 degrees of freedom.
 
 With three replicas of a dimer, the standard error rests on three values and
@@ -102,8 +102,8 @@ The CSV files hold both views whatever the option: the per-chain columns of
 
 ### Outputs
 
-- The λ histograms and time series are drawn per replica and chain, as
-  `{MD}_{chain}_histograms.png` and `{MD}_{chain}_timeseries.png`, for the
+- The λ histograms and running averages are drawn per replica and chain, as
+  `{MD}_{chain}_histograms.png` and `{MD}_{chain}_running_avg.png`, for the
   chains listed and then for any other chain.
 - In the convergence and fraction outputs, the `chain` column of the CSV files
   names the pooled chains (`A+B`).

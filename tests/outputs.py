@@ -1,9 +1,10 @@
 """
 Readers for the CSV outputs of cph-analysis (--csv-output).
 
-They accept both 0.1's schema ('replica_<k>' columns, no chain) and the
-current one (a 'chain' column, per-replica columns named after the replica
-labels, an 'n' column), so only this module needs to follow schema changes.
+They accept 0.1's schema ('replica_<k>' columns, no chain), that of 0.2-0.3
+(a 'chain' column, per-replica columns named after the replica labels,
+prot_avg, prot_se, n) and that of 0.4 (proton_avg, proton_se, n_replicas), so
+only this module needs to follow schema changes.
 
 The readers never hide data: they raise OutputFormatError (deliberately not an
 AssertionError, so a broken output cannot pass for the expected failure of a
@@ -77,9 +78,12 @@ def read_fractions(csv_path, labels: Sequence[str] = ()) -> Dict[Key, FractionRo
         key = _key(row, has_chain)
         if key in out:
             raise OutputFormatError(f"{csv_path}: two rows for {key}")
-        n = None if "n" not in df.columns or pd.isna(row["n"]) else int(row["n"])
-        out[key] = FractionRow(avg=_number(row, "prot_avg", csv_path),
-                               se=_number(row, "prot_se", csv_path),
+        n_col = "n_replicas" if "n_replicas" in df.columns else "n"
+        n = None if n_col not in df.columns or pd.isna(row[n_col]) else int(row[n_col])
+        avg, se = (("proton_avg", "proton_se") if "proton_avg" in df.columns
+                   else ("prot_avg", "prot_se"))
+        out[key] = FractionRow(avg=_number(row, avg, csv_path),
+                               se=_number(row, se, csv_path),
                                replicas=[_number(row, c, csv_path) for c in rep_cols], n=n)
     return out
 
@@ -113,7 +117,8 @@ def find(rows: Dict[Key, object], resname: str, resid: int, chain: Optional[str]
 
 def read_series(csv_path) -> Dict[Key, pd.DataFrame]:
     """
-    *_protonation_timeseries.csv or protonation_convergence.csv -> per
+    *_protonation_running_avg.csv (*_protonation_timeseries.csv before 0.4)
+    or protonation_convergence.csv -> per
     residue, its rows sorted by frame. Fully identical repeated rows (0.1
     wrote each histidine block three times) are collapsed;
     different values for the same residue and frame raise.

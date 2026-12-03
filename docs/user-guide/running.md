@@ -27,11 +27,20 @@ same analysis take the same options:
 
 | `--run-type` | What is made |
 |---|---|
-| `Publication` (default) | For each replica, the λ histograms and the protonation time series; then, over all replicas, the statistics, the convergence plots and the protonation-fraction bar charts (and the `--res-ids` plots). |
-| `Debug` | Only the λ histograms and time series of each replica, and the path of every XVG file as it is loaded. Use it to check single replicas, or a single trajectory. |
+| `Publication` (default) | For each replica, the λ histograms and the running average of the protonated fraction; then, over all replicas, the statistics, the convergence plots and the protonation-fraction bar charts (and the `--res-ids` plots). |
+| `Debug` | Only the λ histograms and running averages of each replica, and the path of every XVG file as it is loaded. Use it to check single replicas, or a single trajectory. |
 
 The statistics need at least two replicas: with one replica a `Publication`
 run warns that the standard errors are undefined and draws no error bars.
+
+**`--run-type` and `--plot-type` are independent**, although both take
+`Debug` or `Publication`. `--run-type` decides what is computed (above);
+`--plot-type` only changes the panel titles of the grids (see
+[Figures](#figures)). Their defaults are opposite: a run without either option
+is a `Publication` run with `Debug` titles (coordinate and site numbers). For
+figures with residue names, add `--plot-type Publication`; to skip the
+statistics, add `--run-type Debug`. In the Python API the panel titles are
+`PlotOptions(quality=...)`.
 
 ## Options
 
@@ -43,7 +52,7 @@ run warns that the standard errors are undefined and draws no error bars.
 | `--paths-md DIR [DIR ...]` | *required* | One folder per replica, holding its XVG files. Outputs are named after these folders: see [Replica names](output-files.md#replica-names). |
 | `--dir-plot DIR` | *required* | Folder of the figures, created with its parents if missing. |
 | `--csv-output DIR` | off | Also write the numbers behind the figures as CSV files in `DIR`, created if missing: see [CSV files](output-files.md#csv-files). |
-| `--npz-output` | off | Also save each residue's statistics as an NPZ file in `<dir-plot>/npz_protfrac/` (`Publication` runs): see [NPZ files](output-files.md#npz-files). |
+| `--npz-output` | off | Also save each residue's statistics as an NPZ file in `<dir-plot>/npz_proton_fraction/` (`Publication` runs): see [NPZ files](output-files.md#npz-files). |
 
 ### What to analyse
 
@@ -59,7 +68,7 @@ run warns that the standard errors are undefined and draws no error bars.
 
 | Option | Default | Description |
 |---|---|---|
-| `--plot-type {Debug,Publication}` | `Debug` | Panel titles of the histogram, time-series and convergence grids: `Debug` gives coordinate and site numbers (`coord_4-lambda_4`), `Publication` gives residue names (`E75`). |
+| `--plot-type {Debug,Publication}` | `Debug` | Only the panel titles of the histogram, running-average and convergence grids (independent of `--run-type`): `Debug` gives coordinate and site numbers (`coord_4-lambda_4`), `Publication` gives residue names (`E75`). |
 | `--plot-rows N` | as needed | Rows of the grids. By default each grid has the rows its panels need; a given number of rows grows when the panels do not fit. |
 | `--plot-cols N` | `5` | Columns of the grids. Each cell is 3 × 2 inches. |
 | `--no-single-letter` | off | Label residues with three-letter codes (`Glu75`) instead of one-letter codes (`E75`). |
@@ -179,7 +188,7 @@ replica. Three replicas of 120 coordinates and 2 million frames each take about
 changes the results. If the run is killed for lack of memory while loading,
 lower `--threads`.
 
-The time series and convergence curves are drawn and exported at 2000 to 4000
+The running averages and convergence curves are drawn and exported at 2000 to 4000
 points each: every *k*-th frame, *k* = ⌊frames / 2000⌋, and always the last
 frame. Fractions and statistics use every frame. The number of points can be
 changed from Python with `PlotOptions(max_points=...)` (see the

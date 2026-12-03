@@ -69,12 +69,12 @@ fraction is not affected.
 A replica in which a residue has no assigned frame (every frame between 0.2
 and 0.8, or no histidine state ever on) has no defined fraction. It is
 reported as undefined (an empty CSV cell) and left out of the statistics over
-replicas, which then rest on fewer replicas: see the `n` column of
+replicas, which then rest on fewer replicas: see the `n_replicas` column of
 `protonation_fractions.csv`.
 
 ## Running fraction
 
-The time series and convergence plots show the running protonated fraction:
+The running-average and convergence plots show the running protonated fraction:
 at each frame, the fraction of the assigned frames from the start of the
 replica up to that frame. It is undefined until the first assigned frame, and
 its last value is the replica's protonated fraction.

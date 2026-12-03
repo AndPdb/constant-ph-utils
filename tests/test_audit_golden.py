@@ -49,12 +49,12 @@ def test_every_site_matches_the_reference(golden, oracle):
 
 
 @pytest.mark.parametrize("rep", list(REPLICAS))
-def test_timeseries_match_the_reference(golden, oracle, rep):
-    series = read_series(golden.cwd / f"out/csv/{rep}_protonation_timeseries.csv")
+def test_running_avg_match_the_reference(golden, oracle, rep):
+    series = read_series(golden.cwd / f"out/csv/{rep}_protonation_running_avg.csv")
     for (chain, resname, resid), site in oracle.items():
         df = find(series, resname, resid)
         expected = site["cumulative"][rep][df["frame"].to_numpy()]
-        np.testing.assert_allclose(df["prot_fraction"], expected, rtol=RTOL, equal_nan=True)
+        np.testing.assert_allclose(df["proton_running_avg"], expected, rtol=RTOL, equal_nan=True)
 
 
 def test_convergence_matches_the_reference(golden, oracle):
@@ -64,5 +64,5 @@ def test_convergence_matches_the_reference(golden, oracle):
         mean, se, n = ref.convergence([site["cumulative"][r] for r in REPLICAS])
         frames = df["frame"].to_numpy()
         both = n[frames] == len(REPLICAS)
-        np.testing.assert_allclose(df["prot_mean"][both], mean[frames][both], rtol=RTOL)
-        np.testing.assert_allclose(df["prot_se"][both], se[frames][both], rtol=RTOL, atol=1e-15)
+        np.testing.assert_allclose(df["proton_avg"][both], mean[frames][both], rtol=RTOL)
+        np.testing.assert_allclose(df["proton_se"][both], se[frames][both], rtol=RTOL, atol=1e-15)

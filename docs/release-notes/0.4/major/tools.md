@@ -12,7 +12,7 @@ clipping changed them. The true fraction lies in [0, 1], so the clipped
 interval keeps its 95 % coverage; only impossible values are removed. With
 three replicas many intervals reached outside [0, 1]: 30 of the 77 residues of
 the bundled system, for example Glu473's [−0.20, 1.42], now [0, 1]. The raw
-interval can be rebuilt as `prot_avg` ± t(0.975, n − 1) · `prot_se`. The NPZ
+interval can be rebuilt as `proton_avg` ± t(0.975, n − 1) · `proton_se`. The NPZ
 files of `--npz-output` gain `ci95_low`, `ci95_high` and `ci95_clipped`, and
 the `Statistics:` line of the run says that intervals are clipped. Every
 other number is unchanged.
@@ -23,3 +23,25 @@ The column `df` of `protonation_fractions.csv` is renamed `dof`, so that it is
 not mistaken for a pandas DataFrame (`df` by convention) in scripts that read
 the table. Its values are unchanged: the degrees of freedom of the standard
 error, n − 1. Scripts that read `df` must read `dof`.
+
+## Clearer names in the output files
+
+Names that could be misread are renamed. Scripts that read the outputs must use
+the new names; the values are unchanged.
+
+| Before 0.4 | From 0.4 | Why |
+|---|---|---|
+| `prot_avg`, `prot_se` | `proton_avg`, `proton_se` | "prot" reads as protein |
+| `prot_mean` (convergence tables) | `proton_avg` | one word for the average everywhere |
+| `prot_fraction` (long fraction table) | `proton_fraction` | as above |
+| `prot_fraction` (running-average tables) | `proton_running_avg` | the value is a running average |
+| `n` | `n_replicas` | `n` alone could be frames or samples |
+| `sample_chain` | `site_chain` | the chain of the site the value comes from |
+| `{MD}_protonation_timeseries.csv`, `{MD}_timeseries.png` | `{MD}_protonation_running_avg.csv`, `{MD}_running_avg.png` | they show the running average of the protonated fraction, not a series of states |
+| NPZ keys `res_prot_avg`, `res_prot_se`, `n` | `res_proton_avg`, `res_proton_se`, `n_replicas` | as above |
+| NPZ folder `npz_protfrac/` | `npz_proton_fraction/` | as above |
+
+The progress line "Plotting protonation time series" now reads "Plotting
+protonation running averages". The help of `--run-type` and `--plot-type`
+explains that the two options are independent, although both take `Debug` or
+`Publication`, and that their defaults are opposite.

@@ -25,3 +25,21 @@ second parameter `dof`, so that degrees of freedom are not read as a pandas
 DataFrame. Positional calls of `t_quantile` are unaffected. `GroupStats.df`
 still works in 0.4 but warns (see
 [Deprecated functionality](deprecated-functionality.md)).
+
+## Clearer names
+
+Names that could be misread are renamed, in step with the output files. The
+old names still work in 0.4 but warn (see
+[Deprecated functionality](deprecated-functionality.md)).
+
+| Before 0.4 | From 0.4 |
+|---|---|
+| `PROT_BELOW`, `DEPROT_ABOVE` | `PROTONATED_BELOW`, `DEPROTONATED_ABOVE` |
+| `site_timeseries`, `timeseries_table`, `save_timeseries_npz`, `plotting.plot_protonation_timeseries` | `site_running_avg`, `running_avg_table`, `save_running_avg_npz`, `plotting.plot_protonation_running_avg` |
+| `mean_se` | `avg_se` |
+| `sample_frames` | `sampled_frames` |
+| `GroupStats.mean`, `.n`, `.chain_mean`, `.chain_n` | `GroupStats.avg`, `.n_replicas`, `.chain_avg`, `.chain_n_replicas` |
+| `Site.coords`, `XVGData(coordids=...)` | `Site.lambda_coords`, `XVGData(lambda_coords=...)` |
+
+The running-average NPZ files of `save_running_avg_npz` hold `time_ps` and
+`res_proton_running_avg` (was `res_prot_ts`).

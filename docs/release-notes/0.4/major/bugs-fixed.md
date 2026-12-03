@@ -16,5 +16,7 @@ values to the chain's mean, and a pooled chain called `prot` overwrote
 `prot_avg` and `prot_se`.
 
 Such names are now refused before any data is loaded, with a message naming
-the folder or chain and the column. `fraction_tables` refuses them too. Runs
+the folder or chain and the column (with the column names of 0.4: `n_replicas`,
+`proton_avg`, a chain `proton`, …; see
+[Changes to the command line](tools.md#clearer-names-in-the-output-files)). `fraction_tables` refuses them too. Runs
 whose names did not collide are unaffected.

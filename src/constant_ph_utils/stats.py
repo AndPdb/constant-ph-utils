@@ -13,19 +13,20 @@ from typing import Optional, Sequence, Tuple
 import numpy as np
 
 from .inputs import XVGData
-from .protonation import group_fractions, site_timeseries
+from .protonation import group_fractions, site_running_avg
 from .residues import ResidueGroup
 
-__all__ = ["mean_se", "t_cdf", "t_quantile", "CHAIN_DIFF_MIN", "GroupStats", "fraction_stats", "group_stats", "group_convergence", "convergence_curves"]
+__all__ = ["avg_se", "t_cdf", "t_quantile", "CHAIN_DIFF_MIN", "GroupStats", "fraction_stats", "group_stats", "group_convergence", "convergence_curves"]
 
 
-def mean_se(values) -> Tuple[float, float, int]:
+def avg_se(values) -> Tuple[float, float, int]:
     """
-    Mean and standard error over replicas, skipping undefined (NaN) values.
+    Average (mean) and standard error over replicas, skipping undefined (NaN)
+    values.
 
     Returns:
-        (mean, std(ddof=1) / sqrt(n), n). The SE is NaN when n < 2, and the
-        mean when n == 0.
+        (average, std(ddof=1) / sqrt(n), n). The SE is NaN when n < 2, and the
+        average when n == 0.
     """
     v = np.asarray(values, dtype=float)
     v = v[np.isfinite(v)]
@@ -82,50 +83,58 @@ class GroupStats:
 
     Attributes:
         values: (replicas, chains) fractions, NaN where undefined.
-        replica_values: each replica's fraction, the mean of its defined chains.
-        mean, se, n: mean and standard error over the n replicas with a defined
-            value; se is NaN when n < 2. The degrees of freedom are n - 1.
-            Properties: dof, ci95 (mean +- t(0.975, n - 1) se), ci95_bounded
-            (clipped to [0, 1]) and ci95_clipped.
-        chain_mean, chain_se, chain_n: the same for each chain on its own.
-        chain_diff: for each chain, the mean over replicas of its fraction minus
-            the mean of the other chains (NaN with a single chain).
+        replica_values: each replica's fraction, the average of its defined chains.
+        avg, se, n_replicas: average and standard error over the n_replicas
+            replicas with a defined value; se is NaN when n_replicas < 2. The
+            degrees of freedom are n_replicas - 1. Properties: dof, ci95
+            (avg +- t(0.975, n_replicas - 1) se), ci95_bounded (clipped to
+            [0, 1]) and ci95_clipped.
+        chain_avg, chain_se, chain_n_replicas: the same for each chain on its own.
+        chain_diff: for each chain, the average over replicas of its fraction
+            minus the average of the other chains (NaN with a single chain).
+        The names before 0.4 (mean, n, chain_mean, chain_n, df) still work but
+        warn; they are removed in 0.5.
         chain_flag: for each chain, whether chain_diff is both significant (paired
             t test over replicas, 95 %) and larger than the practical threshold.
     """
     values: np.ndarray
     replica_values: np.ndarray
-    mean: float
+    avg: float
     se: float
-    n: int
-    chain_mean: Tuple[float, ...]
+    n_replicas: int
+    chain_avg: Tuple[float, ...]
     chain_se: Tuple[float, ...]
-    chain_n: Tuple[int, ...]
+    chain_n_replicas: Tuple[int, ...]
     chain_diff: Tuple[float, ...]
     chain_flag: Tuple[bool, ...]
 
     @property
     def dof(self) -> int:
         """Degrees of freedom of the standard error (n - 1)."""
-        return max(self.n - 1, 0)
+        return max(self.n_replicas - 1, 0)
 
-    @property
-    def df(self) -> int:
-        """
-        Deprecated in 0.4, removed in 0.5: use dof ('df' reads like a pandas
-        DataFrame). Warns (FutureWarning) at the caller's line.
-        """
-        warnings.warn("GroupStats.df is deprecated and will be removed in 0.5; "
-                      "use GroupStats.dof.", FutureWarning, stacklevel=2)
-        return self.dof
+    # Names before 0.4, removed in 0.5: each use warns (FutureWarning) at the caller's line.
+    def _renamed(self, old: str, new: str):
+        warnings.warn(f"GroupStats.{old} is deprecated and will be removed in 0.5; "
+                      f"use GroupStats.{new}.", FutureWarning, stacklevel=3)
+        return getattr(self, new)
+
+    df = property(lambda self: self._renamed("df", "dof"),
+                  doc="Deprecated: dof ('df' reads like a pandas DataFrame).")
+    mean = property(lambda self: self._renamed("mean", "avg"), doc="Deprecated: avg.")
+    n = property(lambda self: self._renamed("n", "n_replicas"), doc="Deprecated: n_replicas.")
+    chain_mean = property(lambda self: self._renamed("chain_mean", "chain_avg"),
+                          doc="Deprecated: chain_avg.")
+    chain_n = property(lambda self: self._renamed("chain_n", "chain_n_replicas"),
+                       doc="Deprecated: chain_n_replicas.")
 
     @property
     def ci95(self) -> Tuple[float, float]:
         """95 % confidence interval of the mean, mean +- t(0.975, n - 1) * se."""
-        if self.n < 2 or not np.isfinite(self.se):
+        if self.n_replicas < 2 or not np.isfinite(self.se):
             return float("nan"), float("nan")
-        half = t_quantile(0.975, self.n - 1) * self.se
-        return self.mean - half, self.mean + half
+        half = t_quantile(0.975, self.n_replicas - 1) * self.se
+        return self.avg - half, self.avg + half
 
     @property
     def ci95_bounded(self) -> Tuple[float, float]:
@@ -172,9 +181,9 @@ def fraction_stats(values, min_difference: float = CHAIN_DIFF_MIN) -> GroupStats
     with warnings.catch_warnings():
         warnings.simplefilter("ignore", RuntimeWarning)      # replicas with no defined chain
         replica_values = np.nanmean(v, axis=1)
-    mean, se, n = mean_se(replica_values)
+    mean, se, n = avg_se(replica_values)
 
-    per_chain = [mean_se(v[:, c]) for c in range(n_chains)]
+    per_chain = [avg_se(v[:, c]) for c in range(n_chains)]
     diffs, flags = [], []
     for c in range(n_chains):
         if n_chains < 2:
@@ -199,10 +208,10 @@ def fraction_stats(values, min_difference: float = CHAIN_DIFF_MIN) -> GroupStats
         diffs.append(mean_d)
         flags.append(bool(flag))
 
-    return GroupStats(values=v, replica_values=replica_values, mean=mean, se=se, n=n,
-                      chain_mean=tuple(m for m, _, _ in per_chain),
+    return GroupStats(values=v, replica_values=replica_values, avg=mean, se=se, n_replicas=n,
+                      chain_avg=tuple(m for m, _, _ in per_chain),
                       chain_se=tuple(s for _, s, _ in per_chain),
-                      chain_n=tuple(k for _, _, k in per_chain),
+                      chain_n_replicas=tuple(k for _, _, k in per_chain),
                       chain_diff=tuple(diffs), chain_flag=tuple(flags))
 
 
@@ -223,12 +232,12 @@ def group_convergence(group: ResidueGroup, replicas: Sequence[XVGData]):
     standard error over the replicas defined at each time, weighted equally.
 
     Returns:
-        (elapsed time in ps, mean, se, n), with n the number of replicas defined
-        at each time (se is NaN where n < 2).
+        (elapsed time in ps, average, se, n_replicas), with n_replicas the
+        number of replicas defined at each time (se is NaN where it is < 2).
     """
     per_replica = []
     for rep in replicas:
-        series = [site_timeseries(site, rep) for site in group.sites]
+        series = [site_running_avg(site, rep) for site in group.sites]
         time = series[0][0]
         with warnings.catch_warnings():
             warnings.simplefilter("ignore", RuntimeWarning)  # before any assigned frame
@@ -257,3 +266,15 @@ def convergence_curves(group: ResidueGroup, replicas: Sequence[XVGData], per_cha
     return [(site.chain, *group_convergence(ResidueGroup(group.resname, group.resid, (site,)),
                                             replicas))
             for site in group.sites]
+
+
+# Names before 0.4: still importable until 0.5, with a FutureWarning on use.
+_RENAMED = {"mean_se": "avg_se"}
+
+
+def __getattr__(name):
+    if name in _RENAMED:
+        warnings.warn(f"{__name__}.{name} is deprecated and will be removed in 0.5; "
+                      f"use {_RENAMED[name]}.", FutureWarning, stacklevel=2)
+        return globals()[_RENAMED[name]]
+    raise AttributeError(f"module {__name__!r} has no attribute {name!r}")
