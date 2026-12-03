@@ -19,8 +19,9 @@ convergence and the final protonation fractions.
    often enough for its running fraction to settle. If running fractions
    drift at the start of the replicas, discard that start with `--begin`
    ([Discarding the start](../reference-manual/statistics.md#discarding-the-start)).
-5. **Check convergence** over replicas: each curve should level off and meet
-   the dashed average over the full runs.
+5. **Check convergence** over replicas: each average should level off and meet
+   the dashed average over the full runs, and the replicas should meet each
+   other; a replica far from the others is worth a look.
 6. **Report the protonation fractions**: the bar charts, or
    `protonation_fractions.csv` with each average, standard error, number of
    replicas and 95 % interval ([Output files](output-files.md)).

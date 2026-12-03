@@ -258,7 +258,7 @@ def run(args):
 
     # Layout and titles of the overview grids (histograms, running averages, convergence)
     opts = PlotOptions(rows=PLOT_ROWS, cols=PLOT_COLS, quality=PLOT_TYPE,
-                       single_letter=SINGLE_LETTER)
+                       single_letter=SINGLE_LETTER, convergence_spread=args.convergence_spread)
 
     # Prefix of the figures that combine replicas
     CONVERG_PREFIX = "-".join(labels)
@@ -410,7 +410,8 @@ def run(args):
                 for per_chain in views:
                     fig = single_residue_convergence(
                         group, replicas, single_letter=SINGLE_LETTER, all_chains=all_chains,
-                        stats=stats[group], per_chain=per_chain)
+                        stats=stats[group], per_chain=per_chain,
+                        convergence_spread=args.convergence_spread)
                     suffix = "_chains" if per_chain else ""
                     fig.savefig(os.path.join(
                         OUTPUT_DIR_PLOT, f"Res_{res_id}{suffix}.png"), dpi=300)
@@ -469,6 +470,11 @@ def build_parser() -> argparse.ArgumentParser:
                              "as many as the panels need")
     parser.add_argument('--plot-cols', type=int, default=5,
                         help="Number of columns in the overview plot grids")
+    parser.add_argument('--convergence-spread', choices=['replicas', 'se'], default='replicas',
+                        help="How the convergence plots show the replicas: each one "
+                             "as a thin line under their average (replicas; their "
+                             "range above 20 lines in a panel), or the average +- SE "
+                             "band of 0.3 (se)")
 
     # --- Labels ---
     parser.add_argument('--no-single-letter', dest='single_letter',

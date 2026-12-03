@@ -291,3 +291,6 @@ def test_single_replica_publication_warns(tmp_path):
     assert "over the 1 replica," in res.output and "1 replicas" not in res.output
     assert "never changed state in any replica: ASPT 10." in res.output
     assert "standard error of 0" not in res.output
+    conv = res.figures["MD1_convergence.png"]
+    assert not any((l.get_gid() or "").startswith("replica") for ax in conv.axes for l in ax.lines)
+    assert any("the running fraction of the replica" in t.get_text() for t in conv.texts)

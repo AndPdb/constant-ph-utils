@@ -19,4 +19,7 @@ with more detail on the pages linked from the
   names the flagged residues, and the CSV and NPZ files hold the checks and
   the sampling of each replica (changes of state, dwell times,
   autocorrelation time).
+- **Convergence plots show each replica**, as thin lines under their average,
+  instead of a ± SE band that covers the truth only 58 % of the time with
+  three replicas (`--convergence-spread se` keeps the band).
 

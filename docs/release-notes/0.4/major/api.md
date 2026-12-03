@@ -112,3 +112,14 @@ grow with the trajectories. `convergence_table` takes `labels=` to write them
 as one column per replica. `sampled_frames` is now defined in `stats`; it is
 still importable from `export` and from `constant_ph_utils`.
 
+## Convergence plots: `convergence_spread`
+
+`PlotOptions` takes `convergence_spread="replicas"` (the default: each
+replica as a thin line under their average) or `"se"` (the ± SE band of 0.3),
+and `single_residue_convergence` takes the same as `convergence_spread=`; any
+other value raises `ValueError`. `plotting.MAX_REPLICA_LINES` (20) is the
+number of replica lines above which a panel shades their range. The lines of
+the convergence plots carry a gid (`average`, `replica:<name>`, with
+`:<chain>` per chain) for scripts that read the figures. A grid figure is now
+`PANEL_INCHES` per cell plus the title on top.
+

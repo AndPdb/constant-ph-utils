@@ -194,10 +194,14 @@ the simulations stopped earlier:
    whose running fraction is defined, *n* of them (the `n_replicas` column of the CSV
    file), with the standard error undefined where n < 2.
 
-The convergence table also gives each replica's running fraction at each
-time, one column per replica: with three replicas, the band of ± 1 standard
-error covers only about 58 % of the cases, and the replicas themselves show
-which one, if any, stands apart.
+The convergence plots draw each replica's running fraction under the average,
+and the convergence table gives it, one column per replica: with three
+replicas, a band of ± 1 standard error covers only about 58 % of the cases,
+and the replicas themselves show which one, if any, stands apart. Grossfield
+et al. (2019) advise that "especially for a small number of independent
+measurements (n < 10), authors should consider plotting all of the points
+instead of an average with error bars". `--convergence-spread se` draws the
+band of 0.3 instead.
 
 The dashed line is the average over the full runs, the value of the bar chart.
 When the replicas have the same length, the curve ends on it; otherwise the

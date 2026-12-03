@@ -453,6 +453,18 @@ def test_t_cdf_is_deprecated_but_still_correct():
     assert value == pytest.approx(0.5 + t / (2 * math.sqrt(2 + t * t)), rel=1e-12)
 
 
+def test_convergence_spread_is_checked():
+    """PlotOptions and single_residue_convergence accept 'replicas' or 'se' only."""
+    from constant_ph_utils import plotting
+    assert plotting.PlotOptions().convergence_spread == "replicas"
+    with pytest.raises(ValueError, match="convergence_spread must be 'replicas' or 'se'"):
+        plotting.PlotOptions(convergence_spread="band")
+    site = cph.Site(0, "A", 10, "ASPT", (1,))
+    with pytest.raises(ValueError, match="convergence_spread"):
+        plotting.single_residue_convergence(cph.ResidueGroup("ASPT", 10, (site,)), [],
+                                            convergence_spread="sd")
+
+
 def test_stricter_cutoffs_count_only_frames_near_the_end_states():
     """
     With 0.1/0.9, λ = 0.15 and 0.85 are no longer assigned: 0.05 0.15 0.5 0.85

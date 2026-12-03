@@ -140,6 +140,78 @@ def test_convergence_table_has_each_replica(single, oracle):
     replica_columns_equal_reference(fx, res, oracle)
 
 
+def test_convergence_panels_show_each_replica(single):
+    """
+    Each convergence panel draws the three replicas as thin lines, equal to
+    the replica columns of protonation_convergence.csv, under their average,
+    equal to proton_avg; the replicas are named in a legend.
+    """
+    fx, res = single
+    fig = res.figures[f"{'-'.join(fx.replicas)}_convergence.png"]
+    series = read_series(res.cwd / "out/csv/protonation_convergence.csv")
+    panels = [ax for ax in fig.axes if ax.lines]
+    assert len(panels) == len(series)
+    for ax, df in zip(panels, series.values()):
+        lines = {l.get_gid(): l for l in ax.lines if l.get_gid()}
+        assert set(lines) == {"average"} | {f"replica:{r}" for r in fx.replicas}
+        for rep in fx.replicas:
+            np.testing.assert_allclose(lines[f"replica:{rep}"].get_ydata(), df[rep], rtol=RTOL)
+        np.testing.assert_allclose(lines["average"].get_ydata(), df["proton_avg"], rtol=RTOL)
+        assert not ax.collections, "no ± SE band"
+    legend = [t.get_text() for t in fig.legends[0].get_texts()]
+    assert legend == list(fx.replicas)
+
+
+def build_spread_se(base):
+    fx = make_fixture(base / "data", basic_rows(), seed=11)
+    return fx, cli_args(fx, extra=["--convergence-spread", "se", "--res-ids", 20])
+
+
+def test_convergence_spread_se_draws_the_band(make_run):
+    """--convergence-spread se: the average ± SE band of 0.3, no replica lines, no legend."""
+    fx, res = make_run("audit_spread_se", build_spread_se, render=False)
+    res.check()
+    fig = res.figures[f"{'-'.join(fx.replicas)}_convergence.png"]
+    series = read_series(res.cwd / "out/csv/protonation_convergence.csv")
+    for ax, df in zip([ax for ax in fig.axes if ax.lines], series.values()):
+        data = [l for l in ax.lines if len(l.get_xdata()) > 2]
+        assert [l.get_gid() for l in data] == ["average"]
+        np.testing.assert_allclose(data[0].get_ydata(), df["proton_avg"], rtol=RTOL)
+        (band,) = ax.collections                                  # average ± SE, as in 0.3
+        y = np.vstack([p.vertices for p in band.get_paths()])[:, 1]
+        y = y[np.isfinite(y)]
+        low, high = df["proton_avg"] - df["proton_se"], df["proton_avg"] + df["proton_se"]
+        assert band.get_gid() == "se"
+        assert (y.min(), y.max()) == (pytest.approx(np.nanmin(low)), pytest.approx(np.nanmax(high)))
+    assert not fig.legends and any("Shaded: average ± SE" in t.get_text() for t in fig.texts)
+    single_fig = res.figures["Res_20.png"].axes[0]
+    assert not any((l.get_gid() or "").startswith("replica") for l in single_fig.lines)
+
+
+def build_heptamer(base):
+    chains = "ABCDEFG"
+    fx = make_fixture(base / "data", [r for ch in chains for r in basic_rows(ch)], n_frames=600,
+                      seed=35)
+    return fx, cli_args(fx, extra=["--chains", *chains, "--chain-plots", "separate"])
+
+
+def test_many_replica_lines_become_a_range(make_run):
+    """
+    Seven chains of three replicas would draw 21 lines per panel, more than
+    20: each chain's replicas are shaded as their range instead, under the
+    chain's average, and the subtitle says so.
+    """
+    fx, res = make_run("audit_heptamer", build_heptamer, render=False)      # the artists suffice
+    res.check()
+    fig = res.figures[f"{'-'.join(fx.replicas)}_convergence_chains.png"]
+    for ax in [ax for ax in fig.axes if ax.lines]:
+        assert not any((l.get_gid() or "").startswith("replica:") for l in ax.lines)
+        assert sorted(c.get_gid() for c in ax.collections) == \
+            [f"replica range:{ch}" for ch in "ABCDEFG"]
+        assert sum((l.get_gid() or "").startswith("average:") for l in ax.lines) == 7
+    assert any("Shaded: range of the replicas, for each chain" in t.get_text() for t in fig.texts)
+
+
 def test_time_axes_at_1_ps_spacing(single):
     """
     With lambda written every 1 ps (phbuilder's default), the last point of
@@ -732,8 +804,12 @@ def test_chain_plots_both_draws_each_chain(make_run):
     assert len({b.get_facecolor() for b in bars}) == 2, "one colour per chain"
 
     conv_fig = res.figures[f"{prefix}_convergence_chains.png"]
-    curves = [sum(len(l.get_xdata()) > 2 for l in ax.lines) for ax in conv_fig.axes if ax.lines]
-    assert curves == [2] * len(basic_rows("A")), "one curve per chain in every panel"
+    panels = [ax for ax in conv_fig.axes if ax.lines]
+    averages = [sorted(l.get_gid() for l in ax.lines if (l.get_gid() or "").startswith("average"))
+                for ax in panels]
+    assert averages == [["average:A", "average:B"]] * len(basic_rows("A")), "one average per chain"
+    thin = [sum((l.get_gid() or "").startswith("replica:") for l in ax.lines) for ax in panels]
+    assert thin == [6] * len(basic_rows("A")), "each replica of each chain"
 
     table = pd.read_csv(res.cwd / "out/csv/protonation_convergence_chains.csv")
     for (ch, rn, ri), site in ref.analyse(fx.table, fx.replica_dirs).items():
@@ -904,8 +980,31 @@ def test_grid_rows_follow_the_panels_by_default(tmp_path):
     del args[i:i + 2]                                          # default: automatic
     res = run_args(tmp_path, args)
     res.check()
-    assert res.figures["MD1_histograms.png"].get_figheight() == pytest.approx(4.0)   # 7 panels, 5 cols
-    assert res.figures["MD1_running_avg.png"].get_figheight() == pytest.approx(2.0)   # 5 panels
+    # 2 in per row, plus 0.4 in for the title
+    assert res.figures["MD1_histograms.png"].get_figheight() == pytest.approx(4.4)   # 7 panels, 5 cols
+    assert res.figures["MD1_running_avg.png"].get_figheight() == pytest.approx(2.4)   # 5 panels
+
+
+def test_one_row_grids_keep_their_panels(tmp_path):
+    """
+    A grid of one row (five residues, five columns, no --plot-rows) keeps
+    panels of full height: the margin of the title (and subtitle) is added to
+    the figure, not taken from the panels (in 0.3 a one-row convergence grid
+    squeezed them to a few tenths of an inch).
+    """
+    fx = make_fixture(tmp_path / "data", basic_rows(), n_frames=1000, seed=36)
+    args = list(map(str, cli_args(fx)))
+    i = args.index("--plot-rows")
+    del args[i:i + 2]                                          # default: as many rows as needed
+    (tmp_path / "out").mkdir()
+    res = run_cli(args, cwd=tmp_path, render=False)
+    res.check()
+    for name in ("MD1_running_avg.png", f"{'-'.join(fx.replicas)}_convergence.png"):
+        assert res.figures[name].get_figheight() < 3.0, "one row"
+        fig = res.figures[name]
+        for ax in fig.axes:
+            if ax.get_visible() and ax.get_title():
+                assert ax.get_position().height * fig.get_figheight() > 1.0, (name, ax.get_title())
 
 
 # ------------------------------------------------------------ entry points ---

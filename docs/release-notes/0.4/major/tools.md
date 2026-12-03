@@ -124,3 +124,21 @@ chain of `site_chain`), whose average over replicas is `proton_avg`. With
 three replicas the ± SE band is a 58 % interval; the replicas themselves
 show which one stands apart. The other columns are unchanged.
 
+## Convergence plots show each replica
+
+The convergence grid and the `Res_{N}.png` plots draw each replica's running
+protonated fraction as a thin line, named in a legend, under their average
+as a thick line, instead of the average ± SE band. With three replicas that
+band covers the true value only about 58 % of the time, and it hides which
+replica stands apart; Grossfield et al. (2019) advise plotting all the points
+when there are fewer than ten. Above 20 lines in a panel (many chains with
+`--chain-plots separate`), the range of the replicas is shaded instead.
+The new option `--convergence-spread se` draws the band of 0.3. The lines
+are those of the replica columns of the convergence tables.
+
+## Title of the running-average figures
+
+With `--plot-type Publication`, the running-average figures are titled
+"Running average of the protonated fraction", not "Protonation
+time-series", in step with their file names.
+

@@ -256,21 +256,22 @@ nothing: save them with `fig.savefig(...)` and close them with
 
 | Function | Returns | Description |
 |---|---|---|
-| `PlotOptions(rows=None, cols=5, quality="Debug", single_letter=False, max_points=2000)` | | Layout and titles of the three grids below: `rows=None` sizes a grid to its panels, and a grid too small gets the rows it needs; `quality` sets the panel titles (`"Debug"` or `"Publication"`, as `--plot-type`); `max_points` to twice as many points are drawn and exported per curve. `single_letter=False` labels residues `Glu75`; `cph-analysis` passes `True` (`E75`) unless `--no-single-letter`. |
+| `PlotOptions(rows=None, cols=5, quality="Debug", single_letter=False, max_points=2000, convergence_spread="replicas")` | | Layout and titles of the three grids below: `rows=None` sizes a grid to its panels, and a grid too small gets the rows it needs; `convergence_spread` is `"replicas"` (each replica a thin line) or `"se"` (the ± SE band of 0.3), as `--convergence-spread`; `quality` sets the panel titles (`"Debug"` or `"Publication"`, as `--plot-type`); `max_points` to twice as many points are drawn and exported per curve. `single_letter=False` labels residues `Glu75`; `cph-analysis` passes `True` (`E75`) unless `--no-single-letter`. |
 | `plot_lambda_hist(xvg_data, sites, opts)` | `Figure` | λ histograms of one replica, one panel per coordinate. |
 | `plot_protonation_running_avg(xvg_data, sites, opts)` | `Figure` | Running average of the protonated fraction of each site of one replica against simulated time (ns). |
-| `plot_protonation_convergence(replicas, groups, opts, stats=None, per_chain=False, curves=None)` | `Figure` | Average ± SE over replicas of the running fraction of each group against elapsed time, with the full-run average dashed; `per_chain=True` draws one curve per chain. `curves` from `convergence_curves` avoids computing them again. |
+| `plot_protonation_convergence(replicas, groups, opts, stats=None, per_chain=False, curves=None)` | `Figure` | The running fraction of each group against elapsed time: each replica as a thin line (legend of the replicas) under their average, or the average ± SE band with `opts.convergence_spread="se"`, and the full-run average dashed; `per_chain=True` draws one curve per chain. Lines carry a gid: `average`, `replica:<name>`, with `:<chain>` per chain. `curves` from `convergence_curves` avoids computing them again. |
 | `plot_protonation_fraction(replicas, groups, stats=None, single_letter=False, max_bars_per_subplot=25, show_replicas=True, per_chain=False)` | `list` of `Figure` | The protonation-fraction pages. |
-| `single_residue_convergence(group, replicas, single_letter=True, all_chains=None, stats=None, max_points=2000, per_chain=False)` | `Figure` | The convergence of one group as its own figure. |
+| `single_residue_convergence(group, replicas, single_letter=True, all_chains=None, stats=None, max_points=2000, per_chain=False, convergence_spread="replicas")` | `Figure` | The convergence of one group as its own figure. |
 
 `stats` is a `{group: GroupStats}` dictionary (a single `GroupStats` for
 `single_residue_convergence`); it is computed when omitted.
 
-The labels and layout use four constants, defined in `plotting.style`:
+The labels and layout use five constants, defined in `plotting.style`:
 
 | Constant | Value |
 |---|---|
 | `ONE_LETTER` | One-letter code of each titratable residue type, by three-letter name: `{"Arg": "R", "Lys": "K", "Glu": "E", "Asp": "D", "His": "H", "Cys": "C", "Tyr": "Y"}`. |
 | `RESIDUE_OF_GROUP` | The amino acid of the phbuilder groups named after one form of their residue, without the trailing `T`: `{"HSP": "HIS", "HIP": "HIS", "ASH": "ASP", "GLH": "GLU"}` (see [Residue labels](user-guide/output-files.md#residue-labels)). |
-| `PANEL_INCHES` | Size of one grid cell in inches, `(3.0, 2.0)`. |
+| `PANEL_INCHES` | Size of one grid cell in inches, `(3.0, 2.0)`; the title is added on top. |
+| `MAX_REPLICA_LINES` | Above this many replica lines in a convergence panel (20), their range is shaded instead. |
 | `CHAIN_COLORS` | Colours of the chains in per-chain plots, in the order the chains first appear; the first is also the colour of the averaged bars. |

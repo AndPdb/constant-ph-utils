@@ -115,5 +115,14 @@ The sensitivity of the fractions to the cutoffs is discussed in:
     *J. Chem. Theory Comput.* **22**, 8966–8975 (2026),
     [doi:10.1021/acs.jctc.6c00953](https://doi.org/10.1021/acs.jctc.6c00953).
 
+The convergence plots show each replica, as advised in:
+
+18. A. Grossfield, P. N. Patrone, D. R. Roe, A. J. Schultz, D. W. Siderius and
+    D. M. Zuckerman,
+    "Best Practices for Quantification of Uncertainty and Sampling Quality in
+    Molecular Simulations",
+    *Living J. Comput. Mol. Sci.* **1**, 5067 (2019),
+    [doi:10.33011/livecoms.1.1.5067](https://doi.org/10.33011/livecoms.1.1.5067).
+
 The [test suite](../../tests/README.md) checks every number the tool writes
 against a separate implementation of these rules.

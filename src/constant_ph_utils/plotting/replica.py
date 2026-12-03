@@ -62,7 +62,8 @@ def plot_protonation_running_avg(xvg_data, sites: Sequence[Site],
         export.save_running_avg_npz saves the full series.
     """
     fig, axes = _grid(len(sites), opts,
-                      xvg_data.analysis_dir if opts.quality == "Debug" else "Protonation time-series")
+                      xvg_data.analysis_dir if opts.quality == "Debug"
+                      else "Running average of the protonated fraction")
     show_chain = _spans_chains(sites)
     for ax, site in zip(axes, sites):
         time, frac = site_running_avg(site, xvg_data)

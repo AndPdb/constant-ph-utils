@@ -14,7 +14,8 @@ from matplotlib.ticker import MaxNLocator
 
 from ..residues import ResidueGroup, Site
 
-__all__ = ["ONE_LETTER", "RESIDUE_OF_GROUP", "PlotOptions", "PANEL_INCHES", "CHAIN_COLORS"]
+__all__ = ["ONE_LETTER", "RESIDUE_OF_GROUP", "PlotOptions", "PANEL_INCHES", "CHAIN_COLORS",
+           "MAX_REPLICA_LINES"]
 
 
 #: One-letter codes of the titratable residue types.
@@ -80,12 +81,17 @@ class PlotOptions:
         single_letter: one-letter residue codes in Publication titles.
         max_points: about this many points per curve are drawn and exported
             (a regular stride, always including the last frame).
+        convergence_spread: how the convergence plots show the spread of the
+            replicas: 'replicas' draws each replica as a thin line under their
+            average (or their range, above MAX_REPLICA_LINES lines in a
+            panel); 'se' draws the average ± SE band of 0.3.
     """
     rows: Optional[int] = None
     cols: int = 5
     quality: str = "Debug"
     single_letter: bool = False
     max_points: int = 2000
+    convergence_spread: str = "replicas"
 
     def __post_init__(self):
         if self.cols < 1 or (self.rows is not None and self.rows < 1):
@@ -96,35 +102,49 @@ class PlotOptions:
                              f"not {self.quality!r}.")
         if self.max_points < 2:
             raise ValueError(f"max_points must be at least 2, not {self.max_points}.")
+        _check_spread(self.convergence_spread)
+
+
+#: Above this many replica lines in a panel, their range is shaded instead.
+MAX_REPLICA_LINES = 20
+
+
+def _check_spread(spread: str) -> None:
+    if spread not in ("replicas", "se"):
+        raise ValueError(f"convergence_spread must be 'replicas' or 'se', not {spread!r}.")
 
 
 #: Size in inches of one grid cell (5 x 21 cells: about the former 15 x 40 in page).
 PANEL_INCHES = (3.0, 2.0)
 
 
+#: Top margin (inches) kept for the title, and for a title with a subtitle.
+TITLE_TOP, SUBTITLE_TOP = 0.4, 0.65
+
+
 def _grid(n_panels: int, opts: PlotOptions, suptitle: str, subtitle: Optional[str] = None):
     """
     A figure with an opts.cols-column grid, and its first ``n_panels`` axes in
     reading order. The grid has opts.rows rows, or more if those cannot hold
-    every panel; unused cells are removed. ``subtitle`` is a line of smaller
-    text under the title (call _finish with top=SUBTITLE_TOP then).
+    every panel; unused cells are removed. Each cell is PANEL_INCHES, and the
+    margin for the title (TITLE_TOP, or SUBTITLE_TOP with ``subtitle``, a line
+    of smaller text under it) is added on top. Call _finish with the same top.
     """
     cols = opts.cols
     rows = max(opts.rows or 0, -(-n_panels // cols), 1)
+    top = SUBTITLE_TOP if subtitle else TITLE_TOP
     fig, axes = plt.subplots(rows, cols, squeeze=False,
-                             figsize=(PANEL_INCHES[0] * cols, PANEL_INCHES[1] * rows))
+                             figsize=(PANEL_INCHES[0] * cols, PANEL_INCHES[1] * rows + top))
     axes = list(axes.flat)
     for ax in axes[n_panels:]:
         ax.remove()
     height = fig.get_figheight()
-    fig.suptitle(suptitle, fontsize=16, va="top", y=1 - 0.08 / height)
+    # the title sits in the top margin kept by _finish: tight_layout must not
+    # make room for it a second time
+    fig.suptitle(suptitle, fontsize=16, va="top", y=1 - 0.08 / height).set_in_layout(False)
     if subtitle:
         fig.text(0.5, 1 - 0.38 / height, subtitle, ha="center", va="top", fontsize=10)
     return fig, axes[:n_panels]
-
-
-#: Top margin (inches) kept for the title, and for a title with a subtitle.
-TITLE_TOP, SUBTITLE_TOP = 0.4, 0.65
 
 
 def _finish(fig, axes, cols: int, xlabel: Optional[str] = None, top: float = TITLE_TOP):
@@ -192,9 +212,14 @@ def _chain_colors(groups: Sequence[ResidueGroup]) -> Dict[str, str]:
     return {ch: CHAIN_COLORS[k % len(CHAIN_COLORS)] for k, ch in enumerate(chains)}
 
 
-def _chain_legend(fig, colors: Dict[str, str], height: float):
-    """Legend of the chain colours, in the top margin of a figure."""
+def _chain_legend(fig, colors: Dict[str, str], height: float, prefix: str = "chain "):
+    """Legend of the chain (or replica) colours, in the top margin of a figure."""
     from matplotlib.lines import Line2D
-    handles = [Line2D([], [], color=c, lw=2, label=f"chain {ch}") for ch, c in colors.items()]
+    handles = [Line2D([], [], color=c, lw=2, label=f"{prefix}{ch}") for ch, c in colors.items()]
     fig.legend(handles=handles, loc="upper right", bbox_to_anchor=(1.0, 1 - 0.05 / height),
                ncol=len(handles), fontsize=9, frameon=False)
+
+
+def _replica_colors(labels: Sequence[str]) -> Dict[str, str]:
+    """One colour per replica (matplotlib's cycle, C0, C1, ...) for its thin line."""
+    return {label: f"C{k % 10}" for k, label in enumerate(labels)}

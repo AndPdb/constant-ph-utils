@@ -28,7 +28,7 @@ This toolkit reads those files for all replicas of a system, classifies every fr
 
 - **Lambda histograms** — distribution of λ values per residue.
 - **Running averages** — running average of the protonated fraction of each residue in each replica, against simulated time.
-- **Convergence plots** — average ± SE across replicas as a function of simulation time, with the average over the full runs for comparison.
+- **Convergence plots** — each replica's running protonated fraction and their average as a function of simulation time, with the average over the full runs for comparison (or the average ± SE band with `--convergence-spread se`).
 - **Protonation fraction bar charts** — publication-ready panels grouped by residue type, with average ± SE error bars and one dot per replica overlaid on each bar.
 - **Single-residue convergence** — focused convergence view for residues of interest.
 - **CSV export** — every number behind the figures, with the number of replicas, degrees of freedom and 95 % intervals.

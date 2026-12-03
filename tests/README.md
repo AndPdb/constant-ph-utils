@@ -257,9 +257,9 @@ would, but inside the test process, so the figures can be inspected afterwards:
 | File | Tests | What it checks |
 |---|---|---|
 | [`test_harness.py`](test_harness.py) | 22 | **The tooling itself**, before anything is judged against it: see below. |
-| [`test_audit_units.py`](test_audit_units.py) | 109 | **The science at function level**, on in-memory data: see below. |
+| [`test_audit_units.py`](test_audit_units.py) | 110 | **The science at function level**, on in-memory data: see below. |
 | [`test_audit_sampling.py`](test_audit_sampling.py) | 25 | **Sampling inside one replica** (`constant_ph_utils.sampling`) and the sampling checks of each residue (`GroupStats`), at function level: see below. |
-| [`test_audit_cli.py`](test_audit_cli.py) | 42 | **End to end on synthetic systems**: see below. |
+| [`test_audit_cli.py`](test_audit_cli.py) | 46 | **End to end on synthetic systems**: see below. |
 | [`test_audit_golden.py`](test_audit_golden.py) (`slow`) | 9 | **The reference system** `reference_data/GTR1I_IF_cph6/` (GTR1/NPF2.10 at pH 6: 85 coordinates, 77 sites, three replicas of ~564, ~404 and ~512 ns every 100 ps; see [`reference_data/README.md`](reference_data/README.md)): see below. |
 | [`test_findings_loading.py`](test_findings_loading.py) | 8 | **Regression tests** for the input-reading bugs F02–F07 and F53, all fixed (they started as `known_bug` specs: see [Known bugs](#known-bugs)). |
 | [`test_findings_multichain.py`](test_findings_multichain.py) | 12 | **Regression tests** for the multi-chain bugs F09–F16, F20, F32 and C01, all fixed. |
@@ -285,6 +285,7 @@ would, but inside the test process, so the figures can be inspected afterwards:
 
 **`test_audit_units.py`** checks, through the tool's own functions:
 - strict thresholds (exactly 0.2 and 0.8 are not assigned);
+- `convergence_spread` accepting only `replicas` or `se`;
 - the stricter cutoffs 0.1/0.9: frames at 0.15 or 0.85 counted only with
   0.2/0.8, a histidine state "on" above 0.9, invalid pairs refused; the
   average with them and the shift of log10 odds on a hand case, undefined at
@@ -394,7 +395,8 @@ would, but inside the test process, so the figures can be inspected afterwards:
   than half of each replica is discarded; a negative, NaN, infinite or too
   long `--begin` (also after `--xvg-rows`) stops the run before loading;
 - `--chain-plots both` adds per-chain figures (bars at each chain's mean,
-  one convergence curve per chain equal to the reference, `Res_{N}` plots
+  one convergence average per chain over its replicas' thin lines, equal to
+  the reference, `Res_{N}` plots
   labelled "Protonated fraction"), the default keeps
   the averaged figures while the CSV still holds each chain, `separate` draws
   only the per-chain figures while the CSV still holds the average, and the
@@ -425,7 +427,15 @@ would, but inside the test process, so the figures can be inspected afterwards:
   stops the run before any data is loaded, naming the culprit;
 - a residue name that would put an NPZ file outside `--dir-plot`
   (`../../ASPT`) stops the run before any output;
-- without `--plot-rows`, each grid has exactly the rows its panels need;
+- without `--plot-rows`, each grid has exactly the rows its panels need, 2
+  inches each plus the title, and a one-row grid keeps panels over 1 inch
+  high;
+- each convergence panel draws the three replicas as thin lines (gids
+  `replica:MD1`, …) equal to the replica columns of the convergence table,
+  under the average (`average`) equal to `proton_avg`, with a legend of the
+  replicas; `--convergence-spread se` draws the average and its ± SE band and
+  no replica lines; seven pooled chains (21 lines per panel) shade each
+  chain's replica range instead;
 - `python -m constant_ph_utils` and the checkout's `run.py` run the
   command line, the command and version that `pyproject.toml` declares name
   real objects, and the analysis API imports without loading matplotlib;

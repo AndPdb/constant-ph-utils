@@ -86,15 +86,24 @@ one panel. The last point of each curve is the replica's protonated fraction.
 
 ### Convergence
 
-One panel per residue: the average over replicas of the running protonated
-fraction (line) ± its standard error (band), against the time elapsed since
-the start of each replica, up to the end of the shortest; with `--begin T`
-the curves start at T. The dashed line is
-the average over the full runs, the value of the bar chart: a converged curve
-levels off and meets it. The subtitle states how the statistics are made.
+One panel per residue, against the time elapsed since the start of each
+replica, up to the end of the shortest (with `--begin T` the curves start at
+T): each replica's running protonated fraction as a thin line, in the colours
+of the legend, and their average as a thick dark line. The dashed line is the
+average over the full runs, the value of the bar chart: a converged curve
+levels off and meets it, and the replicas meet each other. The subtitle states
+how the statistics are made. When a panel would hold more than 20 replica
+lines, the range of the replicas is shaded instead; with one replica, its line
+is the average.
 
-With `--chain-plots separate` or `both`, each panel has one curve per chain,
-in the chain's colour, each with its own dashed full-run average.
+With `--convergence-spread se`, each panel shows the average and its standard
+error as a band instead, as in 0.3. With three replicas that band covers the
+true value only about 58 % of the time, and it hides which replica stands
+apart.
+
+With `--chain-plots separate` or `both`, each panel has one thick curve per
+chain, in the chain's colour, over that chain's replicas as thin lines in the
+same colour, each chain with its own dashed full-run average.
 
 ### Protonation fractions
 
@@ -119,7 +128,7 @@ over replicas.
 
 `Res_{N}.png` is the convergence panel of residue `N` as its own figure,
 titled with the residue and the number of replicas, e.g.
-`Convergence E75 (n = 3 replicas)`.
+`Convergence E75 (n = 3 replicas)`, with the replicas named in its legend.
 
 ## CSV files
 
