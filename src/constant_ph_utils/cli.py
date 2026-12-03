@@ -24,7 +24,7 @@ from .plotting import (PlotOptions, plot_lambda_hist, plot_protonation_convergen
                        plot_protonation_fraction, plot_protonation_running_avg,
                        single_residue_convergence)
 from .residues import build_groups, build_sites
-from .stats import CHAIN_DIFF_MIN, convergence_curves, group_stats
+from .stats import CHAIN_DIFF_MIN, FEW_SAMPLES, UNASSIGNED_MAX, convergence_curves, group_stats
 try:
     import argcomplete
 except ImportError:          # optional: only needed for shell tab-completion
@@ -74,6 +74,87 @@ def report_statistics(groups, stats, replicas, labels):
               f"t test over replicas, and a difference above {CHAIN_DIFF_MIN} in "
               f"fraction): {details}{more}. Their average over the chains hides this; "
               f"see the per-chain columns of protonation_fractions.csv.", flush=True)
+
+
+#: At most this many residues are named in one run message.
+MAX_NAMES = 10
+
+
+def _name_list(items) -> str:
+    """The first MAX_NAMES items, and how many more."""
+    shown = ", ".join(items[:MAX_NAMES])
+    return shown + (f", and {len(items) - MAX_NAMES} more" if len(items) > MAX_NAMES else "")
+
+
+def report_sampling(groups, stats):
+    """
+    Say which residues the sampling checks flag (GroupStats; see the
+    reference manual): counts and names only, never how to prepare replicas.
+    """
+    show_chain = len({"+".join(g.chains) for g in groups}) > 1
+
+    def name(g):
+        return (f"{'+'.join(g.chains)}:" if show_chain else "") + f"{g.resname} {g.resid}"
+
+    def flagged(prop):
+        return [g for g in groups if getattr(stats[g], prop)]
+
+    stuck = flagged("never_left")
+    if stuck:
+        rates = sorted({float(f"{stats[g].exit_rate_max_per_ns:.2g}") for g in stuck
+                        if np.isfinite(stats[g].exit_rate_max_per_ns)})
+        bound = (f"{rates[0]:g}" if len(rates) == 1 else f"{rates[0]:g} to {rates[-1]:g}")
+        meaning = ("A standard error of 0 means that no change was seen, not that the "
+                   "fraction is precise" if any(stats[g].n_replicas >= 2 for g in stuck)
+                   else "Without a change of state the data say nothing about the populations")
+        print(f"Note: {len(stuck)} residue(s) never changed state in any replica: "
+              f"{_name_list([name(g) for g in stuck])}. {meaning}: their 95 % intervals "
+              f"are left empty, and the data only bound their rate of leaving that state "
+              f"below {bound} per ns.", flush=True)
+    once = flagged("once_only")
+    if once:
+        print(f"Note: {len(once)} residue(s) changed state exactly once in every replica: "
+              f"{_name_list([name(g) for g in once])}. They left their starting state and "
+              f"never returned; --begin discards that start.", flush=True)
+    defined = [g for g in groups if stats[g].ci95_clipped is not None]
+    clipped = [g for g in defined if stats[g].ci95_clipped]
+    if clipped:
+        print(f"Note: {len(clipped)} of the {len(defined)} estimable 95 % intervals reach "
+              f"beyond [0, 1] and are clipped to it.", flush=True)
+    series = [stats[g].sampling.array("tau_reliable") for g in groups
+              if stats[g].sampling is not None]
+    with_tau = sum(int(np.isfinite(a).sum()) for a in series)
+    unreliable = sum(int((a == 0).sum()) for a in series)
+    if unreliable:
+        print(f"Note: the autocorrelation time τ is not reliable in {unreliable} of the "
+              f"{with_tau} replica series that change state (shorter than 50 τ, or a slow "
+              f"tail); it is a lower bound of the memory there.", flush=True)
+
+    few = flagged("few_samples")
+    if few:
+        print(f"Warning: {len(few)} residue(s) rest on few independent samples "
+              f"(x̄(1 - x̄) / SE² of {FEW_SAMPLES} or less): "
+              + _name_list([f"{name(g)} {stats[g].n_eff_replicas:.3g}" for g in few])
+              + ". Both their sampling and their standard errors are uncertain.", flush=True)
+    slow = flagged("slow_modes")
+    if slow:
+        print(f"Warning: {len(slow)} residue(s) differ between replicas more than each "
+              f"replica's own sampling explains (variance ratio above the 95 % χ² limit): "
+              + _name_list([f"{name(g)} {stats[g].variance_ratio:.3g}" for g in slow])
+              + ". A process slower than their autocorrelation time sets the spread.",
+              flush=True)
+    apart = flagged("disagree_without_exchange")
+    if apart:
+        print(f"Warning: {len(apart)} residue(s) sit in different states in different "
+              f"replicas and never changed state: {_name_list([name(g) for g in apart])}. "
+              f"Their fractions say where each replica started.", flush=True)
+    high = flagged("high_unassigned")
+    if high:
+        limit = stats[high[0]].max_unassigned
+        print(f"Warning: {len(high)} residue(s) are unassigned (λ between 0.2 and 0.8) in "
+              f"more than {100 * limit:g} % of the frames of a replica: "
+              + _name_list([f"{name(g)} {stats[g].unassigned_share_max:.2f}" for g in high])
+              + ".", flush=True)
 
 
 def check_begin(paths, labels, coord, filenames, begin_ns, max_rows=None):
@@ -141,6 +222,9 @@ def check_inputs(args):
             raise ValueError(f"{name} must be at least 1 (got {value}).")
     if not (math.isfinite(args.begin) and args.begin >= 0):
         raise ValueError(f"--begin must be a time of at least 0 ns (got {args.begin:g}).")
+    if not 0.0 <= args.unassigned_max <= 1.0:
+        raise ValueError(f"--unassigned-max must be a share between 0 and 1 "
+                         f"(got {args.unassigned_max:g}).")
     if args.res_ids and args.run_type != "Publication":
         print("Note: --res-ids plots are made in Publication runs only "
               "(--run-type Publication).", flush=True)
@@ -265,8 +349,9 @@ def run(args):
     if RUN_TYPE == "Publication":     # In case we have replicas
 
         # ## Statistics over replicas: the replica is the independent sample
-        stats = {g: group_stats(g, replicas) for g in groups}
+        stats = {g: group_stats(g, replicas, max_unassigned=args.unassigned_max) for g in groups}
         report_statistics(groups, stats, replicas, labels)
+        report_sampling(groups, stats)
 
         # ## Averaged and/or per-chain figures (--chain-plots); the per-chain
         # ones carry a _chains suffix. Without pooled chains there is only one view.
@@ -358,6 +443,9 @@ def build_parser() -> argparse.ArgumentParser:
                              "its first frame; every figure, table and statistic "
                              "uses the rest. Choose T from the running averages. "
                              "Default: keep every frame")
+    parser.add_argument('--unassigned-max', type=float, default=UNASSIGNED_MAX, metavar='SHARE',
+                        help="Warn about residues unassigned (lambda between 0.2 and "
+                             "0.8) in more than this share of the frames of a replica")
 
     # --- Run / plot mode ---
     parser.add_argument('--run-type', choices=['Debug', 'Publication'],

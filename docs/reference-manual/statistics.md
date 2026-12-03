@@ -103,8 +103,11 @@ Three replicas give a standard error, but cannot show everything that limits
 it. A set of checks, built from how each residue is sampled inside each
 replica (see
 [Sampling inside one replica](protonation-states.md#sampling-inside-one-replica)),
-says when the standard error should not be trusted. None of them changes the
-average or the standard error. For a residue pooled over chains, each check
+says when the standard error should not be trusted. They are the last
+columns of `protonation_fractions.csv` (see
+[Output files](../user-guide/output-files.md#sampling-checks)), and the run
+names the flagged residues. None of them changes the average or the standard
+error. For a residue pooled over chains, each check
 is made for each chain on its own and the residue gets the worst. A residue
 without a flag is not shown to be well sampled: the checks can only find
 problems.
@@ -117,7 +120,7 @@ problems.
 | `once_only` | Exactly one change of state in every replica | The site left its starting state once and never came back: discard the start with `--begin` (see [Discarding the start](#discarding-the-start)). |
 | `few_samples` | `n_eff_replicas` = x̄(1 − x̄) / SE² ≤ 20 | Too few independent samples behind the average. |
 | `slow_modes` | `variance_ratio` > χ²<sub>0.95</sub>(n − 1) / (n − 1) | The replicas differ more than their own sampling explains. |
-| `high_unassigned` | More than 30 % of a replica's frames unassigned | The site spends much time between its states. |
+| `high_unassigned` | More than 30 % of a replica's frames unassigned (`--unassigned-max`) | The site spends much time between its states. |
 
 **Exit rate.** For a residue that never changed state, the data still bound
 how often it could leave its state: with no exit in a total time T analysed

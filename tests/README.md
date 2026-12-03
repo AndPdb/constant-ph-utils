@@ -173,6 +173,9 @@ nothing from the tool. Its docstring states where each rule comes from:
 - **Whole system:** `analyse_arrays` (in memory) and `analyse` (from files) give, per
   `(chain, resname, resid)`: the replica fractions, cumulative series, mean, SE and `n`.
   `analyse(begin_ps=...)` drops the start of each replica first.
+- **Sampling checks of a residue:** `residue_checks` (per chain, the worst
+  chain; χ² limits by hand) and `analyse_sampling` (every site and replica
+  from the files).
 - **Sampling inside one replica:** `states` and `tautomers` per frame,
   `autocovariance` by direct sums (`np.correlate`, not FFT), `tau_geyer`
   (initial positive and monotone sequences) and `tau_sokal` (automatic
@@ -253,8 +256,8 @@ would, but inside the test process, so the figures can be inspected afterwards:
 | [`test_harness.py`](test_harness.py) | 22 | **The tooling itself**, before anything is judged against it: see below. |
 | [`test_audit_units.py`](test_audit_units.py) | 105 | **The science at function level**, on in-memory data: see below. |
 | [`test_audit_sampling.py`](test_audit_sampling.py) | 25 | **Sampling inside one replica** (`constant_ph_utils.sampling`) and the sampling checks of each residue (`GroupStats`), at function level: see below. |
-| [`test_audit_cli.py`](test_audit_cli.py) | 32 | **End to end on synthetic systems**: see below. |
-| [`test_audit_golden.py`](test_audit_golden.py) (`slow`) | 7 | **The reference system** `reference_data/GTR1I_IF_cph6/` (GTR1/NPF2.10 at pH 6: 85 coordinates, 77 sites, three replicas of ~564, ~404 and ~512 ns every 100 ps; see [`reference_data/README.md`](reference_data/README.md)): see below. |
+| [`test_audit_cli.py`](test_audit_cli.py) | 40 | **End to end on synthetic systems**: see below. |
+| [`test_audit_golden.py`](test_audit_golden.py) (`slow`) | 8 | **The reference system** `reference_data/GTR1I_IF_cph6/` (GTR1/NPF2.10 at pH 6: 85 coordinates, 77 sites, three replicas of ~564, ~404 and ~512 ns every 100 ps; see [`reference_data/README.md`](reference_data/README.md)): see below. |
 | [`test_findings_loading.py`](test_findings_loading.py) | 8 | **Regression tests** for the input-reading bugs F02–F07 and F53, all fixed (they started as `known_bug` specs: see [Known bugs](#known-bugs)). |
 | [`test_findings_multichain.py`](test_findings_multichain.py) | 12 | **Regression tests** for the multi-chain bugs F09–F16, F20, F32 and C01, all fixed. |
 | [`test_findings_histidine_stats.py`](test_findings_histidine_stats.py) | 5 | **Regression tests** for the histidine and statistics bugs F17–F19 and F25, all fixed. |
@@ -387,6 +390,19 @@ would, but inside the test process, so the figures can be inspected afterwards:
   gives the exact fractions;
 - a residue protonated in every frame of every replica keeps SE 0, but its
   interval is left empty in the CSV and NaN in the NPZ file;
+- on a system with one residue built for each sampling check (never left,
+  once only, stuck in different states, 40 % unassigned, slow modes with few
+  samples, one replica stuck, a histidine, a clean control): every check
+  column, every field of the long table and every NPZ array equal the
+  reference (`residue_checks`, `analyse_sampling`); each residue raises
+  exactly the flags it was built for; integers stay integers and fields that
+  do not apply stay empty; the run messages name the flagged residues and
+  never print "nan"; `--unassigned-max` changes the limit, and a share
+  outside [0, 1] stops the run before loading;
+- on a dimer whose chain B never leaves one state, the checks take the worst
+  chain (`some_never_left`, not `never_left`, so the interval stays);
+- twelve residues that never change state are named ten at a time, "and 2
+  more";
 - bad inputs (missing replica folders or table, a replica given twice,
   `--threads 0`) stop the run before any data is loaded;
 - a replica folder named like a CSV column (`n_replicas`) or a pooled chain `proton`
@@ -403,8 +419,13 @@ would, but inside the test process, so the figures can be inspected afterwards:
 **`test_audit_golden.py`** runs the CLI on the reference system and checks that
 fractions, SE, running averages and convergence equal the reference computed from
 the raw XVG files, for every site; that every field of the sampling of
-every site in every replica equals the reference; and that the intervals are
-empty for exactly the 38 residues that never change state in any replica.
+every site in every replica equals the reference; that the intervals are
+empty for exactly the 38 residues that never change state in any replica;
+and that every sampling column of both CSV tables equals the reference, with
+the bundled results quoted in the documentation (38 never left, Glu75 and
+Glu78 once only, few samples at Asp333 and Glu473, slow modes at Glu341,
+Glu445 and Glu473, Glu472 unassigned, 30 of 39 intervals clipped, τ not
+reliable in 12 of 92 series).
 
 ## Known bugs
 

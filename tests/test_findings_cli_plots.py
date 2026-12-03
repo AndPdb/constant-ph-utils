@@ -280,10 +280,14 @@ def test_single_replica_publication_warns(tmp_path):
     the standard error is undefined, and the run must say so (it silently
     produced NaN error bars, plus cryptic numpy warnings). Any wording that
     names the single replica / n = 1 or the undefined SE is accepted, printed,
-    warned or logged.
+    warned or logged. Asp10 never changes state: the note on it does not
+    speak of a standard error of 0, which one replica does not have.
     """
-    fx = make_fixture(tmp_path / "data", basic_rows(), replicas=["MD1"])
+    fx = make_fixture(tmp_path / "data", basic_rows(), replicas=["MD1"],
+                      frac=lambda s, chain, r: 1.0 if s == 0 else 0.3 + 0.1 * s)
     res = run(tmp_path, fx)
     res.check()
     assert SE_UNDEFINED.search(res.output), "no warning that the SE is undefined with one replica"
     assert "over the 1 replica," in res.output and "1 replicas" not in res.output
+    assert "never changed state in any replica: ASPT 10." in res.output
+    assert "standard error of 0" not in res.output

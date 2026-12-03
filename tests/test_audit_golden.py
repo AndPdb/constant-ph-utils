@@ -12,7 +12,7 @@ import pytest
 import constant_ph_utils as cph
 from tests import reference as ref
 from tests.conftest import REFERENCE_DATA
-from tests.outputs import find, read_fractions, read_series
+from tests.outputs import find, read_flag, read_fractions, read_long, read_series
 
 pytestmark = pytest.mark.slow
 
@@ -38,6 +38,11 @@ def golden(make_run):
 @pytest.fixture(scope="module")
 def oracle():
     return ref.analyse(SYSTEM / "lambdareference.dat", REPLICAS)
+
+
+@pytest.fixture(scope="module")
+def oracle_sampling():
+    return ref.analyse_sampling(SYSTEM / "lambdareference.dat", REPLICAS)
 
 
 def test_every_site_matches_the_reference(golden, oracle):
@@ -70,7 +75,7 @@ def test_convergence_matches_the_reference(golden, oracle):
         np.testing.assert_allclose(df["proton_se"][both], se[frames][both], rtol=RTOL, atol=1e-15)
 
 
-def test_sampling_matches_the_reference():
+def test_sampling_matches_the_reference(oracle_sampling):
     """
     Every field of the sampling of every site in every replica equals the
     independent reference, computed from the raw XVG files.
@@ -81,15 +86,12 @@ def test_sampling_matches_the_reference():
              for s in cph.build_sites(cph.read_lambda_reference(str(table_path)))}
     titrating = unreliable = 0
     for rep, folder in REPLICAS.items():
-        arrays = {row["coord"]: ref.read_xvg(folder / row["file"]) for row in table}
-        time = list(arrays[table[0]["coord"]][:, 0])
-        lam = {c: a[:, 1] for c, a in arrays.items()}
-        data = cph.XVGData(str(folder), lambda_coords=list(lam), num_threads=4,
+        data = cph.XVGData(str(folder), lambda_coords=[row["coord"] for row in table], num_threads=4,
                            filenames={row["coord"]: row["file"] for row in table})
         for site in ref.sites(table):
             key = (site["chain"], site["resname"], site["resid"])
             got = cph.replica_sampling(sites[key], data)
-            expected = ref.sampling(site, lam, time)
+            expected = oracle_sampling[key][rep]
             for name in cph.sampling.FIELDS:
                 g, e = getattr(got, name), expected[name]
                 if e is None or isinstance(e, bool):
@@ -121,4 +123,52 @@ def test_intervals_are_empty_exactly_where_no_replica_changed_state(golden):
         assert row[["ci95_low", "ci95_high"]].isna().all() == (not changed), site["resid"]
         stuck += not changed
     assert stuck == 38
+
+
+FLAGS = ("few_samples", "slow_modes", "never_left", "some_never_left", "once_only",
+         "disagree_without_exchange", "high_unassigned")
+
+
+def test_sampling_columns_match_the_reference(golden, oracle, oracle_sampling):
+    """
+    Every sampling check of protonation_fractions.csv and every sampling field
+    of protonation_fractions_long.csv equal the reference, for every residue
+    and replica; and the bundled results quoted in the documentation hold.
+    """
+    table = pd.read_csv(golden.cwd / "out/csv/protonation_fractions.csv")
+    long = read_long(golden.cwd / "out/csv/protonation_fractions_long.csv")
+    flagged = {name: set() for name in FLAGS}
+    for (chain, resname, resid), site in oracle.items():
+        samp = {r: {chain: oracle_sampling[(chain, resname, resid)][r]} for r in REPLICAS}
+        expected = ref.residue_checks({r: {chain: site["replicas"][r]} for r in REPLICAS}, samp)
+        row = table[(table.resname == resname) & (table.resid == resid)].iloc[0]
+        for name in cph.export.CHECK_COLUMNS:
+            if name in FLAGS:
+                got = read_flag(pd.Series([row[name]], name=name))[0]
+                assert got == expected[name], (resid, name)
+                if got:
+                    flagged[name].add(f"{resname} {resid}")
+            else:
+                assert row[name] == pytest.approx(expected[name], rel=1e-10, nan_ok=True), (resid, name)
+        for rep in REPLICAS:
+            cells = long.loc[(chain, resname, resid, rep, chain)]
+            for name, want in samp[rep][chain].items():
+                if want is None:
+                    assert pd.isna(cells[name]), (resid, rep, name)
+                elif isinstance(want, bool):
+                    assert cells[name] is want, (resid, rep, name)
+                else:
+                    assert float(cells[name]) == pytest.approx(want, rel=1e-10, nan_ok=True), \
+                        (resid, rep, name)
+    # The bundled results quoted in statistics.md, protonation-states.md and the release notes
+    assert len(flagged["never_left"]) == 38
+    assert flagged["once_only"] == {"GLUT 75", "GLUT 78"}
+    assert flagged["few_samples"] == {"ASPT 333", "GLUT 473"}
+    assert flagged["slow_modes"] == {"GLUT 341", "GLUT 445", "GLUT 473"}
+    assert flagged["high_unassigned"] == {"GLUT 472"}
+    assert not flagged["disagree_without_exchange"]
+    reliable = long["tau_reliable"]
+    assert (int((reliable == False).sum()), int(reliable.notna().sum())) == (12, 92)   # noqa: E712
+    clipped = read_flag(table["ci95_clipped"])
+    assert (int((clipped == True).sum()), int(clipped.notna().sum())) == (30, 39)     # noqa: E712
 

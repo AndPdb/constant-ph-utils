@@ -19,8 +19,9 @@ import pytest
 import constant_ph_utils as cph
 from tests import reference as ref
 from tests.conftest import assert_user_error, cli_args, run_cli
-from tests.outputs import find, histogram_total, read_fractions, read_series, tick_time_ns
-from tests.synth import basic_rows, make_fixture
+from tests.outputs import (find, histogram_total, read_flag, read_fractions, read_long, read_npz,
+                           read_series, tick_time_ns)
+from tests.synth import basic_rows, generate, make_fixture, table_rows, write
 
 RTOL = 1e-12
 
@@ -412,6 +413,233 @@ def test_interval_of_a_residue_that_never_changed_state_is_empty(tmp_path):
     assert others[["ci95_low", "ci95_high", "ci95_clipped"]].notna().all().all()
     npz = np.load(res.cwd / "out/npz_proton_fraction/ASPT_10_protonation_fraction.npz")
     assert np.isnan([npz["ci95_low"], npz["ci95_high"], npz["ci95_clipped"]]).all()
+
+
+# --------------------------------------------------- sampling checks ---
+
+CHECKS = cph.export.CHECK_COLUMNS
+FLAGS = ("few_samples", "slow_modes", "never_left", "some_never_left", "once_only",
+         "disagree_without_exchange", "high_unassigned")
+
+#: One residue per check (site index: what it is built to show)
+SAMPLING_ROWS = basic_rows() + [("ASPT", 60, "A", 1), ("GLUT", 70, "A", 1), ("LYST", 80, "A", 1)]
+#  0 ASPT 10  protonated in every frame: never_left
+#  1 GLUT 20  deprotonated for 300 frames, then protonated: once_only
+#  2 HSPT 30  histidine with memory (tautomer changes)
+#  3 LYST 40  protonated in MD1, deprotonated in MD2 and MD3: disagree_without_exchange
+#             (and few_samples: 1, 0, 0 give x̄(1 - x̄) / SE² = 2)
+#  4 ARGT 50  40 % more frames unassigned in MD2: high_unassigned
+#  5 ASPT 60  fractions 0.2, 0.5, 0.8 with fast flips: slow_modes and few_samples
+#  6 GLUT 70  nothing to flag
+#  7 LYST 80  protonated in every frame of MD1 only: some_never_left (and few_samples)
+
+
+def single_site_lambda(states, rng):
+    """λ of a single site from states 1 (protonated), 2 (deprotonated), 0 (unassigned)."""
+    states = np.asarray(states)
+    lam = np.where(states == 1, 0.05, np.where(states == 2, 0.95, 0.5))
+    return np.round(lam + rng.uniform(-0.03, 0.03, states.size), 4)
+
+
+def build_sampling(base, extra=()):
+    frac = lambda s, chain, r: (0.2, 0.5, 0.8)[r] if s == 5 else 0.45 + 0.02 * r
+    data = generate(SAMPLING_ROWS, n_frames=3000, markov_tau=8.0, frac=frac, seed=31)
+    first = {}
+    for row in table_rows(SAMPLING_ROWS):
+        first.setdefault((row["resname"], row["resid"]), row["coord"])
+    coord = [first[(rn, ri)] for rn, ri, _, _ in SAMPLING_ROWS]
+    rng = np.random.default_rng(31)
+    for r, rep in enumerate(data.replicas):
+        n = data.time[rep].size
+        lam = data.lam[rep]
+        lam[coord[0]] = single_site_lambda(np.full(n, 1), rng)
+        lam[coord[1]] = single_site_lambda(np.r_[np.full(300, 2), np.full(n - 300, 1)], rng)
+        lam[coord[3]] = single_site_lambda(np.full(n, 1 if r == 0 else 2), rng)
+        if r == 1:
+            lam[coord[4]][rng.choice(n, int(0.4 * n), replace=False)] = 0.5
+        if r == 0:
+            lam[coord[7]] = single_site_lambda(np.full(n, 1), rng)
+    fx = write(data, base / "data")
+    return fx, cli_args(fx, extra=["--npz-output", *extra])
+
+
+def oracle_checks(fx, pooled=False):
+    """{(resname, resid): (reference checks, {replica: {chain: sampling}})} of a fixture."""
+    fractions = ref.analyse(fx.table, fx.replica_dirs)
+    sampled = ref.analyse_sampling(fx.table, fx.replica_dirs)
+    by_residue = {}
+    for (chain, resname, resid), site in fractions.items():
+        key = (resname, resid) if pooled else (chain, resname, resid)
+        entry = by_residue.setdefault(key, ({r: {} for r in fx.replicas}, {r: {} for r in fx.replicas}))
+        for r in fx.replicas:
+            entry[0][r][chain] = site["replicas"][r]
+            entry[1][r][chain] = sampled[(chain, resname, resid)][r]
+    return {key: (ref.residue_checks(values, samp), samp) for key, (values, samp) in by_residue.items()}
+
+
+def assert_checks_equal(row, expected, where):
+    for name in CHECKS:
+        got, want = row[name], expected[name]
+        if name in FLAGS:
+            assert read_flag(pd.Series([got], name=name))[0] == want, (where, name, got, want)
+        else:
+            assert float(got) == pytest.approx(want, rel=1e-10, nan_ok=True), (where, name, got, want)
+
+
+@pytest.fixture(scope="module")
+def sampling_run(make_run):
+    fx, res = make_run("audit_sampling", build_sampling)
+    return fx, res.check()
+
+
+def test_sampling_checks_equal_the_reference(sampling_run):
+    """Every check column of protonation_fractions.csv equals the reference, residue by residue."""
+    fx, res = sampling_run
+    table = pd.read_csv(res.cwd / "out/csv/protonation_fractions.csv", keep_default_na=False,
+                        na_values={c: [""] for c in CHECKS})
+    assert list(table.columns[-len(CHECKS):]) == list(CHECKS)
+    for (chain, resname, resid), (expected, _) in oracle_checks(fx).items():
+        row = table[(table.resname == resname) & (table.resid == resid)].iloc[0]
+        assert_checks_equal(row, expected, (resname, resid))
+
+
+def test_each_residue_shows_what_it_was_built_for(sampling_run):
+    """The designed cases, read from the table, and the interval only where estimable."""
+    fx, res = sampling_run
+    table = pd.read_csv(res.cwd / "out/csv/protonation_fractions.csv").set_index("resid")
+    flags = {name: read_flag(table[name]) for name in FLAGS}
+    expected = {10: {"never_left"}, 20: {"once_only"}, 30: set(),
+                40: {"never_left", "disagree_without_exchange", "few_samples"},
+                50: {"high_unassigned"}, 60: {"slow_modes", "few_samples"}, 70: set(),
+                80: {"some_never_left", "few_samples"}}
+    for resid, raised in expected.items():
+        assert {name for name in FLAGS if flags[name][resid]} == raised, resid
+    assert table.loc[[10, 40], ["ci95_low", "ci95_high"]].isna().all().all()
+    assert table.drop([10, 40])[["ci95_low", "ci95_high"]].notna().all().all()
+    assert table.loc[10, "exit_rate_max_per_ns"] == pytest.approx(3 / (3 * 3.0))   # 3 × 3 ns
+    assert read_flag(table["few_samples"])[10] is None                          # SE 0: undefined
+
+
+def test_long_table_has_the_sampling_of_each_replica(sampling_run):
+    """
+    protonation_fractions_long.csv: every sampling field of every residue and
+    replica equals the reference; counts are whole numbers, and fields that do
+    not apply are empty (tautomer changes of a single site, τ of a site that
+    never changes state).
+    """
+    fx, res = sampling_run
+    long = read_long(res.cwd / "out/csv/protonation_fractions_long.csv")
+    for (chain, resname, resid), (_, samp) in oracle_checks(fx).items():
+        for rep in fx.replicas:
+            row = long.loc[(chain, resname, resid, rep, chain)]
+            for name, want in samp[rep][chain].items():
+                got = row[name]
+                if want is None:
+                    assert pd.isna(got), (resid, rep, name, got)
+                elif isinstance(want, bool):
+                    assert got is want, (resid, rep, name, got)
+                else:
+                    assert float(got) == pytest.approx(want, rel=1e-10, nan_ok=True), (resid, rep, name)
+    text = (res.cwd / "out/csv/protonation_fractions_long.csv").read_text()
+    assert ",3000," in text and ",3000.0," not in text                 # n_frames, a whole number
+    assert long.loc[("A", "HSPT", 30, "MD1", "A"), "tautomer_transitions"] > 0
+
+
+def test_npz_files_hold_the_checks_and_the_sampling(sampling_run):
+    """Each NPZ file: the checks as scalars and the sampling as (replicas, chains) arrays, no pickle."""
+    fx, res = sampling_run
+    checks = oracle_checks(fx)
+    for (chain, resname, resid), (expected, samp) in checks.items():
+        npz = read_npz(res.cwd / f"out/npz_proton_fraction/{resname}_{resid}_protonation_fraction.npz")
+        for name in CHECKS:
+            want = expected[name]
+            want = float("nan") if want is None else float(want)
+            assert float(npz[name]) == pytest.approx(want, rel=1e-10, nan_ok=True), (resid, name)
+        assert npz["transitions"].shape == (3, 1)
+        assert list(npz["transitions"][:, 0]) == [samp[r][chain]["transitions"] for r in fx.replicas]
+        tau = [samp[r][chain]["tau_reliable"] for r in fx.replicas]
+        np.testing.assert_array_equal(npz["tau_reliable"][:, 0],
+                                      [np.nan if t is None else float(t) for t in tau])
+
+
+def test_sampling_messages_name_the_flagged_residues(sampling_run):
+    """Counts and names only, never 'nan'; nothing is said of residues without a flag."""
+    _, res = sampling_run
+    out = res.output
+    assert "Note: 2 residue(s) never changed state in any replica: ASPT 10, LYST 40." in out
+    assert "below 0.33 per ns" in out                                          # 3 / 9 ns
+    assert "Note: 1 residue(s) changed state exactly once in every replica: GLUT 20." in out
+    assert ("Warning: 3 residue(s) rest on few independent samples (x̄(1 - x̄) / SE² of 20 "
+            "or less): LYST 40 2, ASPT 60 7.34, LYST 80 6.86.") in out
+    assert "Warning: 1 residue(s) differ between replicas more than" in out and "ASPT 60 118." in out
+    assert "Warning: 1 residue(s) sit in different states in different replicas and never " \
+           "changed state: LYST 40." in out
+    assert "Warning: 1 residue(s) are unassigned (λ between 0.2 and 0.8) in more than 30 % " \
+           "of the frames of a replica: ARGT 50 0.4" in out
+    assert "nan" not in out.lower() and "converged" not in out
+    assert "GLUT 70" not in out and "HSPT 30" not in out
+
+
+def build_sampling_limit(base):
+    return build_sampling(base, extra=["--unassigned-max", 0.5])
+
+
+def test_unassigned_limit_is_an_option(make_run, tmp_path):
+    """--unassigned-max sets the limit of high_unassigned; a share outside [0, 1] stops the run."""
+    _, res = make_run("audit_sampling_limit", build_sampling_limit)
+    res.check()
+    table = pd.read_csv(res.cwd / "out/csv/protonation_fractions.csv").set_index("resid")
+    assert not read_flag(table["high_unassigned"]).any() and "unassigned (λ" not in res.output
+    fx = make_fixture(tmp_path / "data", basic_rows())
+    for value in ("-0.1", "1.5", "nan"):
+        res = run_args(tmp_path, cli_args(fx, extra=["--unassigned-max", value]))
+        assert_user_error(res, match="--unassigned-max must be a share between 0 and 1")
+        assert "Loading XVG data" not in res.output
+
+
+def build_sampling_dimer(base):
+    """A dimer whose chain B never leaves the protonated state at Asp10; chain A titrates."""
+    data = generate(basic_rows("A") + basic_rows("B"), n_frames=2000, markov_tau=8.0, seed=32)
+    rng = np.random.default_rng(32)
+    b_asp = next(row["coord"] for row in table_rows(data.rows)
+                 if (row["resname"], row["resid"], row["chain"]) == ("ASPT", 10, "B"))
+    for rep in data.replicas:
+        data.lam[rep][b_asp] = single_site_lambda(np.full(data.time[rep].size, 1), rng)
+    fx = write(data, base / "data")
+    return fx, cli_args(fx, extra=["--chains", "A", "B"])
+
+
+def test_dimer_checks_take_the_worst_chain(make_run):
+    """
+    Pooled chains: each check is made per chain and the residue takes the
+    worst. Chain B of Asp10 never changed state but chain A did: the residue
+    has some_never_left, not never_left, and keeps its interval; the long
+    table shows each chain's own sampling.
+    """
+    fx, res = make_run("audit_sampling_dimer", build_sampling_dimer)
+    res.check()
+    table = pd.read_csv(res.cwd / "out/csv/protonation_fractions.csv")
+    for (resname, resid), (expected, _) in oracle_checks(fx, pooled=True).items():
+        row = table[(table.resname == resname) & (table.resid == resid)].iloc[0]
+        assert row["chain"] == "A+B"
+        assert_checks_equal(row, expected, (resname, resid))
+    asp = table[table.resid == 10].iloc[0]
+    assert (read_flag(asp[["never_left", "some_never_left"]]).tolist(), np.isfinite(asp.ci95_low)) == \
+        ([False, True], True)
+    long = read_long(res.cwd / "out/csv/protonation_fractions_long.csv")
+    assert (long.loc[("A+B", "ASPT", 10, slice(None), "B"), "transitions"] == 0).all()
+    assert (long.loc[("A+B", "ASPT", 10, slice(None), "A"), "transitions"] > 0).all()
+    assert "never changed state" not in res.output
+
+
+def test_long_lists_of_names_are_cut_at_ten(tmp_path):
+    """Twelve residues that never change state: ten names, and how many more."""
+    rows = [("LYST", 100 + i, "A", 1) for i in range(12)]
+    fx = make_fixture(tmp_path / "data", rows, n_frames=300, frac=lambda s, c, r: 1.0, seed=33)
+    res = run_args(tmp_path, cli_args(fx))
+    res.check()
+    names = ", ".join(f"LYST {100 + i}" for i in range(10))
+    assert f"Note: 12 residue(s) never changed state in any replica: {names}, and 2 more." in res.output
 
 
 # ------------------------------------------------- per-chain plots (--chain-plots) ---

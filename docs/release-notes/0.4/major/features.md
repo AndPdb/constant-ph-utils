@@ -36,8 +36,9 @@ In the bundled system, Glu473 remembers its state for about 54 ns in replica
 MD3, and τ is marked not reliable in 12 of the 92 replica series of sites that
 change state.
 
-`cph-analysis` does not write them yet: they are available from the Python
-API.
+`cph-analysis` writes them for each residue and replica in
+`protonation_fractions_long.csv` and in the NPZ files, and the Python API
+gives them with `replica_sampling`.
 
 ## Sampling checks for each residue
 

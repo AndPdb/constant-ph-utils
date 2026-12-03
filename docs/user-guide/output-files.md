@@ -24,7 +24,7 @@ in file names and in the CSV columns:
 
 A name must not equal a column of `protonation_fractions.csv` (`chain`,
 `resname`, `resid`, `proton_avg`, `proton_se`, `n_replicas`, `dof`, `ci95_low`, `ci95_high`,
-`ci95_clipped`, `chains_differ`, or `X_avg`, `X_se`, `X_diff` of a pooled
+`ci95_clipped`, `chains_differ`, a [sampling check](#sampling-checks), or `X_avg`, `X_se`, `X_diff` of a pooled
 chain X), or of the convergence tables (`site_chain`, `frame`, `time_ps`): its
 column would overwrite that one. With `--csv-output`, a
 Publication run stops before loading and asks you to rename the folder. For
@@ -185,9 +185,33 @@ The columns of `protonation_convergence.csv`, plus `site_chain` after
 | `{X}_avg`, `{X}_se` | With `--chains`, for each chain `X`: its own average and standard error over replicas |
 | `{X}_diff` | With `--chains`: the average over replicas of chain `X` minus the average of the other chains |
 | `chains_differ` | With `--chains`: the chains flagged as different (`A`, or `A+B`), empty if none; see [Chain differences](multi-chain.md#chain-differences) |
+| the sampling checks | See below |
 
 How these are computed is described in
 [Statistics over replicas](../reference-manual/statistics.md).
+
+#### Sampling checks
+
+The last columns say when the standard error should not be trusted (see
+[Sampling checks](../reference-manual/statistics.md#sampling-checks)). With
+`--chains`, each is computed for each chain and the residue gets the worst.
+Flags are `True` or `False`, and empty, like numbers, where they do not apply.
+
+| Column | Contents |
+|---|---|
+| `n_eff_replicas` | Independent samples the scatter of the replicas corresponds to, x̄(1 − x̄) / SE²; empty when the replicas agree exactly |
+| `few_samples` | `n_eff_replicas` is 20 or less |
+| `n_eff_tau_total` | Independent samples the replicas' autocorrelation times imply, summed over replicas; empty unless every replica has one |
+| `variance_ratio` | Variance of the replica fractions over the variance their autocorrelation times predict; empty unless every replica has one |
+| `slow_modes` | `variance_ratio` above χ²<sub>0.95</sub>(n − 1) / (n − 1) (3.00 for three replicas): the replicas differ more than their own sampling explains |
+| `never_left` | No replica changed state: the interval is then empty |
+| `some_never_left` | Some replicas (or chains), not all, never changed state |
+| `once_only` | Exactly one change of state in every replica: use `--begin` |
+| `disagree_without_exchange` | No replica changed state, and they did not all start in the same state |
+| `exit_rate_max_per_ns` | With `never_left`: 3 / (total time analysed), the largest rate of leaving the state that the data allow at 95 % |
+| `unassigned_share_max`, `high_unassigned` | Largest share of unassigned frames in a replica, and whether it exceeds `--unassigned-max` (0.3) |
+| `half_diff_max` | Largest difference between the fractions of the first and second halves of a replica |
+| `longest_dwell_share_max` | Largest share of a replica spent in one stay |
 
 ### `protonation_fractions_long.csv`
 
@@ -199,6 +223,20 @@ Every fraction the statistics are made from, for your own analyses:
 | `replica` | The replica's name |
 | `site_chain` | The chain of the site this value comes from |
 | `proton_fraction` | The protonated fraction of the residue in this replica and chain; empty if undefined |
+| `n_frames`, `n_assigned`, `unassigned_share` | Frames analysed, frames in a state, and the share of the others |
+| `dt_ps`, `window_ns` | Output interval, and the time the frames cover |
+| `start_state` | State of the first assigned frame: 1 protonated, 0 deprotonated |
+| `transitions` | Changes of protonation state between consecutive assigned frames (a histidine: state 1 against states 2 and 3) |
+| `transitions_100ps` | The same over the frames at every 100 ps; empty when λ was written less often |
+| `tautomer_transitions` | A histidine's changes between its neutral states; empty for other residues |
+| `time_protonated_ns`, `time_deprotonated_ns` | Time in each state, the last state kept through unassigned frames |
+| `longest_dwell_share` | The longest stay in one state, as a share of the frames |
+| `proton_first_half`, `proton_second_half` | Protonated fraction of each half of the frames |
+| `tau_ns` | Autocorrelation time of the state (Geyer's estimator), a lower bound of its memory; empty when the state never changes |
+| `n_eff_tau` | Independent samples it implies, assigned frames / (2τ) |
+| `tau_reliable` | `False` when the frames span fewer than 50 τ or the autocorrelation has a slow tail; empty without τ |
+
+See [Sampling inside one replica](../reference-manual/protonation-states.md#sampling-inside-one-replica).
 
 ## NPZ files
 
@@ -214,6 +252,11 @@ chain prefix of the [residue labels](#residue-labels) when there is one
 | `replica_values` | Each replica's fraction (the average of its chains) |
 | `values` | The fraction of each replica (rows) and chain (columns) |
 | `chains` | The chains of the columns of `values` |
+| `n_eff_replicas`, `few_samples`, …, `longest_dwell_share_max` | The [sampling checks](#sampling-checks), as numbers; flags 1.0 or 0.0 |
+| `n_frames`, `n_assigned`, …, `tau_reliable` | Each column of the long table for each replica (rows) and chain (columns), as in `values` |
+
+Every value is a float, NaN where it does not apply, so the files load with
+`np.load(..., allow_pickle=False)`.
 
 ```python
 import numpy as np

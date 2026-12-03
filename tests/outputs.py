@@ -189,3 +189,41 @@ def tick_time_ns(ax, x: float) -> float:
             slope, intercept = np.polyfit(pos, val, 1)
             return float(slope * x + intercept)
     raise OutputFormatError(f"not enough numeric tick labels: {tried}")
+
+
+def read_long(csv_path) -> pd.DataFrame:
+    """
+    protonation_fractions_long.csv, one row per residue, replica and chain,
+    indexed by (chain, resname, resid, replica, site_chain); the flag column
+    tau_reliable is read with read_flag.
+    """
+    df, has_chain = _read(csv_path)
+    if not has_chain or "site_chain" not in df.columns:
+        raise OutputFormatError(f"{csv_path}: no chain or site_chain column")
+    df["site_chain"] = df["site_chain"].fillna("").astype(str)
+    keys = ["chain", "resname", "resid", "replica", "site_chain"]
+    if df.duplicated(subset=keys).any():
+        raise OutputFormatError(f"{csv_path}: two rows for the same residue, replica and chain")
+    if "tau_reliable" in df.columns:
+        df["tau_reliable"] = read_flag(df["tau_reliable"])
+    return df.set_index(keys)
+
+
+def read_flag(column: pd.Series) -> pd.Series:
+    """A flag column as True, False or None (empty cell); anything else raises."""
+    def one(v):
+        if v is None or (isinstance(v, float) and np.isnan(v)):
+            return None
+        if isinstance(v, (bool, np.bool_)):
+            return bool(v)
+        if str(v) in ("True", "False"):
+            return str(v) == "True"
+        raise OutputFormatError(f"flag column {column.name!r} holds {v!r}")
+    return column.map(one).astype(object)
+
+
+def read_npz(path) -> Dict[str, np.ndarray]:
+    """Every array of an NPZ file, refusing pickled objects."""
+    with np.load(path, allow_pickle=False) as data:
+        return {k: data[k] for k in data.files}
+

@@ -15,5 +15,8 @@ with more detail on the pages linked from the
 - **Sampling checks for each residue.** Each residue is checked for
   replicas that never changed state (its interval is then left empty, not
   [x̄, x̄]), a drifting start, few independent samples, replicas that differ
-  more than their own sampling explains, and many unassigned frames.
+  more than their own sampling explains, and many unassigned frames; the run
+  names the flagged residues, and the CSV and NPZ files hold the checks and
+  the sampling of each replica (changes of state, dwell times,
+  autocorrelation time).
 

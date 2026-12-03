@@ -85,3 +85,25 @@ point [x̄, x̄]; its average and standard error are unchanged. This is the case
 for 38 of the 77 residues of the bundled system. See
 [Statistics](../../../reference-manual/statistics.md#mean-standard-error-and-95--interval).
 
+## Sampling columns and messages
+
+`protonation_fractions.csv` ends with the sampling checks of each residue
+(`n_eff_replicas`, `few_samples`, `n_eff_tau_total`, `variance_ratio`,
+`slow_modes`, `never_left`, `some_never_left`, `once_only`,
+`disagree_without_exchange`, `exit_rate_max_per_ns`, `unassigned_share_max`,
+`high_unassigned`, `half_diff_max`, `longest_dwell_share_max`), and
+`protonation_fractions_long.csv` with the sampling of each residue in each
+replica and chain (changes of state, time in each state, autocorrelation time
+and more). The NPZ files hold the same, as numbers. Flags are `True`,
+`False` or empty where they do not apply, never `False` for "not computed".
+See [Output files](../../../user-guide/output-files.md#sampling-checks).
+
+A Publication run names the residues that never changed state (with the bound
+on their rate of leaving it), that changed state once in every replica, whose
+intervals were clipped, that rest on few independent samples, whose replicas
+differ more than their own sampling explains, that sit in different states
+without exchanging, or that are unassigned in more than 30 % of a replica,
+at most ten names per message. The new option `--unassigned-max` sets that
+30 %. A replica folder can no longer be named like one of the new columns.
+Every number of 0.3 is unchanged.
+

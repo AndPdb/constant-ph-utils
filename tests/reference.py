@@ -361,4 +361,95 @@ def sampling(site: dict, lam: Dict[int, np.ndarray], time: Sequence[float]) -> d
         proton_first_half=frac(st[:n // 2]), proton_second_half=frac(st[n // 2:]),
         tau_ns=tau * (n * dt / len(assigned)) / 1000 if assigned else float("nan"),
         n_eff_tau=len(assigned) / (2 * tau) if assigned else float("nan"),
-        tau_reliable=(None if math.isnan(tau) else (len(assigned) >= 50 * tau and tau <= 2 * sokal)))
+        tau_reliable=(None if math.isnan(tau) else bool(len(assigned) >= 50 * tau and tau <= 2 * sokal)))
+
+
+# ----------------------------------------- sampling checks of a residue ---
+
+#: χ²_0.95(n - 1) / (n - 1) by hand: exact for 2 degrees of freedom
+#: (-2 ln 0.05), table values otherwise.
+SLOW_MODES_LIMIT = {3: -math.log(0.05), 4: 7.8147 / 3, 5: 9.4877 / 4}
+
+
+def residue_checks(values: Dict[str, Dict[str, float]], samp: Dict[str, Dict[str, dict]],
+                   max_unassigned: float = 0.3) -> dict:
+    """
+    The sampling checks of one residue (the GroupStats properties of the same
+    names), from ``values[replica][chain]`` and ``samp[replica][chain]`` (the
+    dicts of ``sampling``): per chain, the residue taking the worst chain.
+    """
+    nan = float("nan")
+    reps = list(values)
+    chains = list(values[reps[0]])
+
+    def defined(x):
+        return x is not None and not (isinstance(x, float) and math.isnan(x))
+
+    n_eff, tau_total, ratio, slow = [], [], [], []
+    for ch in chains:
+        rows = [r for r in reps if not math.isnan(values[r][ch])]
+        f = [values[r][ch] for r in rows]
+        mean, se = mean_se(f)
+        n_eff.append(mean * (1 - mean) / se ** 2 if len(f) >= 2 and max(f) > min(f) else nan)
+        ne = [samp[r][ch]["n_eff_tau"] for r in rows]
+        tau_total.append(sum(ne) if ne and all(defined(x) for x in ne) else nan)
+        rho = nan
+        if len(f) >= 2 and all(defined(x) for x in ne):
+            predicted = sum(x * (1 - x) / e for x, e in zip(f, ne)) / len(f)
+            var = sum((x - mean) ** 2 for x in f) / (len(f) - 1)
+            rho = var / predicted if predicted > 0 else nan
+        ratio.append(rho)
+        slow.append(None if math.isnan(rho) else bool(rho > SLOW_MODES_LIMIT[len(f)]))
+
+    def worst(xs, pick):
+        xs = [x for x in xs if not math.isnan(x)]
+        return pick(xs) if xs else nan
+
+    def any_flag(flags):
+        flags = [f for f in flags if f is not None]
+        return any(flags) if flags else None
+
+    observed = [(r, ch) for r in reps for ch in chains if samp[r][ch]["n_assigned"] > 0]
+    trans = {(r, ch): samp[r][ch]["transitions"] for r in reps for ch in chains}
+    never = all(trans[k] == 0 for k in observed) if observed else None
+    some = (not never and any(trans[k] == 0 for k in observed)) if observed else None
+    once, apart = [], []
+    for ch in chains:
+        obs = [r for r in reps if samp[r][ch]["n_assigned"] > 0]
+        once.append(all(trans[(r, ch)] == 1 for r in obs) if obs else None)
+        apart.append(None if len(obs) < 2 else
+                     all(trans[(r, ch)] == 0 for r in obs)
+                     and len({samp[r][ch]["start_state"] for r in obs}) > 1)
+    every = [samp[r][ch] for r in reps for ch in chains]
+    halves = [abs(s["proton_first_half"] - s["proton_second_half"]) for s in every]
+    unassigned = worst([s["unassigned_share"] for s in every], max)
+    n = worst(n_eff, min)
+    return dict(
+        n_eff_replicas=n, few_samples=None if math.isnan(n) else bool(n <= 20),
+        n_eff_tau_total=worst(tau_total, min), variance_ratio=worst(ratio, max),
+        slow_modes=any_flag(slow), never_left=never, some_never_left=some,
+        once_only=any_flag(once), disagree_without_exchange=any_flag(apart),
+        exit_rate_max_per_ns=(3 / sum(samp[r][ch]["window_ns"] for r, ch in observed)
+                              if never else nan),
+        unassigned_share_max=unassigned,
+        high_unassigned=None if math.isnan(unassigned) else bool(unassigned > max_unassigned),
+        half_diff_max=worst(halves, max),
+        longest_dwell_share_max=worst([s["longest_dwell_share"] for s in every], max))
+
+
+def analyse_sampling(table_path, replica_dirs: Dict[str, Path], begin_ps: float = 0.0) -> Dict[tuple, dict]:
+    """
+    ``sampling`` of every site in every replica, from the files:
+    {(chain, resname, resid): {label: sampling dict}}.
+    """
+    table = read_table(table_path)
+    out = {}
+    for label, d in replica_dirs.items():
+        arrays = {row["coord"]: read_xvg(Path(d) / row["file"]) for row in table}
+        time = arrays[table[0]["coord"]][:, 0]
+        keep = time - time[0] >= begin_ps - 1e-6
+        lam = {c: a[keep, 1] for c, a in arrays.items()}
+        for site in sites(table):
+            key = (site["chain"], site["resname"], site["resid"])
+            out.setdefault(key, {})[label] = sampling(site, lam, list(time[keep]))
+    return out

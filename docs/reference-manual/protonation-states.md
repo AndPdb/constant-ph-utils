@@ -83,10 +83,12 @@ its last value is the replica's protonated fraction.
 
 How a site moves between its states inside one replica says whether its
 fraction can be trusted, but not how precise it is: the uncertainty is the
-standard error over replicas ([Statistics](statistics.md)). The Python API
-describes the sampling of a site in one replica with `replica_sampling` (see
-the [Python API](../python-api.md#sampling-sampling-inside-one-replica)),
-over the frames analysed (after `--begin`):
+standard error over replicas ([Statistics](statistics.md)). For each residue
+and replica, over the frames analysed (after `--begin`), `cph-analysis` writes
+the following to `protonation_fractions_long.csv` and the NPZ files (see
+[Output files](../user-guide/output-files.md#protonation_fractions_longcsv);
+`replica_sampling` in the
+[Python API](../python-api.md#sampling-sampling-inside-one-replica)):
 
 - **The state of each frame**: protonated, deprotonated or unassigned, as
   above; for a histidine, state 1 against states 2 and 3.

@@ -63,6 +63,7 @@ statistics, add `--run-type Debug`. In the Python API the panel titles are
 | `--chains C C [C ...]` | none | Chains of a homomer to pool: equivalent residues are paired by name and number, and reported once. See [Homomers](multi-chain.md). |
 | `--chain-plots {average,separate,both}` | `average` | With `--chains`: draw the fractions and convergence averaged over the chains, one bar and curve per chain (files with a `_chains` suffix), or both. The CSV files hold both views in every case. |
 | `--begin T` | `0` | Discard the first `T` ns of every replica, counted from its first frame (the time of its first XVG row): every figure, table and statistic uses the rest; times and frame numbers stay those of the XVG files. Choose `T` from the running averages: see [Discarding the start](../reference-manual/statistics.md#discarding-the-start). |
+| `--unassigned-max SHARE` | `0.3` | Warn about residues unassigned (λ between 0.2 and 0.8) in more than this share of the frames of a replica: see [Sampling checks](../reference-manual/statistics.md#sampling-checks). |
 | `--xvg-rows N` | all | Read at most `N` frames per XVG file. This truncates the trajectories and changes the results; a warning says so. Use it for quick tests only. |
 
 ### Figures
@@ -99,6 +100,7 @@ the run at once with a message naming it:
 - a `--res-ids` number is not a titratable residue;
 - `--begin` is negative or not a number, or beyond the end of a replica (the
   times of one XVG file per replica are read, after `--xvg-rows`);
+- `--unassigned-max` is not between 0 and 1;
 - with `--csv-output` in a Publication run, a replica folder or pooled chain
   whose name would overwrite a column of the CSV tables (see
   [Replica names](output-files.md#replica-names));
@@ -111,11 +113,19 @@ more).
 ## Messages
 
 Besides the progress lines, a run prints what you need to read its results
-correctly:
+correctly. Lists of residues stop at ten names, followed by how many more:
 
 | Message | Meaning |
 |---|---|
 | `Statistics: ...` | How the numbers over replicas are made: each replica's protonated fraction (the average of its chains with `--chains`), then the average ± SE over replicas, weighted equally, with n − 1 degrees of freedom; 95 % intervals from Student's t, clipped to [0, 1]. |
+| `Note: N residue(s) never changed state in any replica ...` | A standard error of 0 means that no change was seen: their intervals are left empty, and the bound on their rate of leaving the state is given. See [Sampling checks](../reference-manual/statistics.md#sampling-checks). |
+| `Note: N residue(s) changed state exactly once in every replica ...` | They left their starting state and never returned: discard the start with `--begin`. |
+| `Note: N of the M estimable 95 % intervals ... are clipped ...` | Intervals cut to [0, 1] (`ci95_clipped`). |
+| `Note: the autocorrelation time τ is not reliable in ...` | Replica series too short for their τ, or with a slow tail (`tau_reliable` in the long table). |
+| `Warning: N residue(s) rest on few independent samples ...` | `few_samples`, with each residue's `n_eff_replicas`. |
+| `Warning: N residue(s) differ between replicas more than each replica's own sampling explains ...` | `slow_modes`, with each residue's `variance_ratio`. |
+| `Warning: N residue(s) sit in different states in different replicas ...` | `disagree_without_exchange`. |
+| `Warning: N residue(s) are unassigned ... in more than 30 % ...` | `high_unassigned`, with each residue's largest share; the limit is `--unassigned-max`. |
 | `Warning: with a single replica (n = 1) ...` | The standard errors are undefined; run independent replicas to estimate the uncertainty. |
 | `Note: the replicas differ in length ...` | Each replica still counts once in the fractions; the convergence plots end at the end of the shortest replica. With `--begin`, the lengths are those analysed. |
 | `Warning: ... residue(s) differ between chains ...` | With `--chains`: chains whose fractions differ consistently. See [Chain differences](multi-chain.md#chain-differences). |

@@ -19,11 +19,19 @@ import pandas as pd
 from .inputs import XVGData, _leaves_folder
 from .protonation import site_running_avg
 from .residues import ResidueGroup, Site
+from .sampling import FIELDS as SAMPLING_FIELDS
 from .stats import GroupStats, _elapsed, _shortest, convergence_curves
 
 __all__ = ["replica_labels", "check_output_names", "sampled_frames", "running_avg_table",
            "convergence_table", "fraction_tables", "write_table", "save_running_avg_npz",
            "save_fraction_npz"]
+
+#: The sampling checks of each residue (GroupStats properties), the last
+#: columns of protonation_fractions.csv and scalars of the NPZ files.
+CHECK_COLUMNS = ("n_eff_replicas", "few_samples", "n_eff_tau_total", "variance_ratio",
+                 "slow_modes", "never_left", "some_never_left", "once_only",
+                 "disagree_without_exchange", "exit_rate_max_per_ns", "unassigned_share_max",
+                 "high_unassigned", "half_diff_max", "longest_dwell_share_max")
 
 #: Fixed columns of the CSV tables that also have one column per replica, named
 #: after its folder (protonation_fractions.csv; the convergence tables use the
@@ -31,7 +39,15 @@ __all__ = ["replica_labels", "check_output_names", "sampled_frames", "running_av
 #: X_diff, must not take one of these names.
 FIXED_COLUMNS = ("chain", "resname", "resid", "proton_avg", "proton_se", "n_replicas", "dof",
                  "ci95_low", "ci95_high", "ci95_clipped", "chains_differ",
-                 "site_chain", "frame", "time_ps")
+                 "site_chain", "frame", "time_ps") + CHECK_COLUMNS
+
+#: Flags among CHECK_COLUMNS (written True, False or empty when undefined).
+_CHECK_FLAGS = ("few_samples", "slow_modes", "never_left", "some_never_left", "once_only",
+                "disagree_without_exchange", "high_unassigned")
+#: Whole-number and flag fields of ReplicaSampling (nullable in the long table).
+_SAMPLING_INTEGERS = ("n_frames", "n_assigned", "start_state", "transitions",
+                      "transitions_100ps", "tautomer_transitions")
+_SAMPLING_FLAGS = ("tau_reliable",)
 
 #: Columns written for every pooled chain X: X_avg, X_se, X_diff.
 CHAIN_SUFFIXES = ("_avg", "_se", "_diff")
@@ -198,9 +214,14 @@ def fraction_tables(groups: Sequence[ResidueGroup], stats: Dict[ResidueGroup, Gr
             (whether clipping changed it), one column per replica label (that replica's fraction,
             averaged over its chains) and, when chains are pooled, for every
             pooled chain X: X_avg, X_se (over replicas) and X_diff (X minus the
-            other chains), plus chains_differ (the flagged chains).
+            other chains), plus chains_differ (the flagged chains); then,
+            when the statistics carry their sampling (group_stats), the
+            sampling checks CHECK_COLUMNS (GroupStats properties; flags
+            nullable, empty when undefined).
         long: one row per residue group, replica and chain: chain, resname,
-            resid, replica, site_chain, proton_fraction.
+            resid, replica, site_chain, proton_fraction; then, with sampling,
+            every field of that site's sampling.ReplicaSampling in that
+            replica.
 
     Raises:
         ValueError: if a replica label or pooled chain would overwrite another
@@ -209,6 +230,7 @@ def fraction_tables(groups: Sequence[ResidueGroup], stats: Dict[ResidueGroup, Gr
     labels = _unique_labels(labels)
     pooled_chains = list(dict.fromkeys(ch for g in groups if len(g.sites) > 1 for ch in g.chains))
     check_output_names(labels, pooled_chains)
+    with_sampling = any(stats[g].sampling is not None for g in groups)
     wide, long = [], []
     for g in groups:
         s = stats[g]
@@ -226,17 +248,34 @@ def fraction_tables(groups: Sequence[ResidueGroup], stats: Dict[ResidueGroup, Gr
                 row[f"{ch}_se"] = s.chain_se[k] if k is not None else np.nan
                 row[f"{ch}_diff"] = s.chain_diff[k] if k is not None else np.nan
             row["chains_differ"] = "+".join(ch for ch, f in zip(g.chains, s.chain_flag) if f)
+        if with_sampling:
+            row.update((name, getattr(s, name)) for name in CHECK_COLUMNS)
         wide.append(row)
         for r, label in enumerate(labels):
             for k, ch in enumerate(g.chains):
-                long.append({"chain": "+".join(g.chains), "resname": g.resname,
-                             "resid": g.resid, "replica": label, "site_chain": ch,
-                             "proton_fraction": s.values[r, k]})
-    wide = pd.DataFrame(wide)
+                cell = {"chain": "+".join(g.chains), "resname": g.resname,
+                        "resid": g.resid, "replica": label, "site_chain": ch,
+                        "proton_fraction": s.values[r, k]}
+                if with_sampling:
+                    sampled = s.sampling.per_replica[r][k] if s.sampling is not None else None
+                    cell.update((name, getattr(sampled, name) if sampled else None)
+                                for name in SAMPLING_FIELDS)
+                long.append(cell)
+    wide, long = pd.DataFrame(wide), pd.DataFrame(long)
     if len(wide):
         wide["dof"] = wide["dof"].astype("Int64")
         wide["ci95_clipped"] = wide["ci95_clipped"].astype("boolean")    # empty when undefined
-    return wide, pd.DataFrame(long)
+        if with_sampling:
+            for name in _CHECK_FLAGS:
+                wide[name] = wide[name].astype("boolean")
+            for name in set(CHECK_COLUMNS) - set(_CHECK_FLAGS):
+                wide[name] = wide[name].astype(float)
+    if len(long) and with_sampling:
+        for name in SAMPLING_FIELDS:
+            kind = ("Int64" if name in _SAMPLING_INTEGERS
+                    else "boolean" if name in _SAMPLING_FLAGS else float)
+            long[name] = long[name].astype(kind)
+    return wide, long
 
 
 def write_table(table: pd.DataFrame, path) -> None:
@@ -285,7 +324,10 @@ def save_fraction_npz(groups: Sequence[ResidueGroup], stats: Dict[ResidueGroup, 
     res_proton_avg, res_proton_se, n_replicas, ci95_low and ci95_high (the 95 % interval
     clipped to [0, 1]), ci95_clipped (1.0 or 0.0; NaN when the interval is
     undefined), replica_values, values (replicas x chains) and chains. The chains prefix the name when they are not all the chains of
-    the results, as in the figure labels.
+    the results, as in the figure labels. With sampling (group_stats), also
+    the sampling checks CHECK_COLUMNS as scalars and every ReplicaSampling
+    field as a (replicas, chains) array; floats, flags 1.0 or 0.0, NaN when
+    undefined.
     """
     all_chains = {ch for g in groups for ch in g.chains}
     stems = _file_stems([f"{'+'.join(g.chains)}_{g.resname}_{g.resid}"
@@ -296,12 +338,21 @@ def save_fraction_npz(groups: Sequence[ResidueGroup], stats: Dict[ResidueGroup, 
         s = stats[group]
         low, high = s.ci95_bounded
         clipped = s.ci95_clipped
+        extra = {}
+        if s.sampling is not None:
+            extra.update((name, _as_float(getattr(s, name))) for name in CHECK_COLUMNS)
+            extra.update((name, s.sampling.array(name)) for name in SAMPLING_FIELDS)
         np.savez(os.path.join(folder, f"{stem}_protonation_fraction.npz"),
                  res_proton_avg=s.avg, res_proton_se=s.se, n_replicas=s.n_replicas,
                  ci95_low=low, ci95_high=high,
                  ci95_clipped=np.nan if clipped is None else float(clipped),
                  replica_values=s.replica_values, values=s.values,
-                 chains=np.array(group.chains))
+                 chains=np.array(group.chains), **extra)
+
+
+def _as_float(value) -> float:
+    """A check as a float: None is NaN, a flag 1.0 or 0.0."""
+    return np.nan if value is None else float(value)
 
 
 # Names before 0.4: still importable until 0.5, with a FutureWarning on use.
