@@ -23,7 +23,10 @@ Run pytest from the repository root. It tests the package in `../src/`, whether
 it is installed or not. Nothing is written inside the repository.
 On GitHub, the workflow [`tests.yml`](../.github/workflows/tests.yml) runs the
 whole suite on every pull request and push to `main`: on Python 3.10 to 3.14,
-and on Python 3.10 with the oldest supported numpy, pandas and matplotlib.
+on Python 3.10 with the oldest supported numpy, pandas and matplotlib, and on
+the package built and installed from its wheel, with `src/` removed so that
+every import finds the installed copy. It also runs pyflakes, which must report
+nothing: `pip install pyflakes`, then `pyflakes src tests run.py`.
 Synthetic inputs and the tool's outputs go to pytest's temporary directories
 (`/tmp/pytest-of-<user>/`), which pytest cleans up automatically.
 

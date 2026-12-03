@@ -180,7 +180,7 @@ def test_plot_flags_reach_every_grid(make_run):
 # F35, fixed: kept as a regression test.
 def test_replica_paths_without_parent(tmp_path):
     """`--paths-md MD1 MD2 MD3` (run from the folder holding them) must work."""
-    fx = make_fixture(tmp_path, basic_rows(), layout="flat")      # tmp_path/MD1, MD2, MD3
+    make_fixture(tmp_path, basic_rows(), layout="flat")           # tmp_path/MD1, MD2, MD3
     (tmp_path / "out").mkdir()
     args = ["--lambdaref-path", ".", "--paths-md", "MD1", "MD2", "MD3",
             "--dir-plot", "out", "--run-type", "Publication", "--plot-rows", 3, "--threads", 2]

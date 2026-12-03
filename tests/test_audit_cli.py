@@ -446,6 +446,17 @@ def test_pyproject_command_and_version_resolve():
     assert getattr(importlib.import_module(module), name) == cph.__version__
 
 
+def test_requirements_txt_matches_pyproject():
+    """
+    requirements.txt (for running from a checkout without installing) lists
+    the same requirements as pyproject.toml, which pip installs with the package.
+    """
+    tomllib = pytest.importorskip("tomllib")                  # Python >= 3.11
+    project = tomllib.loads((ROOT / "pyproject.toml").read_text())
+    lines = (line.split("#")[0].strip() for line in (ROOT / "requirements.txt").read_text().splitlines())
+    requirements = [line.replace(" ", "") for line in lines if line]
+    assert requirements == [req.replace(" ", "") for req in project["project"]["dependencies"]]
+
 def test_analysis_api_does_not_load_matplotlib():
     """The analysis API imports without matplotlib; only constant_ph_utils.plotting needs it."""
     code = ("import sys, constant_ph_utils; "

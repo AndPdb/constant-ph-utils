@@ -24,6 +24,7 @@ None yet.
 - [Changes to the command line and its outputs](0.3/major/tools.md)
 - [Removed functionality](0.3/major/removed-functionality.md)
 - [Portability](0.3/major/portability.md)
+- [Miscellaneous](0.3/major/miscellaneous.md)
 
 ## constant-ph-utils 0.2 series
 

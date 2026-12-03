@@ -160,9 +160,10 @@ pytest -m "not slow"                     # skip the two slowest end-to-end runs,
 ```
 
 Run pytest from the repository root; it tests the code in `src/`, installed or not. All temporary files go to pytest's temporary
-folders; nothing is written inside the repository. On GitHub, the suite runs on
-every pull request, on Python 3.10 to 3.14 and on the oldest supported numpy,
-pandas and matplotlib.
+folders; nothing is written inside the repository. On GitHub, every pull request
+runs the suite on Python 3.10 to 3.14, on the oldest supported numpy, pandas and
+matplotlib, and on the package built and installed from its wheel; pyflakes
+checks the code (`pip install pyflakes`, then `pyflakes src tests run.py`).
 
 Lines reported as `XFAIL` would be **known bugs**: a test that asserts the correct
 behaviour, labelled with its finding ID (e.g. `F01`), and expected to fail until the
