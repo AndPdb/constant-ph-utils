@@ -22,6 +22,14 @@ in file names and in the CSV columns:
 | `pH7/MD1 pH8/MD1` | `pH7`, `pH8` |
 | `pH7/MD1 pH8/MD1 pH8/MD2` | `pH7-MD1`, `pH8-MD1`, `pH8-MD2` |
 
+A name must not equal a column of `protonation_fractions.csv` (`chain`,
+`resname`, `resid`, `prot_avg`, `prot_se`, `n`, `df`, `ci95_low`, `ci95_high`,
+`chains_differ`, or `X_avg`, `X_se`, `X_diff` of a pooled chain X), or of the
+convergence tables (`sample_chain`, `frame`, `time_ps`, `prot_mean`): its
+column would overwrite that one. With `--csv-output`, a Publication run stops
+before loading and asks you to rename the folder. For the same reason a chain
+called `prot` cannot be pooled with `--chains`.
+
 Below, `{MD}` is a replica's name and `{prefix}` joins the names of all
 replicas, e.g. `MD1-MD2-MD3`.
 

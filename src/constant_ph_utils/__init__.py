@@ -42,8 +42,9 @@ from .protonation import (PROT_BELOW, DEPROT_ABOVE, calculate_fractions,
                           site_timeseries, group_fractions)
 from .stats import (mean_se, t_cdf, t_quantile, CHAIN_DIFF_MIN, GroupStats, fraction_stats,
                     group_stats, group_convergence, convergence_curves)
-from .export import (replica_labels, sample_frames, timeseries_table, convergence_table,
-                     fraction_tables, write_table, save_timeseries_npz, save_fraction_npz)
+from .export import (replica_labels, check_output_names, sample_frames, timeseries_table,
+                     convergence_table, fraction_tables, write_table, save_timeseries_npz,
+                     save_fraction_npz)
 
 __all__ = [
     "__version__",
@@ -53,6 +54,7 @@ __all__ = [
     "site_frame_counts", "site_fraction", "site_timeseries", "group_fractions",
     "mean_se", "t_cdf", "t_quantile", "CHAIN_DIFF_MIN", "GroupStats", "fraction_stats",
     "group_stats", "group_convergence", "convergence_curves",
-    "replica_labels", "sample_frames", "timeseries_table", "convergence_table",
+    "replica_labels", "check_output_names", "sample_frames", "timeseries_table",
+    "convergence_table",
     "fraction_tables", "write_table", "save_timeseries_npz", "save_fraction_npz",
 ]

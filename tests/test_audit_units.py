@@ -189,6 +189,47 @@ def test_replica_given_twice_is_rejected(tmp_path, monkeypatch):
         cph.replica_labels(["MD1", "MD2", "./MD1/"])
 
 
+def _one_residue(chains):
+    """One Asp present in every chain (pooled when there are several), three replicas."""
+    sites = tuple(cph.Site(k, ch, 10, "ASPT", (k + 1,)) for k, ch in enumerate(chains))
+    group = cph.ResidueGroup("ASPT", 10, sites)
+    values = np.array([[0.2 + 0.1 * k for k in range(len(chains))],
+                       [0.4] * len(chains), [0.6] * len(chains)])
+    return [group], {group: cph.fraction_stats(values)}
+
+
+@pytest.mark.parametrize("labels, chains, culprit", [
+    (["n", "MD2", "MD3"], ("A",), "'n'"),
+    (["MD1", "df", "MD3"], ("A",), "'df'"),
+    (["chain", "MD2", "MD3"], ("A",), "'chain'"),
+    (["MD1", "prot_avg", "MD3"], ("A",), "'prot_avg'"),
+    (["MD1", "MD2", "A_avg"], ("A", "B"), "'A_avg'"),
+    (["MD1", "MD2", "chains_differ"], ("A", "B"), "'chains_differ'"),
+    (["MD1", "MD2", "MD3"], ("prot", "B"), "'prot'"),
+])
+def test_names_that_would_overwrite_a_column_are_rejected(labels, chains, culprit):
+    """
+    Every replica gets a column of protonation_fractions.csv named after its
+    folder, and every pooled chain X the columns X_avg, X_se and X_diff. A name
+    that equals another column would overwrite it, so the table is refused with
+    the offending name instead of being written with a column silently lost.
+    """
+    groups, stats = _one_residue(chains)
+    with pytest.raises(ValueError, match=f"{culprit}.*column|column.*{culprit}"):
+        cph.fraction_tables(groups, stats, labels)
+    with pytest.raises(ValueError, match=culprit):
+        cph.check_output_names(labels, chains if len(chains) > 1 else ())
+
+
+def test_ordinary_names_keep_every_column():
+    """Folders MD1-MD3 and chains A, B: one column per replica and per chain statistic."""
+    groups, stats = _one_residue(("A", "B"))
+    wide, _ = cph.fraction_tables(groups, stats, ["MD1", "MD2", "MD3"])
+    row = wide.iloc[0]
+    assert list(row[["MD1", "MD2", "MD3"]]) == pytest.approx([0.25, 0.4, 0.6])
+    assert (row["n"], row["A_avg"], row["B_avg"]) == (3, pytest.approx(0.4), pytest.approx(13 / 30))
+
+
 def test_plot_functions_only_draw(tmp_path, monkeypatch):
     """
     The plotting functions return figures and write nothing, averaged or per

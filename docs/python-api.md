@@ -148,9 +148,10 @@ figures draw, as in the [CSV files](user-guide/output-files.md#csv-files) of
 | Function | Description |
 |---|---|
 | `replica_labels(paths)` | Short distinct names of replica folders, as used in output names (see [Replica names](user-guide/output-files.md#replica-names)). Raises `ValueError` when a folder is given twice. |
+| `check_output_names(labels, chains=())` | Raises `ValueError` when a replica label or a pooled chain (its `X_avg`, `X_se`, `X_diff` columns) would overwrite another column of the CSV tables. `fraction_tables` calls it; `cph-analysis` calls it before loading. |
 | `timeseries_table(xvg_data, sites, max_points=2000)` | The running fraction of each site of one replica at the points drawn, as in `{MD}_protonation_timeseries.csv`. |
 | `convergence_table(replicas, groups, per_chain=False, max_points=2000, curves=None)` | The points of the convergence curves, as in `protonation_convergence.csv` (or `protonation_convergence_chains.csv` with `per_chain=True`). `curves` from `convergence_curves` avoids computing them again. |
-| `fraction_tables(groups, stats, labels)` | The `protonation_fractions.csv` and `protonation_fractions_long.csv` tables, with one column per replica named by `labels`. |
+| `fraction_tables(groups, stats, labels)` | The `protonation_fractions.csv` and `protonation_fractions_long.csv` tables, with one column per replica named by `labels`. Raises `ValueError` when a name would overwrite another column (`check_output_names`). |
 | `write_table(table, path)` | Writes a table as CSV, without its index, creating the folder. |
 | `save_timeseries_npz(xvg_data, sites, folder)` | Saves each site's full running fraction in one replica as `[<chain>_]<resname>_<resid>_protonation_timeseries.npz` (`time_ps`, `res_prot_ts`). |
 | `save_fraction_npz(groups, stats, folder)` | Saves each residue's statistics as `[<chains>_]<resname>_<resid>_protonation_fraction.npz` (see [NPZ files](user-guide/output-files.md#npz-files)). |

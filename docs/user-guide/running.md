@@ -87,6 +87,9 @@ the run at once with a message naming it:
   in the table, or its chains cannot be paired (see
   [Homomers](multi-chain.md#checks));
 - a `--res-ids` number is not a titratable residue;
+- with `--csv-output` in a Publication run, a replica folder or pooled chain
+  whose name would overwrite a column of the CSV tables (see
+  [Replica names](output-files.md#replica-names));
 - `--threads`, `--xvg-rows`, `--plot-rows` or `--plot-cols` is below 1.
 
 Missing XVG files are found when each replica starts loading, before anything

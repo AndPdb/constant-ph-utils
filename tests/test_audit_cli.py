@@ -413,6 +413,23 @@ def test_bad_inputs_stop_the_run_before_loading(tmp_path):
     assert_user_error(run_args(tmp_path, threads), match="--threads")
 
 
+def test_names_that_would_overwrite_a_column_stop_the_run_before_loading(tmp_path):
+    """
+    A replica folder named like a column of protonation_fractions.csv ('n'), or a
+    pooled chain whose columns would take another column's name ('prot' gives
+    prot_avg), stops the run before any data is loaded, naming the culprit.
+    """
+    fx = make_fixture(tmp_path / "named_n", basic_rows(), replicas=("n", "MD2", "MD3"), seed=15)
+    res = run_args(tmp_path, cli_args(fx))
+    assert_user_error(res, match=r"replica folder 'n'.*column 'n'")
+    assert "Loading XVG data" not in res.output
+
+    fx = make_fixture(tmp_path / "chain_prot", basic_rows("prot") + basic_rows("B"), seed=16)
+    res = run_args(tmp_path, cli_args(fx, extra=["--chains", "prot", "B"]))
+    assert_user_error(res, match=r"chain 'prot'.*'prot_avg'")
+    assert "Loading XVG data" not in res.output
+
+
 def test_grid_rows_follow_the_panels_by_default(tmp_path):
     """Without --plot-rows a grid has exactly the rows its panels need (2 in per row)."""
     fx = make_fixture(tmp_path / "data", basic_rows())

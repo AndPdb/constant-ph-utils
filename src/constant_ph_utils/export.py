@@ -20,8 +20,20 @@ from .protonation import site_timeseries
 from .residues import ResidueGroup, Site
 from .stats import GroupStats, convergence_curves
 
-__all__ = ["replica_labels", "sample_frames", "timeseries_table", "convergence_table",
-           "fraction_tables", "write_table", "save_timeseries_npz", "save_fraction_npz"]
+__all__ = ["replica_labels", "check_output_names", "sample_frames", "timeseries_table",
+           "convergence_table", "fraction_tables", "write_table", "save_timeseries_npz",
+           "save_fraction_npz"]
+
+#: Fixed columns of the CSV tables that also have one column per replica, named
+#: after its folder (protonation_fractions.csv; the convergence tables use the
+#: same names). A replica label, or a pooled chain's columns X_avg, X_se and
+#: X_diff, must not take one of these names.
+FIXED_COLUMNS = ("chain", "resname", "resid", "prot_avg", "prot_se", "n", "df",
+                 "ci95_low", "ci95_high", "chains_differ",
+                 "sample_chain", "frame", "time_ps", "prot_mean")
+
+#: Columns written for every pooled chain X: X_avg, X_se, X_diff.
+CHAIN_SUFFIXES = ("_avg", "_se", "_diff")
 
 
 def replica_labels(paths: Sequence[str]) -> List[str]:
@@ -67,6 +79,44 @@ def _unique_labels(labels: Sequence[str]) -> List[str]:
         seen[label] = seen.get(label, 0) + 1
         out.append(label if seen[label] == 1 else f"{label}#{seen[label]}")
     return out
+
+
+def check_output_names(labels: Sequence[str], chains: Sequence[str] = ()) -> None:
+    """
+    Check that the replica labels and the pooled chains can name CSV columns.
+
+    protonation_fractions.csv has one column per replica, named by its label,
+    and the columns X_avg, X_se and X_diff for every pooled chain X. A name that
+    equals another column would overwrite it: a replica folder called 'n' or
+    'chain', a folder called 'A_avg' next to a pooled chain A, or a pooled chain
+    called 'prot' (prot_avg, prot_se).
+
+    Args:
+        labels: replica labels (replica_labels).
+        chains: the chains pooled with --chains; none without pooling.
+
+    Raises:
+        ValueError: naming the replica folder or chain and the column it would
+            overwrite.
+    """
+    for chain in chains:
+        for suffix in CHAIN_SUFFIXES:
+            if f"{chain}{suffix}" in FIXED_COLUMNS:
+                raise ValueError(
+                    f"chain {chain!r} cannot be pooled: its column '{chain}{suffix}' would "
+                    f"overwrite the column of the same name in protonation_fractions.csv. "
+                    f"Rename the chain in lambdareference.dat.")
+    chain_columns = {f"{ch}{suffix}": ch for ch in chains for suffix in CHAIN_SUFFIXES}
+    for label in labels:
+        if label in FIXED_COLUMNS:
+            raise ValueError(
+                f"replica folder {label!r}: its column in protonation_fractions.csv would "
+                f"overwrite the column {label!r}. Rename the folder.")
+        if label in chain_columns:
+            raise ValueError(
+                f"replica folder {label!r}: its column in protonation_fractions.csv would "
+                f"overwrite the column {label!r} of chain {chain_columns[label]}. "
+                f"Rename the folder.")
 
 
 def sample_frames(n: int, max_points: int) -> np.ndarray:
@@ -138,9 +188,14 @@ def fraction_tables(groups: Sequence[ResidueGroup], stats: Dict[ResidueGroup, Gr
             other chains), plus chains_differ (the flagged chains).
         long: one row per residue group, replica and chain: chain, resname,
             resid, replica, sample_chain, prot_fraction.
+
+    Raises:
+        ValueError: if a replica label or pooled chain would overwrite another
+            column (check_output_names).
     """
     labels = _unique_labels(labels)
     pooled_chains = list(dict.fromkeys(ch for g in groups if len(g.sites) > 1 for ch in g.chains))
+    check_output_names(labels, pooled_chains)
     wide, long = [], []
     for g in groups:
         s = stats[g]

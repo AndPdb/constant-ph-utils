@@ -16,8 +16,8 @@ import matplotlib.pyplot as plt
 import numpy as np
 
 from . import __version__
-from .export import (convergence_table, fraction_tables, replica_labels, save_fraction_npz,
-                     timeseries_table, write_table)
+from .export import (check_output_names, convergence_table, fraction_tables, replica_labels,
+                     save_fraction_npz, timeseries_table, write_table)
 from .inputs import XVGData, read_lambda_reference
 from .plotting import (PlotOptions, plot_lambda_hist, plot_protonation_convergence,
                        plot_protonation_fraction, plot_protonation_timeseries,
@@ -137,6 +137,11 @@ def run(args):
     # sites of those chains are paired by residue identity and pooled
     groups = build_groups(sites, CHAINS)
     all_chains = list(dict.fromkeys(s.chain for s in sites))
+    # A replica folder or pooled chain named like a column of the fraction
+    # table would overwrite that column: stop before loading
+    if RUN_TYPE == "Publication" and CSV_OUTPUT:
+        check_output_names(labels, list(dict.fromkeys(
+            ch for g in groups if len(g.sites) > 1 for ch in g.chains)))
 
     # --res-ids: find each residue before any data is loaded
     res_groups = []
