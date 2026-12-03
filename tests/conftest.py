@@ -1,9 +1,10 @@
 """
 Shared harness for the audit suite.
 
-``run_cli`` executes run_analysis.py exactly as a user would (real argparse,
-real worker processes, real figure rendering) but in-process, so that the
-produced figures can be inspected afterwards. Python warnings raised by the
+``run_cli`` runs the command line, ``constant_ph_utils.cli.main(argv)``,
+exactly as ``cph-analysis`` would (real argparse, real worker processes, real
+figure rendering) but in-process, so that the produced figures can be
+inspected afterwards. Python warnings raised by the
 tool are captured into the result (as the real CLI would print them to
 stderr), independently of pytest's own warning filters.
 
@@ -17,14 +18,13 @@ import io
 import logging
 import os
 import re
-import runpy
 import sys
 import traceback
 import warnings
 from warnings import WarningMessage
 from dataclasses import dataclass, field
 from pathlib import Path
-from typing import Dict, List, Optional
+from typing import Callable, Dict, List, Optional, Sequence
 
 import matplotlib
 matplotlib.use("Agg")
@@ -92,7 +92,7 @@ class Result:
 
     def check(self) -> "Result":
         """Fail the calling test with the traceback if the run did not finish."""
-        assert self.exc is None, (f"run_analysis.py failed:\n{self.tb}\n"
+        assert self.exc is None, (f"cph-analysis failed:\n{self.tb}\n"
                                   f"--- stdout (tail) ---\n{self.stdout[-2000:]}")
         return self
 
@@ -101,17 +101,22 @@ class Result:
         return self.stdout + self.stderr
 
 
-def run_cli(args, cwd, render: bool = True, script: Optional[Path] = None) -> Result:
+def run_cli(args, cwd, render: bool = True,
+            main: Optional[Callable[[Sequence[str]], object]] = None) -> Result:
     """
-    Run ``python run_analysis.py *args`` in-process from directory ``cwd``.
-    Python warnings and ``logging`` records end up in the result's stderr.
+    Run ``cph-analysis *args`` in-process from directory ``cwd``: the command
+    line's ``main(argv)`` with the arguments as strings. Python warnings and
+    ``logging`` records end up in the result's stderr; SystemExit (argparse
+    errors, --version) is recorded like any other exception.
 
     Every saved figure is recorded by file name. With ``render=False`` the
     figure is not drawn: the requested format is validated and an empty file
     is written instead (only for very large runs where drawing is irrelevant).
-    ``script`` replaces run_analysis.py (used to self-test the harness).
+    ``main`` replaces the command line's (used to self-test the harness).
     """
-    script = Path(script) if script is not None else ROOT / "run_analysis.py"
+    if main is None:
+        from constant_ph_utils.cli import main
+    argv = [str(a) for a in args]
     figures: Dict[str, matplotlib.figure.Figure] = {}
 
     def record_savefig(fig, fname, *a, **k):
@@ -128,18 +133,18 @@ def run_cli(args, cwd, render: bool = True, script: Optional[Path] = None) -> Re
     out, err = io.StringIO(), io.StringIO()
     exc, tb = None, ""
     with pytest.MonkeyPatch.context() as mp, warnings.catch_warnings(record=True) as caught:
-        warnings.resetwarnings()            # behave like a fresh `python run_analysis.py`
+        warnings.resetwarnings()            # behave like a fresh `cph-analysis` process
         warnings.simplefilter("default")
         mp.setattr(matplotlib.figure.Figure, "savefig", record_savefig)
         mp.chdir(cwd)
-        mp.setattr(sys, "argv", ["run_analysis.py", *map(str, args)])
+        mp.setattr(sys, "argv", ["cph-analysis", *argv])      # argparse's program name
         # logging records reach the captured stderr, as they would on a terminal
         log_handler = logging.StreamHandler(err)
         log_handler.setFormatter(logging.Formatter("%(levelname)s:%(name)s:%(message)s"))
         logging.getLogger().addHandler(log_handler)
         with contextlib.redirect_stdout(out), contextlib.redirect_stderr(err):
             try:
-                runpy.run_path(str(script), run_name="__main__")
+                main(argv)
             except SystemExit as e:
                 if e.code not in (0, None):
                     exc, tb = e, traceback.format_exc()

@@ -1,7 +1,7 @@
 """
-Readers for the CSV outputs of run_analysis.py (--csv-output).
+Readers for the CSV outputs of cph-analysis (--csv-output).
 
-They accept both origin/main's schema ('replica_<k>' columns, no chain) and the
+They accept both 0.1's schema ('replica_<k>' columns, no chain) and the
 current one (a 'chain' column, per-replica columns named after the replica
 labels, an 'n' column), so only this module needs to follow schema changes.
 
@@ -55,7 +55,7 @@ def read_fractions(csv_path, labels: Sequence[str] = ()) -> Dict[Key, FractionRo
     """
     protonation_fractions.csv -> {(chain|None, resname, resid): FractionRow}.
 
-    Per-replica columns are 'replica_1', 'replica_2', ... (origin/main's schema)
+    Per-replica columns are 'replica_1', 'replica_2', ... (0.1's schema)
     or named after the replica labels given in ``labels`` (current schema): a
     column '<label>' or, for per-(replica, chain) values, '<label>_<chain>'.
     Every label must then have at least one column.
@@ -114,8 +114,8 @@ def find(rows: Dict[Key, object], resname: str, resid: int, chain: Optional[str]
 def read_series(csv_path) -> Dict[Key, pd.DataFrame]:
     """
     *_protonation_timeseries.csv or protonation_convergence.csv -> per
-    residue, its rows sorted by frame. Fully identical repeated rows (the
-    current code writes each histidine block three times) are collapsed;
+    residue, its rows sorted by frame. Fully identical repeated rows (0.1
+    wrote each histidine block three times) are collapsed;
     different values for the same residue and frame raise.
     """
     df, has_chain = _read(csv_path)

@@ -8,7 +8,7 @@ known_bug markers are gone and the tests guard against regressions.
 
 import numpy as np
 
-import analyses
+import constant_ph_utils as cph
 from tests.conftest import assert_user_error, cli_args, no_crash, run_cli
 from tests.outputs import find, read_fractions
 from tests.synth import basic_rows, make_fixture
@@ -37,7 +37,7 @@ def assert_fractions_equal_truth(fx, res):
 def test_xvgdata_works_with_its_defaults(tmp_path):
     """XVGData's defaults must be usable (they were non-callable default_factory ints)."""
     fx = make_fixture(tmp_path, [("GLUT", 20, "A", 1)])
-    data = no_crash(TypeError, analyses.XVGData, str(fx.replica_dirs["MD1"]), coordids=[1])
+    data = no_crash(TypeError, cph.XVGData, str(fx.replica_dirs["MD1"]), coordids=[1])
     assert len(data[1]) == len(fx.time["MD1"]), "by default every frame is read"
 
 
@@ -45,7 +45,7 @@ def test_xvgdata_works_with_its_defaults(tmp_path):
 def test_xvgdata_accepts_numpy_integers(tmp_path):
     """Coordinate ids often come out of numpy/pandas as np.int64."""
     fx = make_fixture(tmp_path, [("GLUT", 20, "A", 1)])
-    data = analyses.XVGData(str(fx.replica_dirs["MD1"]), coordids=[1], num_rows=100000,
+    data = cph.XVGData(str(fx.replica_dirs["MD1"]), coordids=[1], num_rows=100000,
                             num_threads=1)
     assert np.array_equal(no_crash(TypeError, data.__getitem__, np.int64(1)), data[1])
 

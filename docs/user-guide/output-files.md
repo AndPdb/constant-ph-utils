@@ -31,9 +31,9 @@ replicas, e.g. `MD1-MD2-MD3`.
 |---|---|---|
 | `{MD}_histograms.png` | always | [λ histograms](#λ-histograms) of one replica |
 | `{MD}_timeseries.png` | always | [Protonation time series](#protonation-time-series) of one replica |
-| `{prefix}_convergence.png` | `Publication` runs | [Convergence](#convergence) over replicas |
-| `{prefix}_protonfraction.png`, or `_1.png`, `_2.png`, … for several pages | `Publication` runs | [Protonation fractions](#protonation-fractions) |
-| `Res_{N}.png` | `Publication` runs with `--res-ids` | [Convergence of one residue](#convergence-of-one-residue) |
+| `{prefix}_convergence.png` | `Publication` runs (not with `--chain-plots separate`) | [Convergence](#convergence) over replicas |
+| `{prefix}_protonfraction.png`, or `_1.png`, `_2.png`, … for several pages | `Publication` runs (not with `--chain-plots separate`) | [Protonation fractions](#protonation-fractions) |
+| `Res_{N}.png` | `Publication` runs with `--res-ids` (not with `--chain-plots separate`) | [Convergence of one residue](#convergence-of-one-residue) |
 | `{prefix}_convergence_chains.png`, `{prefix}_protonfraction_chains….png`, `Res_{N}_chains.png` | with `--chains` and `--chain-plots separate` or `both` | The same, with one bar or curve per chain |
 
 With `--chains`, the histograms and time series are drawn per replica and
@@ -56,8 +56,9 @@ obvious:
   not listed in `--chains`.
 
 With `--plot-type Debug`, the panels of the grids are titled with the
-coordinate and site numbers, e.g. `coord_12-lambda_9` (coordinate 12 is the
-9th site), or `coord_11-13-lambda_8` for a histidine's time series.
+coordinate and site numbers, e.g. `coord_14-lambda_12` (coordinate 14 is the
+12th site; the histidine before it has three coordinates), or
+`coord_11-13-lambda_11` for that histidine's time series.
 
 ### λ histograms
 
@@ -119,7 +120,7 @@ joined by `+` when they are pooled (`A+B` with `--chains A B`), and is empty
 when the table has no chain identifiers. With `--chains`, `resid` is in the
 numbering of the first chain listed.
 
-Curves are exported at the points drawn: about 2000 per curve, always
+Curves are exported at the points drawn: 2000 to 4000 per curve, always
 including the last frame (see [Memory and run time](running.md#memory-and-run-time)).
 
 | File | Made | One row per |

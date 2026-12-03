@@ -58,7 +58,8 @@ is used, not any folder in `coordinateFile`.
   frame of each replica, and the convergence plots align the replicas on the
   time elapsed since their start (see
   [Statistics](../reference-manual/statistics.md#convergence)).
-- **Missing files** are all listed in one error, before anything is analysed.
+- **Missing files** stop the run before anything is analysed; the error lists
+  those of the replica being loaded (the first ten, and how many more).
 
 ## `lambdareference.dat`
 
@@ -74,14 +75,17 @@ row *i* is coordinate *i*.
 | `coordinateFile` | The XVG file of the coordinate, ending in `-i.xvg` on row *i* |
 
 Other columns are ignored. The table is checked before any XVG file is read;
-the run stops with a message naming the row when:
+the run stops with a message naming the row or the residue when:
 
 - the `coordinateFile` of row *i* does not end in `-i.xvg`;
 - the states of a histidine are not on consecutive rows numbered 1, 2, 3;
 - a residue other than a histidine (`HSPT`, `HIPT`) has several states;
 - the same residue (chain, number and name) appears twice, which happens when
   several chains were written without chain identifiers;
-- a residue number is not an integer (see below).
+- a residue number is not an integer (see below);
+- a residue name or chain identifier contains `/`, `\` or `..`: they become
+  part of the [NPZ file](output-files.md#npz-files) names, which must stay in
+  their folder. phbuilder never writes such names.
 
 ### Titratable groups
 

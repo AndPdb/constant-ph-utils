@@ -12,7 +12,7 @@ import numpy as np
 import pandas as pd
 import pytest
 
-import analyses
+import constant_ph_utils as cph
 from tests import reference as ref
 from tests.conftest import cli_args
 from tests.outputs import count_rows, find, read_fractions
@@ -105,7 +105,7 @@ def test_single_residue_plot_of_a_histidine(make_run):
 def test_fraction_without_assigned_frames_is_nan():
     """If every frame is intermediate, the protonated fraction is undefined."""
     lam = np.full(200, 0.5)
-    prot, deprot = analyses.calculate_fractions(np.column_stack([np.arange(200.0), lam]))
+    prot, deprot = cph.calculate_fractions(np.column_stack([np.arange(200.0), lam]))
     assert math.isnan(prot) and math.isnan(deprot), (prot, deprot)
 
 

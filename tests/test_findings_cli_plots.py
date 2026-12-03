@@ -12,7 +12,7 @@ import re
 import numpy as np
 import pytest
 
-import plot
+from constant_ph_utils.plotting import style
 from tests.conftest import cli_args, run_cli
 from tests.outputs import tick_time_ns
 from tests.synth import basic_rows, make_fixture
@@ -180,7 +180,7 @@ def test_plot_flags_reach_every_grid(make_run):
 # F35, fixed: kept as a regression test.
 def test_replica_paths_without_parent(tmp_path):
     """`--paths-md MD1 MD2 MD3` (run from the folder holding them) must work."""
-    fx = make_fixture(tmp_path, basic_rows(), layout="flat")      # tmp_path/MD1, MD2, MD3
+    make_fixture(tmp_path, basic_rows(), layout="flat")           # tmp_path/MD1, MD2, MD3
     (tmp_path / "out").mkdir()
     args = ["--lambdaref-path", ".", "--paths-md", "MD1", "MD2", "MD3",
             "--dir-plot", "out", "--run-type", "Publication", "--plot-rows", 3, "--threads", 2]
@@ -234,8 +234,8 @@ def test_missing_output_folder_is_created(tmp_path):
 # C03, fixed: kept as a regression test.
 @pytest.mark.parametrize("resname, one, three", [("CYST", "C", "Cys"), ("TYRT", "Y", "Tyr")])
 def test_cys_and_tyr_labels(resname, one, three):
-    assert plot._display_resname(resname, single_letter=False) == three
-    assert plot._display_resname(resname, single_letter=True) == one
+    assert style._display_resname(resname, single_letter=False) == three
+    assert style._display_resname(resname, single_letter=True) == one
 
 
 def build_many_lys(base):

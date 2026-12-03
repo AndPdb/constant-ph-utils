@@ -13,7 +13,7 @@ They are the input data of the examples in the main [README](../../README.md) an
 Run the analysis on a reference system from the repository root, e.g.:
 
 ```bash
-python run_analysis.py \
+cph-analysis \
   --lambdaref-path tests/reference_data/GTR1I_IF_cph6/ \
   --paths-md tests/reference_data/GTR1I_IF_cph6/MD1/analysis tests/reference_data/GTR1I_IF_cph6/MD2/analysis tests/reference_data/GTR1I_IF_cph6/MD3/analysis \
   --dir-plot plots/
@@ -93,12 +93,6 @@ Key λ-dynamics settings in `MD.mdp`:
 - `lambda-dynamics-tau = 2.0`
 - charge and multistate constraints on
 - 78 atom collections: 77 sites + the buffer, in the group types ASPT, GLUT, HSPT, ARGT, LYST and BUF
-
-> **Note.** The current analysis code assumes one frame per ps when it labels
-> the time axes of the time-series and convergence plots. With these
-> subsampled files those axis labels are 100× too small. The computed
-> protonation fractions are not affected. This is a known issue that is being
-> fixed.
 
 ### System preparation
 

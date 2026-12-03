@@ -1,7 +1,7 @@
 # constant-ph-utils development / test requirements
-#   pip install -r requirements-dev.txt
-#   pytest                 # whole suite (about 2 minutes)
+#   pip install -r requirements-dev.txt     (or: pip install -e ".[test]")
+#   pytest                 # whole suite (a few minutes)
 #   pytest -m "not slow"   # skip the two slowest end-to-end runs
 
 -r requirements.txt
-pytest>=8
+pytest>=9.0.3          # 9.0.3 fixes CVE-2025-71176 (tmpdir handling)

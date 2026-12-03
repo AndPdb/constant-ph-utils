@@ -14,7 +14,7 @@ every chain in one figure.
 ## Pooling chains with `--chains`
 
 ```bash
-python run_analysis.py \
+cph-analysis \
   --lambdaref-path dimer/ \
   --paths-md dimer/MD1/analysis dimer/MD2/analysis dimer/MD3/analysis \
   --dir-plot plots/ \

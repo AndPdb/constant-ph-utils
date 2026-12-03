@@ -13,16 +13,20 @@ input data of the examples in the tool's README and [user guide](../docs/user-gu
 ## Running the tests
 
 ```bash
-pip install -r requirements-dev.txt      # the tool's requirements + pytest
-pytest                                   # whole suite, about 2 min
-pytest -m "not slow"                     # skip the two slowest end-to-end runs, about 1 min
+pip install -e ".[test]"                 # the package and pytest (or: pip install -r requirements-dev.txt)
+pytest                                   # whole suite, a few minutes
+pytest -m "not slow"                     # skip the two slowest end-to-end runs
 pytest tests/test_audit_cli.py -v        # one file, verbose
 ```
 
-Run pytest from the repository root. Nothing is written inside the repository.
+Run pytest from the repository root. It tests the package in `../src/`, whether
+it is installed or not. No test output is written inside the repository.
 On GitHub, the workflow [`tests.yml`](../.github/workflows/tests.yml) runs the
 whole suite on every pull request and push to `main`: on Python 3.10 to 3.14,
-and on Python 3.10 with the oldest supported numpy, pandas and matplotlib.
+on Python 3.10 with the oldest supported numpy, pandas and matplotlib, and on
+the package built and installed from its wheel, with `src/` removed so that
+every import finds the installed copy. It also runs pyflakes, which must report
+nothing: `pip install pyflakes`, then `pyflakes src tests run.py`.
 Synthetic inputs and the tool's outputs go to pytest's temporary directories
 (`/tmp/pytest-of-<user>/`), which pytest cleans up automatically.
 
@@ -33,7 +37,7 @@ Every audit test follows the same pattern:
 ```
 synth.py      makes input data whose correct answer is known exactly
    │
-   ├──► conftest.run_cli()   runs the real run_analysis.py on it
+   ├──► conftest.run_cli()   runs the real command line (cli.main) on it
    │          │
    │          ▼
    │     outputs.py          reads the CSVs / figures the tool wrote
@@ -56,16 +60,18 @@ coincidence of shared code.
 
 | File | Role |
 |---|---|
-| [`../pytest.ini`](../pytest.ini) | Configures pytest: see the options below. |
-| [`../requirements-dev.txt`](../requirements-dev.txt) | The runtime requirements plus `pytest>=8`. |
+| [`../pyproject.toml`](../pyproject.toml) | Configures pytest (`[tool.pytest.ini_options]`): see the options below; its `test` extra installs `pytest>=9.0.3`. |
+| [`../requirements-dev.txt`](../requirements-dev.txt) | The runtime requirements plus `pytest>=9.0.3`, without installing the package. |
 | [`__init__.py`](__init__.py) | Makes `tests` a package, so tests import helpers as `from tests.synth import …`. |
 
-The `pytest.ini` options:
-- `testpaths = tests` makes a plain `pytest` look only here.
-- `pythonpath = .` makes `analyses` and `plot` importable, as the CLI does.
+The pytest options:
+- `testpaths = ["tests"]` makes a plain `pytest` look only here.
+- `pythonpath = ["src", "."]` makes the package (`constant_ph_utils`) and the
+  test helpers (`tests.*`) importable without installing anything.
 - `xfail_strict = true` makes a test marked "expected to fail" that unexpectedly passes fail the suite (see [Known bugs](#known-bugs)).
 - `--strict-markers` turns a misspelt marker into an error.
-- The `slow` marker labels the end-to-end run on the bundled reference data.
+- The `slow` marker labels the two slowest runs: the end-to-end run on the
+  bundled reference data and the bar-chart run with 80 lysines.
 
 ## Tooling
 
@@ -159,7 +165,7 @@ nothing from the tool. Its docstring states where each rule comes from:
 ### [`outputs.py`](outputs.py): reading what the tool wrote
 
 All knowledge of the CSV format lives here, so a format change only touches
-this file. Both origin/main's format (`replica_<k>` columns, no chain) and
+this file. Both 0.1's format (`replica_<k>` columns, no chain) and
 the current one (a `chain` column, replica columns named after the replicas,
 an `n` column) are accepted.
 
@@ -171,7 +177,7 @@ an `n` column) are accepted.
 - `count_rows` and `columns` inspect a CSV without interpreting it (e.g. to
   count duplicated rows, which `read_fractions` would reject).
 - `read_series` reads the time-series and convergence CSVs. Identical repeated
-  blocks (the current code writes each histidine three times) are collapsed;
+  blocks (0.1 wrote each histidine three times) are collapsed;
   conflicting values for the same residue and frame raise.
 - `tick_time_ns` returns the time (ns) that a figure's x-axis labels assign to
   a data point, by fitting tick labels against tick positions. It is used to
@@ -186,12 +192,15 @@ an `n` column) are accepted.
 
 ### [`conftest.py`](conftest.py): running the real program
 
-**`run_cli(args, cwd)`** runs `run_analysis.py` exactly as
-`python run_analysis.py …` would, but inside the test process, so the figures
-can be inspected afterwards:
-- It uses `runpy.run_path(..., run_name="__main__")`, so the **real argparse** is used.
-- `sys.argv` is set to the arguments and the working directory to `cwd`; the
-  **real worker processes** load the XVGs.
+**`run_cli(args, cwd)`** runs the command line exactly as `cph-analysis …`
+would, but inside the test process, so the figures can be inspected afterwards:
+- It calls `constant_ph_utils.cli.main(argv)` with the arguments as strings, so
+  the **real argparse** is used (`sys.argv[0]` is `cph-analysis`, the program
+  name in its messages).
+- The working directory is `cwd`, and the **real worker processes** load the
+  XVGs. The other ways to start the program, `python -m constant_ph_utils` and
+  the checkout's `run.py`, are run as subprocesses by
+  `test_entry_points_run_the_command_line`.
 - **Figures:** every saved figure is recorded under its file name and really
   rendered. `render=False` skips drawing but still validates the format and
   writes an empty file, for large runs where only the numbers matter.
@@ -203,7 +212,7 @@ can be inspected afterwards:
   than raised. `--help` / `--version` count as success.
 - **Result:** a `Result` with `exc`, `tb`, `stdout`, `stderr`, `figures` and
   `warnings`. `res.check()` fails the test with the traceback if the run crashed.
-- `script=` replaces the program; it is used to test the harness itself.
+- `main=` replaces the program's `main(argv)`; it is used to test the harness itself.
 
 **Other helpers:**
 - `known_bug(finding, expected)` and `no_crash(...)`: see [Known bugs](#known-bugs).
@@ -223,8 +232,8 @@ can be inspected afterwards:
 | File | Tests | What it checks |
 |---|---|---|
 | [`test_harness.py`](test_harness.py) | 22 | **The tooling itself**, before anything is judged against it: see below. |
-| [`test_audit_units.py`](test_audit_units.py) | 59 | **The science at function level**, on in-memory data: see below. |
-| [`test_audit_cli.py`](test_audit_cli.py) | 20 | **End to end on synthetic systems**: see below. |
+| [`test_audit_units.py`](test_audit_units.py) | 66 | **The science at function level**, on in-memory data: see below. |
+| [`test_audit_cli.py`](test_audit_cli.py) | 26 | **End to end on synthetic systems**: see below. |
 | [`test_audit_golden.py`](test_audit_golden.py) (`slow`) | 5 | **The reference system** `reference_data/GTR1I_IF_cph6/` (GTR1/NPF2.10 at pH 6: 85 coordinates, 77 sites, three replicas of ~564, ~404 and ~512 ns every 100 ps; see [`reference_data/README.md`](reference_data/README.md)): see below. |
 | [`test_findings_loading.py`](test_findings_loading.py) | 8 | **Regression tests** for the input-reading bugs F02–F07 and F53, all fixed (they started as `known_bug` specs: see [Known bugs](#known-bugs)). |
 | [`test_findings_multichain.py`](test_findings_multichain.py) | 12 | **Regression tests** for the multi-chain bugs F09–F16, F20, F32 and C01, all fixed. |
@@ -256,8 +265,10 @@ can be inspected afterwards:
 - `XVGData` reading exactly what is in the files, under the file names of the
   table or the default ones (`cphmd-coord-N.xvg`, `lambda-coord-N.xvg`);
 - a phbuilder 1.5 table (`state#`, `_` for an empty chain, a `BUF` row);
-- the replica names derived from the folders, a folder given twice rejected, and
-  the same names as default CSV columns of `plot_protonation_fraction`;
+- a residue name or chain holding `/`, `\` or `..` rejected when the table is
+  read, and refused by the NPZ writers before they write anything;
+- the replica names derived from the folders, and a folder given twice rejected;
+- the plotting functions only draw: none writes a file;
 - the replica statistics: Student's t, chains averaged within each replica,
   undefined values left out, the chain-difference flag (two and three chains),
   and convergence on elapsed time for replicas written at different spacing;
@@ -265,9 +276,10 @@ can be inspected afterwards:
   pairing by residue identity with per-chain numbering offsets, residues
   missing from some chains, chains not listed, ties and invalid chain lists;
 - residue labels, including Amber's `ASHT`, `GLHT` and `HIPT` (Asp, Glu, His);
-- the deprecated functions of 0.1: each call warns once, at the caller's line,
-  naming its replacement, and the numbers still equal the site and group
-  functions'.
+- the package layout: each module imports only the modules before it
+  (`inputs` → `residues` → `protonation` → `stats` → `export` → `plotting` →
+  `cli`), and the analysis modules never import matplotlib;
+- the coordinate-based functions of 0.1, deprecated in 0.2, are gone.
 
 **`test_audit_cli.py`** checks that:
 - all outputs are written;
@@ -295,7 +307,14 @@ can be inspected afterwards:
   gives the exact fractions;
 - bad inputs (missing replica folders or table, a replica given twice,
   `--threads 0`) stop the run before any data is loaded;
-- without `--plot-rows`, each grid has exactly the rows its panels need.
+- a residue name that would put an NPZ file outside `--dir-plot`
+  (`../../ASPT`) stops the run before any output;
+- without `--plot-rows`, each grid has exactly the rows its panels need;
+- `python -m constant_ph_utils` and the checkout's `run.py` run the
+  command line, the command and version that `pyproject.toml` declares name
+  real objects, and the analysis API imports without loading matplotlib;
+- `requirements.txt` and `environment.yml` list the same requirements as
+  `pyproject.toml`.
 
 **`test_audit_golden.py`** runs the CLI on the reference system and checks that
 fractions, SE, time series and convergence equal the reference computed from

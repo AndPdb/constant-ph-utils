@@ -193,43 +193,43 @@ def test_csv_readers_never_hide_data(tmp_path):
 
 # ---------------------------------------------------------------- harness ---
 
-SCRIPT = """
-import sys, warnings
-import matplotlib.pyplot as plt
-mode = sys.argv[1]
-warnings.warn("tool warning", UserWarning)
-print("to stdout"); print("to stderr", file=sys.stderr)
-plt.plot([0, 1]); plt.savefig("fig.png")
-if mode == "exit3": sys.exit(3)
-if mode == "keyerror": {}[1]
-if mode == "valueerror": raise ValueError("bad input: cphmd-coord-2.xvg")
-if mode == "badformat": plt.savefig("fig.xyz")
-if mode == "logging":
-    import logging; logging.warning("logged warning")
-"""
+def fake_main(argv):
+    """A stand-in for the command line's main(argv), to test the harness itself."""
+    import logging
+    import sys
+    import matplotlib.pyplot as plt
+    mode = argv[0]
+    warnings.warn("tool warning", UserWarning)
+    print("to stdout")
+    print("to stderr", file=sys.stderr)
+    plt.plot([0, 1])
+    plt.savefig("fig.png")
+    if mode == "exit3":
+        sys.exit(3)
+    if mode == "keyerror":
+        {}[1]
+    if mode == "valueerror":
+        raise ValueError("bad input: cphmd-coord-2.xvg")
+    if mode == "badformat":
+        plt.savefig("fig.xyz")
+    if mode == "logging":
+        logging.warning("logged warning")
 
 
-@pytest.fixture
-def script(tmp_path):
-    p = tmp_path / "fake_tool.py"
-    p.write_text(SCRIPT)
-    return p
-
-
-def test_harness_records_outputs_warnings_and_figures(tmp_path, script):
+def test_harness_records_outputs_warnings_and_figures(tmp_path):
     with warnings.catch_warnings():
         warnings.simplefilter("error")      # pytest -W error must not leak into the run
-        res = run_cli(["ok"], cwd=tmp_path, script=script).check()
+        res = run_cli(["ok"], cwd=tmp_path, main=fake_main).check()
     assert "to stdout" in res.stdout and "to stderr" in res.stderr
     assert "UserWarning: tool warning" in res.stderr and len(res.warnings) == 1
     assert (tmp_path / "fig.png").stat().st_size > 0, "figures are really rendered"
     assert "fig.png" in res.figures and res.figures["fig.png"].axes
-    quick = run_cli(["ok"], cwd=tmp_path, script=script, render=False).check()
+    quick = run_cli(["ok"], cwd=tmp_path, main=fake_main, render=False).check()
     assert (tmp_path / "fig.png").stat().st_size == 0 and "fig.png" in quick.figures
 
 
-def test_harness_captures_logging(tmp_path, script):
-    res = run_cli(["logging"], cwd=tmp_path, script=script).check()
+def test_harness_captures_logging(tmp_path):
+    res = run_cli(["logging"], cwd=tmp_path, main=fake_main).check()
     assert "logged warning" in res.stderr
 
 
@@ -264,20 +264,20 @@ def test_histogram_total_reads_bars_and_outlines():
     plt.close(fig)
 
 
-def test_harness_error_contract(tmp_path, script):
-    exit3 = run_cli(["exit3"], cwd=tmp_path, script=script)
+def test_harness_error_contract(tmp_path):
+    exit3 = run_cli(["exit3"], cwd=tmp_path, main=fake_main)
     assert isinstance(exit3.exc, SystemExit) and exit3.exc.code == 3
     assert_user_error(exit3)
-    value = run_cli(["valueerror"], cwd=tmp_path, script=script)
+    value = run_cli(["valueerror"], cwd=tmp_path, main=fake_main)
     assert_user_error(value, match=r"cphmd-coord-2\.xvg")
     with pytest.raises(AssertionError):
         assert_user_error(value, match=r"cphmd-coord-9\.xvg")      # someone else's message
-    crash = run_cli(["keyerror"], cwd=tmp_path, script=script)
+    crash = run_cli(["keyerror"], cwd=tmp_path, main=fake_main)
     with pytest.raises(AssertionError):
         assert_user_error(crash)                                   # a bare KeyError is a crash
     with pytest.raises(AssertionError):
-        assert_user_error(run_cli(["ok"], cwd=tmp_path, script=script))
-    bad = run_cli(["badformat"], cwd=tmp_path, script=script, render=False)
+        assert_user_error(run_cli(["ok"], cwd=tmp_path, main=fake_main))
+    bad = run_cli(["badformat"], cwd=tmp_path, main=fake_main, render=False)
     assert isinstance(bad.exc, ValueError), "format still validated without rendering"
 
 

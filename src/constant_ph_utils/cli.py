@@ -1,30 +1,40 @@
 # PYTHON_ARGCOMPLETE_OK
 """
-Command-line entry point for constant-ph-utils.
+Command line of constant-ph-utils: ``cph-analysis``, ``python -m
+constant_ph_utils`` or ``python run.py`` from a checkout.
 
 Copyright (C) 2026  Andrea Pasquadibisceglie
 Licensed under GPL-3.0-or-later; see LICENSE for the full text.
 """
 
-from plot import *
-from analyses import *
-from analyses import __version__ 
-import cProfile
-import pstats
 import argparse
+import cProfile
+import os
+import pstats
+
+import matplotlib.pyplot as plt
+import numpy as np
+
+from . import __version__
+from .export import (convergence_table, fraction_tables, replica_labels, save_fraction_npz,
+                     timeseries_table, write_table)
+from .inputs import XVGData, read_lambda_reference
+from .plotting import (PlotOptions, plot_lambda_hist, plot_protonation_convergence,
+                       plot_protonation_fraction, plot_protonation_timeseries,
+                       single_residue_convergence)
+from .residues import build_groups, build_sites
+from .stats import CHAIN_DIFF_MIN, convergence_curves, group_stats
 try:
     import argcomplete
 except ImportError:          # optional: only needed for shell tab-completion
     argcomplete = None
-import pandas as pd
-import os
 
 
 def report_statistics(groups, stats, replicas, labels):
     """Say how the replica statistics are made, and what to watch out for."""
     n_rep = len(replicas)
     pooled = any(len(g.sites) > 1 for g in groups)
-    print(f"Statistics: protonated fraction of each replica"
+    print("Statistics: protonated fraction of each replica"
           + (" (the mean of its chains)" if pooled else "")
           + f"; mean ± SE over the {n_rep} replicas, weighted equally, with n - 1 "
           f"degrees of freedom; 95 % intervals use Student's t.", flush=True)
@@ -87,7 +97,8 @@ def check_inputs(args):
     return table, replica_labels(args.paths_md)
 
 
-def main(args):
+def run(args):
+    """Run the analysis for parsed command-line arguments (see build_parser)."""
     # Unpack arguments into local variables
     RUN_TYPE = args.run_type
     PLOT_TYPE = args.plot_type
@@ -103,7 +114,6 @@ def main(args):
     XVG_ROWS = args.xvg_rows
     CHAINS = args.chains
     CHAIN_PLOTS = args.chain_plots
-    LAMBDAREF_PATH = args.lambdaref_path
     PATHS_MD = args.paths_md
 
     VERBOSE = (RUN_TYPE == "Debug")
@@ -183,11 +193,12 @@ def main(args):
     print("Plotting protonation time series", flush=True)
 
     for label, data, run_sites in runs:
-        csv_path = (os.path.join(CSV_OUTPUT, f"{label}_protonation_timeseries.csv")
-                    if CSV_OUTPUT else None)
-        fig = plot_protonation_timeseries(data, run_sites, opts, csv_path=csv_path)
+        fig = plot_protonation_timeseries(data, run_sites, opts)
         fig.savefig(os.path.join(OUTPUT_DIR_PLOT, f"{label}_timeseries.png"))
         plt.close(fig)
+        if CSV_OUTPUT:
+            write_table(timeseries_table(data, run_sites, opts.max_points),
+                        os.path.join(CSV_OUTPUT, f"{label}_protonation_timeseries.csv"))
 
     if RUN_TYPE == "Publication":     # In case we have replicas
 
@@ -207,36 +218,36 @@ def main(args):
         # ## Protonation convergence: one panel per residue group
         print("Plotting protonation convergence", flush=True)
 
-        for per_chain in views:
+        # The CSV files hold the averaged and, with pooled chains, the per-chain
+        # curves whatever --chain-plots draws; each view's curves are computed once
+        csv_views = ([False, True] if pooled else [False]) if CSV_OUTPUT else []
+        for per_chain in dict.fromkeys(views + csv_views):
             suffix = "_chains" if per_chain else ""
-            fig = plot_protonation_convergence(
-                replicas, groups, opts, stats=stats, per_chain=per_chain,
-                csv_path=(os.path.join(CSV_OUTPUT, f"protonation_convergence{suffix}.csv")
-                          if CSV_OUTPUT else None))
-            fig.savefig(os.path.join(
-                OUTPUT_DIR_PLOT, f"{CONVERG_PREFIX}_convergence{suffix}.png"), dpi=300)
-            plt.close(fig)
-        # The CSV files hold both views whatever --chain-plots draws
-        if pooled and CSV_OUTPUT and True not in views:
-            convergence_table(replicas, groups, per_chain=True,
-                              max_points=opts.max_points).to_csv(
-                os.path.join(CSV_OUTPUT, "protonation_convergence_chains.csv"), index=False)
-        if CSV_OUTPUT and False not in views:
-            convergence_table(replicas, groups, per_chain=False,
-                              max_points=opts.max_points).to_csv(
-                os.path.join(CSV_OUTPUT, "protonation_convergence.csv"), index=False)
+            curves = {g: convergence_curves(g, replicas, per_chain) for g in groups}
+            if per_chain in views:
+                fig = plot_protonation_convergence(replicas, groups, opts, stats=stats,
+                                                   per_chain=per_chain, curves=curves)
+                fig.savefig(os.path.join(
+                    OUTPUT_DIR_PLOT, f"{CONVERG_PREFIX}_convergence{suffix}.png"), dpi=300)
+                plt.close(fig)
+            if per_chain in csv_views:
+                write_table(convergence_table(replicas, groups, per_chain, opts.max_points,
+                                              curves=curves),
+                            os.path.join(CSV_OUTPUT, f"protonation_convergence{suffix}.csv"))
 
         # ## Protonation fraction
         print("Plotting protonation fractions", flush=True)
 
-        for k, per_chain in enumerate(views):
-            first = k == 0                     # CSV and NPZ files are written once
+        if CSV_OUTPUT:
+            wide, long = fraction_tables(groups, stats, labels)
+            write_table(wide, os.path.join(CSV_OUTPUT, "protonation_fractions.csv"))
+            write_table(long, os.path.join(CSV_OUTPUT, "protonation_fractions_long.csv"))
+        if NPZ_OUTPUT:
+            save_fraction_npz(groups, stats, os.path.join(OUTPUT_DIR_PLOT, "npz_protfrac"))
+        for per_chain in views:
             figures = plot_protonation_fraction(
-                replicas, groups, stats=stats, labels=labels, per_chain=per_chain,
-                npz_dir=(os.path.join(OUTPUT_DIR_PLOT, "npz_protfrac")
-                         if NPZ_OUTPUT and first else None),
-                single_letter=SINGLE_LETTER, show_replicas=SHOW_REPLICAS,
-                csv_output=CSV_OUTPUT if first else None)
+                replicas, groups, stats=stats, per_chain=per_chain,
+                single_letter=SINGLE_LETTER, show_replicas=SHOW_REPLICAS)
             for i, fig in enumerate(figures):
                 suffix = ("_chains" if per_chain else "") + (f"_{i+1}" if len(figures) > 1 else "")
                 fig.savefig(os.path.join(OUTPUT_DIR_PLOT,
@@ -244,7 +255,7 @@ def main(args):
                             bbox_inches='tight', dpi=300)
                 plt.close(fig)
 
-        # ## Sigle residue protonation fraction time series
+        # ## Single-residue convergence
         if RES_IDS:
             print("Plotting single-residue convergence", flush=True)
 
@@ -261,7 +272,8 @@ def main(args):
     print("Done", flush=True)
 
 
-if __name__ == "__main__":
+def build_parser() -> argparse.ArgumentParser:
+    """The command-line options of the analysis."""
     parser = argparse.ArgumentParser(
         description="Run constant-pH MD analysis and generate plots.",
         formatter_class=argparse.ArgumentDefaultsHelpFormatter)
@@ -311,10 +323,12 @@ if __name__ == "__main__":
     parser.set_defaults(show_replicas=True)
 
     parser.add_argument('--npz-output', action='store_true', default=False,
-                        help="Save protonation data as .npz files")
+                        help="Save each residue's protonation-fraction statistics "
+                             "as .npz files in <dir-plot>/npz_protfrac")
     parser.add_argument('--csv-output', type=str, default=None,
-                        help="Directory for CSV export of bar-chart means and "
-                             "convergence curves (omit to skip)")
+                        help="Directory for the CSV tables: time series, "
+                             "convergence curves and protonation fractions "
+                             "(omit to skip)")
 
     # --- Performance ---
     parser.add_argument('--threads', type=int, default=8,
@@ -344,15 +358,23 @@ if __name__ == "__main__":
     parser.add_argument('--version', action='version',
                         version=f"constant-ph-utils {__version__}")
 
+    return parser
+
+
+def main(argv=None):
+    """
+    Entry point of ``cph-analysis``: parse ``argv`` (default: the command
+    line) and run the analysis, under cProfile with --profile.
+    """
+    parser = build_parser()
     if argcomplete is not None:
         argcomplete.autocomplete(parser)
-
-    args = parser.parse_args()
+    args = parser.parse_args(argv)
 
     if args.profile:
         profiler = cProfile.Profile()
         profiler.enable()
-        main(args)
+        run(args)
         profiler.disable()
         profiler.dump_stats('profile_results.prof')
 
@@ -362,4 +384,4 @@ if __name__ == "__main__":
             stats.sort_stats('cumulative')
             stats.print_stats()
     else:
-        main(args)
+        run(args)

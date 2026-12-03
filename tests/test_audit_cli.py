@@ -6,10 +6,17 @@ Every number the tool writes is compared with the exact truth and with the
 independent reference implementation (tests/reference.py).
 """
 
+import importlib
+import os
+import subprocess
+import sys
+from pathlib import Path
+
 import numpy as np
 import pandas as pd
 import pytest
 
+import constant_ph_utils as cph
 from tests import reference as ref
 from tests.conftest import assert_user_error, cli_args, run_cli
 from tests.outputs import find, histogram_total, read_fractions, read_series, tick_time_ns
@@ -370,6 +377,18 @@ def run_args(tmp_path, args):
     return run_cli(args, cwd=tmp_path)
 
 
+def test_table_names_with_path_characters_stop_the_run(tmp_path):
+    """
+    A residue name read from lambdareference.dat that would put its NPZ file
+    outside <dir-plot> ('../../ASPT') stops the run with a clear error, before
+    any output.
+    """
+    fx = make_fixture(tmp_path / "data", [("../../ASPT", 10, "A", 1), *basic_rows()[1:]])
+    res = run_args(tmp_path, cli_args(fx, extra=["--npz-output"]))
+    assert_user_error(res, match=r"column 'resname' .*'\.\./\.\./ASPT'")
+    assert not list(tmp_path.rglob("*.npz")) and not list((tmp_path / "out").iterdir())
+
+
 def test_bad_inputs_stop_the_run_before_loading(tmp_path):
     """Every input is checked first: nothing is loaded when one of them is wrong."""
     fx = make_fixture(tmp_path / "data", basic_rows())
@@ -404,3 +423,69 @@ def test_grid_rows_follow_the_panels_by_default(tmp_path):
     res.check()
     assert res.figures["MD1_histograms.png"].get_figheight() == pytest.approx(4.0)   # 7 panels, 5 cols
     assert res.figures["MD1_timeseries.png"].get_figheight() == pytest.approx(2.0)   # 5 panels
+
+
+# ------------------------------------------------------------ entry points ---
+
+ROOT = Path(__file__).resolve().parents[1]
+
+
+@pytest.mark.parametrize("command", [["-m", "constant_ph_utils"], [str(ROOT / "run.py")]],
+                         ids=["python -m constant_ph_utils", "run.py"])
+def test_entry_points_run_the_command_line(tmp_path, command):
+    """
+    `python -m constant_ph_utils` (with the package importable) and the
+    checkout's run.py (without installing, from any folder) run the
+    command line of cph-analysis.
+    """
+    env = {**os.environ, "PYTHONPATH": str(ROOT / "src")} if command[0] == "-m" else None
+    done = subprocess.run([sys.executable, *command, "--version"], cwd=tmp_path, env=env,
+                          capture_output=True, text=True, timeout=60)
+    assert done.returncode == 0, done.stderr
+    assert done.stdout.strip() == f"constant-ph-utils {cph.__version__}"
+
+
+def test_pyproject_command_and_version_resolve():
+    """
+    The cph-analysis entry point and the version that pyproject.toml declares
+    name real objects, so that an installed package has a working command.
+    """
+    tomllib = pytest.importorskip("tomllib")                  # Python >= 3.11
+    project = tomllib.loads((ROOT / "pyproject.toml").read_text())
+    module, _, func = project["project"]["scripts"]["cph-analysis"].partition(":")
+    assert callable(getattr(importlib.import_module(module), func))
+    module, _, name = project["tool"]["setuptools"]["dynamic"]["version"]["attr"].rpartition(".")
+    assert getattr(importlib.import_module(module), name) == cph.__version__
+
+
+def test_requirement_files_match_pyproject():
+    """
+    requirements.txt (for running from a checkout without installing) and
+    environment.yml (the conda environment) list the same requirements as
+    pyproject.toml, which pip installs with the package.
+    """
+    tomllib = pytest.importorskip("tomllib")                  # Python >= 3.11
+    project = tomllib.loads((ROOT / "pyproject.toml").read_text())["project"]
+    expected = [req.replace(" ", "") for req in project["dependencies"]]
+
+    def entries(text):
+        """The lines of a requirement file, without comments and spaces."""
+        lines = (line.split("#")[0].replace(" ", "") for line in text.splitlines())
+        return [line for line in lines if line]
+
+    assert entries((ROOT / "requirements.txt").read_text()) == expected
+
+    # environment.yml: the "- name" lines after "dependencies:", but pip (which
+    # installs the package); conda-forge's matplotlib-base is matplotlib
+    conda = [line.lstrip("-").replace("matplotlib-base", "matplotlib") for line in
+             entries((ROOT / "environment.yml").read_text().split("dependencies:", 1)[1])]
+    assert [name for name in conda if name != "pip"] == ["python" + project["requires-python"], *expected]
+
+def test_analysis_api_does_not_load_matplotlib():
+    """The analysis API imports without matplotlib; only constant_ph_utils.plotting needs it."""
+    code = ("import sys, constant_ph_utils; "
+            "assert 'matplotlib' not in sys.modules, 'matplotlib imported'; "
+            "import constant_ph_utils.plotting; assert 'matplotlib' in sys.modules")
+    done = subprocess.run([sys.executable, "-c", code], capture_output=True, text=True, timeout=60,
+                          env={**os.environ, "PYTHONPATH": str(ROOT / "src")})
+    assert done.returncode == 0, done.stderr
