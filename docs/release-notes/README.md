@@ -18,6 +18,8 @@ None yet.
 
 ### Major release
 
+0.3.0 was released on December 3rd, 2026 (tag `v0.3.0`).
+
 - [Highlights](0.3/major/highlights.md)
 - [New and improved features](0.3/major/features.md)
 - [Changes to the Python API](0.3/major/api.md)
