@@ -60,8 +60,8 @@ coincidence of shared code.
 
 | File | Role |
 |---|---|
-| [`../pyproject.toml`](../pyproject.toml) | Configures pytest (`[tool.pytest.ini_options]`): see the options below; its `test` extra installs `pytest>=8`. |
-| [`../requirements-dev.txt`](../requirements-dev.txt) | The runtime requirements plus `pytest>=8`, without installing the package. |
+| [`../pyproject.toml`](../pyproject.toml) | Configures pytest (`[tool.pytest.ini_options]`): see the options below; its `test` extra installs `pytest>=9.0.3`. |
+| [`../requirements-dev.txt`](../requirements-dev.txt) | The runtime requirements plus `pytest>=9.0.3`, without installing the package. |
 | [`__init__.py`](__init__.py) | Makes `tests` a package, so tests import helpers as `from tests.synth import …`. |
 
 The pytest options:

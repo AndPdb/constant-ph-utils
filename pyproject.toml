@@ -25,7 +25,7 @@ classifiers = [
 
 [project.optional-dependencies]
 completion = ["argcomplete"]       # shell tab-completion of the options
-test = ["pytest>=8"]
+test = ["pytest>=9.0.3"]             # 9.0.3 fixes CVE-2025-71176 (tmpdir handling)
 
 [project.scripts]
 cph-analysis = "constant_ph_utils.cli:main"
