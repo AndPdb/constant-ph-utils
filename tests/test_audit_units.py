@@ -72,7 +72,7 @@ def test_histidine_fraction_equals_reference(seed):
 def test_histidine_state_one_is_the_protonated_state():
     on, off = [0.97, 0.98], [0.02, 0.01]
     hsp = [_xvg(on), _xvg(off), _xvg(off)]          # doubly protonated (HSP/HIP)
-    tautomers = [_xvg(off), _xvg([0.97, 0.01]), _xvg([0.01, 0.97])]   # HSE then HSD
+    tautomers = [_xvg(off), _xvg([0.97, 0.01]), _xvg([0.01, 0.97])]   # CHARMM's HSE then HSD
     assert cph.calculate_histidine_fractions(hsp) == 1.0
     assert cph.calculate_histidine_fractions(tautomers) == 0.0
 

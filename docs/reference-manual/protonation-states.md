@@ -27,14 +27,16 @@ the share of protonated frames among the assigned ones.
 
 ## Histidines
 
-A histidine has three λ coordinates, one per state, in the order phbuilder
-writes them for both CHARMM (`HSPT`) and Amber (`HIPT`):
+A histidine has three λ coordinates, one per state, in the order of
+phbuilder's force-field files (`lambdagrouptypes.dat` for CHARMM,
+`amber14sb-lambdagrouptypes.dat` for Amber). State 1 is the doubly protonated
+form in both; the two neutral tautomers come in opposite orders:
 
-| State | CHARMM | Amber | Form |
-|---|---|---|---|
-| 1 | HSP | HIP | doubly protonated, charged |
-| 2 | HSE | HIE | neutral, proton on Nε |
-| 3 | HSD | HID | neutral, proton on Nδ |
+| State | CHARMM (`HSPT`) | Amber (`HIPT`) |
+|---|---|---|
+| 1 | HSP: doubly protonated, charged | HIP: doubly protonated, charged |
+| 2 | HSE: neutral, proton on Nε | HID: neutral, proton on Nδ |
+| 3 | HSD: neutral, proton on Nδ | HIE: neutral, proton on Nε |
 
 A state is **on** in a frame when its λ > 0.8. With N<sub>k</sub> the number of
 frames in which state *k* is on, the protonated fraction is

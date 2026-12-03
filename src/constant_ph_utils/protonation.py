@@ -57,8 +57,8 @@ def calculate_histidine_fractions(array_xvgs: List[np.ndarray]) -> float:
     Args:
         array_xvgs: (time, lambda) arrays of states 1..k, in state order.
             State 1 is the doubly protonated form (HSP/HIP); states 2..k are
-            the neutral tautomers, whose identity (HSD or HSE) depends on the
-            force field.
+            the neutral tautomers, in an order that depends on the force
+            field (phbuilder: HSE then HSD for CHARMM, HID then HIE for Amber).
 
     Returns:
         The protonated fraction, or NaN when no state is ever "on".
