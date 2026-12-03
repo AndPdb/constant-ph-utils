@@ -21,5 +21,13 @@ The analysis follows the constant-pH implementation papers of GROMACS:
    *J. Chem. Theory Comput.* **18**, 6134–6147 (2022),
    [doi:10.1021/acs.jctc.2c00517](https://doi.org/10.1021/acs.jctc.2c00517).
 
+Student's t distribution, for the 95 % intervals and the chain-difference
+test, is computed by SciPy:
+
+3. P. Virtanen, R. Gommers, T. E. Oliphant et al.,
+   "SciPy 1.0: fundamental algorithms for scientific computing in Python",
+   *Nat. Methods* **17**, 261–272 (2020),
+   [doi:10.1038/s41592-019-0686-2](https://doi.org/10.1038/s41592-019-0686-2).
+
 The [test suite](../../tests/README.md) checks every number the tool writes
 against a separate implementation of these rules.

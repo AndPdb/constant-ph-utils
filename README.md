@@ -55,6 +55,7 @@ Histidines (CHARMM `HSPT`, Amber `HIPT`) are analysed as one residue with three 
 - **NumPy ≥ 1.23**
 - **pandas ≥ 1.3**
 - **matplotlib ≥ 3.5**
+- **SciPy ≥ 1.8**
 - **argcomplete** (optional, for [shell tab-completion](docs/user-guide/running.md#shell-completion) of the options)
 
 ---

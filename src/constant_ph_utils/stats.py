@@ -6,7 +6,6 @@ Copyright (C) 2026  Andrea Pasquadibisceglie
 Licensed under GPL-3.0-or-later; see LICENSE for the full text.
 """
 
-import math
 import warnings
 from dataclasses import dataclass
 from typing import Sequence, Tuple
@@ -37,62 +36,27 @@ def mean_se(values) -> Tuple[float, float, int]:
     return np.mean(v), se, n
 
 
-def _betacf(a: float, b: float, x: float) -> float:
-    """Continued fraction of the incomplete beta function (modified Lentz)."""
-    tiny = 1e-300
-    qab, qap, qam = a + b, a + 1.0, a - 1.0
-    c, d = 1.0, 1.0 - qab * x / qap
-    d = 1.0 / (d if abs(d) > tiny else tiny)
-    h = d
-    for m in range(1, 300):
-        m2 = 2 * m
-        for aa in (m * (b - m) * x / ((qam + m2) * (a + m2)),
-                   -(a + m) * (qab + m) * x / ((a + m2) * (qap + m2))):
-            d = 1.0 + aa * d
-            d = 1.0 / (d if abs(d) > tiny else tiny)
-            c = 1.0 + aa / c
-            c = c if abs(c) > tiny else tiny
-            h *= d * c
-        if abs(d * c - 1.0) < 1e-15:
-            break
-    return h
-
-
-def _betainc(a: float, b: float, x: float) -> float:
-    """Regularized incomplete beta function I_x(a, b)."""
-    if x <= 0.0:
-        return 0.0
-    if x >= 1.0:
-        return 1.0
-    front = math.exp(math.lgamma(a + b) - math.lgamma(a) - math.lgamma(b)
-                     + a * math.log(x) + b * math.log1p(-x))
-    if x < (a + 1.0) / (a + b + 2.0):
-        return front * _betacf(a, b, x) / a
-    return 1.0 - front * _betacf(b, a, 1.0 - x) / b
-
-
 def t_cdf(t: float, df: float) -> float:
-    """Cumulative distribution function of Student's t with df degrees of freedom."""
-    tail = 0.5 * _betainc(df / 2.0, 0.5, df / (df + t * t))
-    return 1.0 - tail if t > 0 else tail
+    """
+    Cumulative distribution function of Student's t with df degrees of
+    freedom, computed by SciPy (``scipy.stats.t``; Virtanen et al., Nat.
+    Methods 17, 261-272, 2020).
+    """
+    from scipy.stats import t as student_t      # imported here: the package imports fast
+    return float(student_t.cdf(t, df))
 
 
 def t_quantile(q: float, df: float) -> float:
     """
     Quantile of Student's t with df >= 1 degrees of freedom, e.g.
     t_quantile(0.975, 2) = 4.303 for a 95 % interval from three replicas.
+    Computed by SciPy (``scipy.stats.t.ppf``; Virtanen et al., Nat. Methods
+    17, 261-272, 2020).
     """
     if not 0.0 < q < 1.0 or not df >= 1:
         raise ValueError(f"t_quantile needs 0 < q < 1 and df >= 1 (q={q}, df={df}).")
-    if q < 0.5:
-        return -t_quantile(1.0 - q, df)
-    lo, hi = 0.0, 2.0
-    while t_cdf(hi, df) < q:
-        lo, hi = hi, 2.0 * hi
-    while hi - lo > 1e-12 * hi:
-        mid = 0.5 * (lo + hi)
-        lo, hi = (mid, hi) if t_cdf(mid, df) < q else (lo, mid)
-    return 0.5 * (lo + hi)
+    from scipy.stats import t as student_t
+    return float(student_t.ppf(q, df))
 
 
 #: Smallest difference between chains (in protonated fraction) that is

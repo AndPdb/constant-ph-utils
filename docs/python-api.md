@@ -135,7 +135,7 @@ The thresholds are the constants `PROT_BELOW = 0.2` and `DEPROT_ABOVE = 0.8`.
 | `group_convergence(group, replicas)` | Running fraction over replicas against the time elapsed since each replica's start, up to the end of the shortest: elapsed time (ps), mean, standard error and `n` at each time. |
 | `convergence_curves(group, replicas, per_chain=False)` | The convergence curves of a group as drawn and exported: `[(None, time, mean, se, n)]`, or one `(chain, ...)` per chain. |
 | `mean_se(values)` | Mean, standard error and number of defined values. |
-| `t_quantile(q, df)`, `t_cdf(t, df)` | Quantile and distribution function of Student's t (no SciPy needed). |
+| `t_quantile(q, df)`, `t_cdf(t, df)` | Quantile and distribution function of Student's t, computed by SciPy (`scipy.stats.t`). |
 
 The chain-difference threshold is the constant `CHAIN_DIFF_MIN = 0.1`.
 

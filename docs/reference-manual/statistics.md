@@ -17,7 +17,8 @@ is undefined are left out, and *n* is the number of replicas left. Then
   x<sub>r</sub> computed with n − 1 in the denominator;
 - degrees of freedom: n − 1;
 - 95 % confidence interval: x̄ ± t(0.975, n − 1) · SE, with t the quantile of
-  Student's t distribution.
+  Student's t distribution, computed by SciPy (Virtanen et al., 2020; see the
+  [references](README.md#references)).
 
 With few replicas, t is much larger than the 1.96 of the normal
 distribution:
