@@ -19,9 +19,11 @@ requirements as `pyproject.toml`.
 The reference manual gave the same order of the neutral histidine tautomers
 for both force fields. phbuilder's force-field files order them differently:
 state 2 is HSE and state 3 HSD for CHARMM (`HSPT`), but state 2 is HID and
-state 3 HIE for Amber (`HIPT`). The table now shows both. Results do not
-change: the protonated fraction depends only on state 1, the doubly
-protonated form.
+state 3 HIE for Amber (`HIPT`). The table now shows both, and a note
+explains that phbuilder's own documentation gives the CHARMM order for Amber
+too, and that the two force fields pair the reference pKa values with
+opposite tautomers. Results do not change: the protonated fraction depends
+only on state 1, the doubly protonated form.
 
 ## Citing every version with one DOI
 

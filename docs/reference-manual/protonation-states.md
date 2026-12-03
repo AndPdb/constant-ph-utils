@@ -29,8 +29,9 @@ the share of protonated frames among the assigned ones.
 
 A histidine has three λ coordinates, one per state, in the order of
 phbuilder's force-field files (`lambdagrouptypes.dat` for CHARMM,
-`amber14sb-lambdagrouptypes.dat` for Amber). State 1 is the doubly protonated
-form in both; the two neutral tautomers come in opposite orders:
+`amber14sb-lambdagrouptypes.dat` for Amber; phbuilder 1.5). State 1 is the
+doubly protonated form in both; the two neutral tautomers come in opposite
+orders:
 
 | State | CHARMM (`HSPT`) | Amber (`HIPT`) |
 |---|---|---|
@@ -46,6 +47,22 @@ frames in which state *k* is on, the protonated fraction is
 one minus S<sup>deprot</sup><sub>macro</sub> of eq 19. Frames with no state on are not
 counted. The fraction depends only on state 1, the doubly protonated form:
 which neutral tautomer is state 2 or 3 does not change it.
+
+### phbuilder's documentation of the Amber order
+
+phbuilder 1.5's README and `ffield/README.md` give the order HSP/HIP,
+HSE/HIE, HSD/HID for both force fields. The table above follows the
+parameter files instead. Each state is defined there only by its charges, and
+in `amber14sb-lambdagrouptypes.dat` state 2 has the charges of HID (a
+hydrogen on Nδ, none on Nε) and state 3 those of HIE. The charges of every
+state equal those of the matching residue in the force field's own residue
+library (`aminoacids.rtp` for Amber, `merged.rtp` for CHARMM).
+
+Both files also give state 2 the reference pKa 6.53 and state 3 6.92. So the
+lower value goes with HSE in CHARMM but with HID in Amber, and the two force
+fields favour opposite neutral tautomers. With Amber, count HID from state 2
+and HIE from state 3 if you compute tautomer populations. The protonated
+fraction is not affected.
 
 ## Undefined fractions
 
