@@ -179,8 +179,8 @@ The columns of `protonation_convergence.csv`, plus `site_chain` after
 | `proton_se` | Standard error of the average, std / √n with n − 1 in the std (n = `n_replicas`); empty for n < 2 |
 | `n_replicas` | Number of replicas with a defined fraction |
 | `dof` | Degrees of freedom of the standard error, n − 1 (called `df` before 0.4) |
-| `ci95_low`, `ci95_high` | 95 % confidence interval, average ± t(0.975, n − 1) · SE, clipped to [0, 1] (see [Statistics](../reference-manual/statistics.md#mean-standard-error-and-95--interval)); empty for n < 2 |
-| `ci95_clipped` | `True` when clipping changed the interval (the raw one is `proton_avg` ± t · `proton_se`); empty for n < 2 |
+| `ci95_low`, `ci95_high` | 95 % confidence interval, average ± t(0.975, n − 1) · SE, clipped to [0, 1] (see [Statistics](../reference-manual/statistics.md#mean-standard-error-and-95--interval)); empty for n < 2, and when no replica of the residue changed state: the interval is then not estimable (see [Statistics](../reference-manual/statistics.md#sampling-checks)) |
+| `ci95_clipped` | `True` when clipping changed the interval (the raw one is `proton_avg` ± t · `proton_se`); empty where the interval is |
 | one column per replica, e.g. `MD1` | That replica's protonated fraction (with `--chains`, the average of its chains); empty if undefined |
 | `{X}_avg`, `{X}_se` | With `--chains`, for each chain `X`: its own average and standard error over replicas |
 | `{X}_diff` | With `--chains`: the average over replicas of chain `X` minus the average of the other chains |
@@ -210,7 +210,7 @@ chain prefix of the [residue labels](#residue-labels) when there is one
 | Key | Contents |
 |---|---|
 | `res_proton_avg`, `res_proton_se`, `n_replicas` | Average, standard error and number of replicas, as in `protonation_fractions.csv` |
-| `ci95_low`, `ci95_high`, `ci95_clipped` | The 95 % interval clipped to [0, 1], and 1.0 when clipping changed it (0.0 otherwise); all NaN for n < 2 |
+| `ci95_low`, `ci95_high`, `ci95_clipped` | The 95 % interval clipped to [0, 1], and 1.0 when clipping changed it (0.0 otherwise); all NaN for n < 2 or when the interval is not estimable |
 | `replica_values` | Each replica's fraction (the average of its chains) |
 | `values` | The fraction of each replica (rows) and chain (columns) |
 | `chains` | The chains of the columns of `values` |

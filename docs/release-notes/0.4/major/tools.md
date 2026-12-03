@@ -74,3 +74,14 @@ The convergence curves now count the elapsed time from each replica's first
 frame read, and leave a replica out at the times before its first frame. Without
 `--begin` this is the same as before, and every output is unchanged.
 
+## No interval for a residue that never changed state
+
+When no replica of a residue changed state, its fraction is 0 or 1 in each
+replica and the standard error is often 0: this means that no change was
+seen, not that the fraction is known precisely. The 95 % interval of such a
+residue is now left empty in `protonation_fractions.csv` (`ci95_low`,
+`ci95_high` and `ci95_clipped`) and NaN in the NPZ files, instead of the
+point [x̄, x̄]; its average and standard error are unchanged. This is the case
+for 38 of the 77 residues of the bundled system. See
+[Statistics](../../../reference-manual/statistics.md#mean-standard-error-and-95--interval).
+

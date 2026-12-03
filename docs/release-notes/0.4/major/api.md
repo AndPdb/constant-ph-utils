@@ -6,10 +6,11 @@
 
 ## `GroupStats.ci95_bounded` and `ci95_clipped`
 
-`GroupStats.ci95` is unchanged: the raw interval, average ± t(0.975, n − 1) · SE.
+`GroupStats.ci95` is still the raw interval, average ± t(0.975, n − 1) · SE,
+but NaN when it is not estimable (see below).
 The new property `ci95_bounded` clips it to [0, 1] (NaN stays NaN), and
 `ci95_clipped` is `True` when clipping changed it, `False` when it did not and
-`None` when the interval is undefined (n < 2). `fraction_tables` and
+`None` when the interval is undefined (n < 2, or not estimable). `fraction_tables` and
 `save_fraction_npz` write the clipped interval and the flag.
 
 ## `check_output_names`
@@ -75,4 +76,19 @@ per residue group, replicas × chains) and the constants `SOKAL_WINDOW`,
 `RELIABLE_SPAN_TAU`, `SLOW_TAIL_RATIO` and `THINNED_SPACING_PS`; all are
 importable from `constant_ph_utils`. See the
 [Python API](../../../python-api.md#sampling-sampling-inside-one-replica).
+
+## Sampling checks on `GroupStats`
+
+`group_stats` now also computes the sampling of the group in each replica
+(`sampling.group_sampling`) and attaches it as `GroupStats.sampling`;
+`fraction_stats` takes it as `sampling=`, and both take `max_unassigned=`.
+New properties use it: `ci95_estimable`, `n_eff_replicas`, `few_samples`,
+`n_eff_tau_total`, `variance_ratio`, `slow_modes`, `never_left`,
+`some_never_left`, `once_only`, `disagree_without_exchange`,
+`exit_rate_max_per_ns`, `half_diff_max`, `unassigned_share_max`,
+`high_unassigned` and `longest_dwell_share_max`, with the constants
+`FEW_SAMPLES`, `UNASSIGNED_MAX` and `SLOW_MODES_LEVEL`. Without sampling they
+are None or NaN. When no replica changed state (`never_left`), `ci95` is NaN
+and `ci95_estimable` is False; `avg` and `se` are unchanged. See
+[Sampling checks](../../../reference-manual/statistics.md#sampling-checks).
 

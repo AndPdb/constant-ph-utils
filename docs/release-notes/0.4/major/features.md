@@ -39,3 +39,20 @@ change state.
 `cph-analysis` does not write them yet: they are available from the Python
 API.
 
+## Sampling checks for each residue
+
+Three replicas give a standard error, but cannot show everything that limits
+it. Each residue is now checked from how it is sampled inside each replica:
+whether no replica ever changed state, whether the replicas sit in different
+states without exchanging, whether each replica changed state only once (a
+drifting start), whether the replicas amount to few independent samples
+(x̄(1 − x̄) / SE² of 20 or less), whether they differ more than their own
+sampling explains (a χ² test of the variance against the replicas' τ),
+and whether a replica spends more than 30 % of its frames unassigned. A
+residue pooled over chains gets its worst chain. In the bundled system: 38
+residues never changed state, Glu75 and Glu78 changed state once in every
+replica, Asp333 and Glu473 have few samples, Glu341, Glu445 and Glu473 show
+slow modes, and Glu472 is unassigned in 44 % of a replica. See
+[Sampling checks](../../../reference-manual/statistics.md#sampling-checks).
+The checks never change a fraction or its standard error.
+

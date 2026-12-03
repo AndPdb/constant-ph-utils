@@ -38,6 +38,15 @@ do not pin the fraction down. The tables flag every clipped interval
 (`ci95_clipped`), and the raw one can be rebuilt as `proton_avg` ±
 t(0.975, n − 1) · `proton_se`.
 
+**The interval is not estimable for a residue that never changed state** in
+any replica. Its fraction is then 0 or 1 in each replica, and three replicas
+that agree give a standard error of 0. That does not mean the fraction is
+known precisely: as Zuckerman (2011) puts it, "without transitions, most
+algorithms have no information about relative populations". The standard
+error is kept, but the interval is left empty (see
+[Sampling checks](#sampling-checks)). 38 of the 77 residues of the bundled
+system are in this case.
+
 Grossfield et al. (2018, §7.2) note that intervals built from a coverage factor
 can cross a physical limit, and suggest a bootstrap for such observables. With
 3 to 5 replicas a percentile bootstrap is no remedy: with three replicas its
@@ -87,6 +96,82 @@ d̄ is reported as `{X}_diff` and the flagged chains in `chains_differ`. With
 two chains, d̄ of one chain is minus d̄ of the other, so both are flagged
 together. With three replicas the test has 2 degrees of freedom and detects
 only large, consistent differences.
+
+## Sampling checks
+
+Three replicas give a standard error, but cannot show everything that limits
+it. A set of checks, built from how each residue is sampled inside each
+replica (see
+[Sampling inside one replica](protonation-states.md#sampling-inside-one-replica)),
+says when the standard error should not be trusted. None of them changes the
+average or the standard error. For a residue pooled over chains, each check
+is made for each chain on its own and the residue gets the worst. A residue
+without a flag is not shown to be well sampled: the checks can only find
+problems.
+
+| Check | Rule | What it means |
+|---|---|---|
+| `never_left` | No replica (and no chain) changed state | The fraction says only where each replica sat; the interval is not estimable (see above). |
+| `disagree_without_exchange` | `never_left`, and the replicas did not all start in the same state | The fraction is set by where each replica started. |
+| `some_never_left` | Some replicas or chains, not all, never changed state | Those replicas contribute their starting state only. |
+| `once_only` | Exactly one change of state in every replica | The site left its starting state once and never came back: discard the start with `--begin` (see [Discarding the start](#discarding-the-start)). |
+| `few_samples` | `n_eff_replicas` = x̄(1 − x̄) / SE² ≤ 20 | Too few independent samples behind the average. |
+| `slow_modes` | `variance_ratio` > χ²<sub>0.95</sub>(n − 1) / (n − 1) | The replicas differ more than their own sampling explains. |
+| `high_unassigned` | More than 30 % of a replica's frames unassigned | The site spends much time between its states. |
+
+**Exit rate.** For a residue that never changed state, the data still bound
+how often it could leave its state: with no exit in a total time T analysed
+(over replicas and chains), the rate is below −ln(0.05) / T ≈ 3 / T at 95 %,
+the "rule of three" (Hanley & Lippman-Hand, 1983). For the bundled system, T
+is 1480 ns: fewer than one exit per 490 ns.
+
+**Effective samples over replicas.** A fraction is the average of a 0/1
+state, so N independent frames would give it a variance x̄(1 − x̄) / N.
+Turning this around, `n_eff_replicas` = x̄(1 − x̄) / SE² counts how many
+independent samples the scatter of the replicas corresponds to: the effective
+sample size of Zhang, Bhatt & Zuckerman (2010, eq 3) for one run, times the n
+replicas, and the "crude estimate of the number of independent samples" of
+Grossfield & Zuckerman (2009). For 0.2, 0.4 and 0.6 it is 0.24 / (0.04 / 3) =
+18. Grossfield & Zuckerman (2009) warn that with an effective sample size of
+"∼20 or less, both the overall sampling quality and the sample-size estimate
+itself must be considered suspect", hence the flag at 20. With three
+replicas, the estimate is itself rough: 80 % of the time it lies between 0.4
+and 9.5 times the true value, so a residue with 20 true samples is flagged
+37 % of the time, and one with 10 passes 39 % of the time. It is a warning,
+not a verdict. It is undefined when the replicas agree exactly.
+
+**Slow modes.** Each replica's τ predicts how much its fraction should
+scatter: f<sub>r</sub>(1 − f<sub>r</sub>) / N<sub>eff,r</sub>, with
+N<sub>eff,r</sub> from τ. `variance_ratio` divides the observed variance s²
+of the replica fractions by the average of these predictions: about 1 when
+the replicas agree as well as their τ says, larger when something slower
+than τ separates them, such as a conformational change that each replica
+samples differently. `slow_modes` flags a ratio above
+χ²<sub>0.95</sub>(n − 1) / (n − 1), the χ² test for a variance
+(NIST/SEMATECH e-Handbook, §1.3.5.8): 3.00 for three replicas, 2.37 for
+five, so that replicas that agree with their τ are flagged 5 % of the time.
+With three replicas the test is weak: if the true ratio is ρ, it fires with
+probability exp(−3 / ρ), 74 % for ρ = 10 (replicas scattering 3.2 times more,
+in standard deviation, than τ predicts) and 35 % for ρ = 2.9 (1.7 times). Since τ
+is itself a lower bound, the prediction is a lower bound too. The ratio is
+undefined unless every replica has a τ.
+
+**Other numbers** reported for each residue: `n_eff_tau_total`, the
+independent samples the replicas' τ imply, summed (an upper bound, since τ is
+a lower bound); `half_diff_max`, the largest difference between the
+fractions of the first and second halves of a replica, given as it is,
+without a test, because a drifting half inflates its own error and would
+hide the drift; `unassigned_share_max`, the largest share of unassigned
+frames; and `longest_dwell_share_max`, the largest share of a replica spent
+in one stay. Harris & Shen (2019), who define unassigned ("mixed") frames
+with the same 0.2 and 0.8, found their share below 10 % for most residues,
+and none of their residues above 30 % "displayed converged protonation-state
+sampling".
+
+In the bundled system: 38 residues never changed state; Glu75 and Glu78
+changed state once in every replica; Asp333 and Glu473 have few samples
+(n_eff_replicas 14.6 and 6.7); Glu341, Glu445 and Glu473 show slow modes;
+and Glu472 is unassigned in 44 % of the frames of replica MD2.
 
 ## Convergence
 

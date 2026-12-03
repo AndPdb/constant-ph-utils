@@ -83,14 +83,25 @@ creates it must guard its main code with `if __name__ == "__main__":`.
 | `values` | Protonated fraction of each replica (rows) and chain (columns); NaN where undefined |
 | `replica_values` | Each replica's fraction, the average of its defined chains |
 | `avg`, `se`, `n_replicas` | Average and standard error over the `n_replicas` replicas with a defined value; `se` is NaN for fewer than 2 |
-| `dof`, `ci95` | Degrees of freedom (`n_replicas` − 1) and the 95 % interval (low, high) from Student's t, unclipped |
+| `dof`, `ci95` | Degrees of freedom (`n_replicas` − 1) and the 95 % interval (low, high) from Student's t, unclipped; NaN when not estimable |
 | `ci95_bounded`, `ci95_clipped` | The 95 % interval clipped to [0, 1], as written to the CSV and NPZ files, and whether clipping changed it (`None` when the interval is undefined) |
 | `chain_avg`, `chain_se`, `chain_n_replicas` | The same for each chain on its own |
 | `chain_diff`, `chain_flag` | Each chain's average difference from the other chains, and whether it is flagged |
 | `asymmetric` | Whether any chain is flagged |
+| `sampling`, `max_unassigned` | The `GroupSampling` of the replicas and chains (attached by `group_stats`; None from `fraction_stats` without `sampling`), and the threshold of `high_unassigned` |
+| `ci95_estimable` | False when no replica of the residue changed state (`ci95` is then NaN), None with fewer than 2 replicas |
+| `n_eff_replicas`, `few_samples` | x̄(1 − x̄) / SE², the effective samples behind the average, and whether it is at most `FEW_SAMPLES` (20) |
+| `n_eff_tau_total` | The effective samples the replicas' τ imply, summed over replicas |
+| `variance_ratio`, `slow_modes` | s² of the replica fractions over the variance their τ predicts, and whether it exceeds χ²<sub>0.95</sub>(n − 1) / (n − 1) |
+| `never_left`, `some_never_left`, `once_only`, `disagree_without_exchange` | No replica changed state; some did not; exactly one change in each; none changed but they sit in different states |
+| `exit_rate_max_per_ns` | For `never_left`: 3 / (total time analysed), the largest exit rate the data allow at 95 % |
+| `half_diff_max`, `unassigned_share_max`, `high_unassigned`, `longest_dwell_share_max` | Largest half-run difference, unassigned share (and whether it exceeds `max_unassigned`), and longest-stay share over replicas |
 
-The names before 0.4 (`mean`, `n`, `df`, `chain_mean`, `chain_n`) still work
-but warn (`FutureWarning`); they are removed in 0.5.
+The sampling checks are computed for each chain and the residue gets the
+worst; those that compare replicas are undefined with fewer than two. See
+[Sampling checks](reference-manual/statistics.md#sampling-checks). The names
+before 0.4 (`mean`, `n`, `df`, `chain_mean`, `chain_n`) still work but warn
+(`FutureWarning`); they are removed in 0.5.
 
 How these are computed is described in the
 [reference manual](reference-manual/statistics.md).
@@ -177,15 +188,17 @@ or 0.0). The constants are `SOKAL_WINDOW = 5.0`, `RELIABLE_SPAN_TAU = 50`,
 
 | Function | Description |
 |---|---|
-| `group_stats(group, replicas, min_difference=0.1)` | The `GroupStats` of a group. |
-| `fraction_stats(values, min_difference=0.1)` | The `GroupStats` of a (replicas, chains) array of fractions. |
+| `group_stats(group, replicas, min_difference=0.1, max_unassigned=0.3)` | The `GroupStats` of a group, with its sampling in each replica and chain (`group_sampling`) for the sampling checks. |
+| `fraction_stats(values, min_difference=0.1, sampling=None, max_unassigned=0.3)` | The `GroupStats` of a (replicas, chains) array of fractions; `sampling`, a `GroupSampling` of the same shape, enables the sampling checks. |
 | `group_convergence(group, replicas)` | Running fraction over replicas against the time elapsed since each replica's start (`XVGData.t0`, so the curves start at `begin_ps`), up to the end of the shortest: elapsed time (ps), average, standard error and number of replicas at each time. A replica is left out at the times before its first frame. |
 | `convergence_curves(group, replicas, per_chain=False)` | The convergence curves of a group as drawn and exported: `[(None, time, avg, se, n_replicas)]`, or one `(chain, ...)` per chain. |
 | `avg_se(values)` | Average, standard error and number of defined values. |
 | `t_quantile(q, dof)` | Quantile of Student's t with `dof` degrees of freedom, computed by SciPy (`scipy.stats.t`). |
 | `t_cdf(t, df)` | **Deprecated in 0.4, removed in 0.5.** Distribution function of Student's t; warns (`FutureWarning`) and names its replacement, `scipy.stats.t.cdf(t, df)`. |
 
-The chain-difference threshold is the constant `CHAIN_DIFF_MIN = 0.1`.
+The chain-difference threshold is the constant `CHAIN_DIFF_MIN = 0.1`; the
+sampling checks use `FEW_SAMPLES = 20`, `UNASSIGNED_MAX = 0.3` and
+`SLOW_MODES_LEVEL = 0.95`.
 
 ### `export`: output files
 

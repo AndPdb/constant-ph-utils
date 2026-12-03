@@ -66,6 +66,12 @@ With three replicas of a dimer, the standard error rests on three values and
 reported, in the `{X}_avg` and `{X}_se` columns of `protonation_fractions.csv`.
 The details are in [Statistics over replicas](../reference-manual/statistics.md).
 
+The [sampling checks](../reference-manual/statistics.md#sampling-checks) are
+made for each chain on its own, and the residue gets the worst chain: few
+effective samples or slow modes in one chain flag the residue. The interval is
+not estimable only when no chain changed state in any replica; a chain that
+never changed state while the others did is reported as `some_never_left`.
+
 ### Chain differences
 
 The average over the chains hides a real difference between them, e.g. a residue

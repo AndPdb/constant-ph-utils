@@ -1,6 +1,7 @@
 """
 Statistics over replicas, the independent samples: mean, standard error and
-Student's t interval, the chain-difference test, and the convergence curves.
+Student's t interval, the chain-difference test, the sampling checks of each
+residue, and the convergence curves.
 
 Copyright (C) 2026  Andrea Pasquadibisceglie
 Licensed under GPL-3.0-or-later; see LICENSE for the full text.
@@ -15,8 +16,11 @@ import numpy as np
 from .inputs import XVGData
 from .protonation import group_fractions, site_running_avg
 from .residues import ResidueGroup
+from .sampling import GroupSampling, group_sampling
 
-__all__ = ["avg_se", "t_cdf", "t_quantile", "CHAIN_DIFF_MIN", "GroupStats", "fraction_stats", "group_stats", "group_convergence", "convergence_curves"]
+__all__ = ["avg_se", "t_cdf", "t_quantile", "CHAIN_DIFF_MIN", "FEW_SAMPLES", "UNASSIGNED_MAX",
+           "SLOW_MODES_LEVEL", "GroupStats", "fraction_stats", "group_stats",
+           "group_convergence", "convergence_curves"]
 
 
 def avg_se(values) -> Tuple[float, float, int]:
@@ -70,6 +74,45 @@ def t_quantile(q: float, dof: float) -> float:
 #: reported as a chain asymmetry, on top of the paired t test.
 CHAIN_DIFF_MIN = 0.1
 
+#: Effective sample size over replicas at or below which a fraction rests on
+#: too few independent samples (Grossfield & Zuckerman 2009: with "∼20 or
+#: less, both the overall sampling quality and the sample-size estimate itself
+#: must be considered suspect").
+FEW_SAMPLES = 20
+
+#: Largest share of unassigned frames (λ between the cutoffs) of a residue in
+#: any replica before it is flagged. Harris & Shen (2019) define these "mixed
+#: states" with the same 0.2 and 0.8, found them below 10 % for most residues,
+#: and none of their residues above 30 % "displayed converged
+#: protonation-state sampling".
+UNASSIGNED_MAX = 0.3
+
+#: Level of the slow-modes test: the replicas scatter more than their own
+#: sampling explains with this confidence.
+SLOW_MODES_LEVEL = 0.95
+
+#: Rule of three (Hanley & Lippman-Hand 1983): no event in an exposure T
+#: bounds its rate below -ln(0.05) / T, about 3 / T, at 95 %.
+_RULE_OF_THREE = 3.0
+
+
+def _nan_max(values) -> float:
+    v = np.asarray(values, dtype=float)
+    v = v[np.isfinite(v)]
+    return float(v.max()) if v.size else float("nan")
+
+
+def _nan_min(values) -> float:
+    v = np.asarray(values, dtype=float)
+    v = v[np.isfinite(v)]
+    return float(v.min()) if v.size else float("nan")
+
+
+def _any_flag(flags) -> Optional[bool]:
+    """True if any flag is True, False if all defined ones are False, None if none is defined."""
+    defined = [f for f in flags if f is not None]
+    return any(defined) if defined else None
+
 
 @dataclass(frozen=True, eq=False)
 class GroupStats:
@@ -96,6 +139,16 @@ class GroupStats:
         warn; they are removed in 0.5.
         chain_flag: for each chain, whether chain_diff is both significant (paired
             t test over replicas, 95 %) and larger than the practical threshold.
+        sampling: how each site of the group is sampled in each replica
+            (sampling.GroupSampling), or None; group_stats attaches it. The
+            sampling checks below need it, and are None or NaN without it.
+        max_unassigned: the unassigned share above which high_unassigned is set.
+
+    Sampling checks (properties). Each is computed for each chain on its own,
+    and the residue takes the worst chain. Checks that compare replicas are
+    undefined (None or NaN) with fewer than two replicas. None of them
+    changes avg or se: they say when the standard error should not be trusted,
+    and an unflagged residue is not shown to be well sampled.
     """
     values: np.ndarray
     replica_values: np.ndarray
@@ -107,6 +160,8 @@ class GroupStats:
     chain_n_replicas: Tuple[int, ...]
     chain_diff: Tuple[float, ...]
     chain_flag: Tuple[bool, ...]
+    sampling: Optional[GroupSampling] = None
+    max_unassigned: float = UNASSIGNED_MAX
 
     @property
     def dof(self) -> int:
@@ -130,8 +185,11 @@ class GroupStats:
 
     @property
     def ci95(self) -> Tuple[float, float]:
-        """95 % confidence interval of the mean, mean +- t(0.975, n - 1) * se."""
-        if self.n_replicas < 2 or not np.isfinite(self.se):
+        """
+        95 % confidence interval of the mean, mean +- t(0.975, n - 1) * se.
+        NaN when undefined (n < 2) or not estimable (never_left).
+        """
+        if self.n_replicas < 2 or not np.isfinite(self.se) or self.never_left:
             return float("nan"), float("nan")
         half = t_quantile(0.975, self.n_replicas - 1) * self.se
         return self.avg - half, self.avg + half
@@ -156,11 +214,224 @@ class GroupStats:
         return bool(low < 0.0 or high > 1.0)
 
     @property
+    def ci95_estimable(self) -> Optional[bool]:
+        """
+        False when no replica of the residue ever changed state (never_left):
+        the replicas then carry no information on the populations, and a
+        standard error of 0 means "no change seen", not precision. None with
+        fewer than two replicas, True otherwise.
+        """
+        if self.n_replicas < 2:
+            return None
+        return not self.never_left
+
+    @property
     def asymmetric(self) -> bool:
         return any(self.chain_flag)
 
+    # ------------------------------------------------------- sampling checks ---
 
-def fraction_stats(values, min_difference: float = CHAIN_DIFF_MIN) -> GroupStats:
+    def _field(self, name: str) -> Optional[np.ndarray]:
+        """A sampling field as a (replicas, chains) array, or None without sampling."""
+        return None if self.sampling is None else self.sampling.array(name)
+
+    def _observed(self) -> Optional[np.ndarray]:
+        """(replicas, chains): the site has assigned frames in that replica."""
+        n_assigned = self._field("n_assigned")
+        return None if n_assigned is None else n_assigned > 0
+
+    def _chains(self):
+        return range(self.values.shape[1])
+
+    @property
+    def n_eff_replicas(self) -> float:
+        """
+        Effective number of independent samples behind the average,
+        x̄(1 - x̄) / se²: the binomial effective sample size of Zhang, Bhatt &
+        Zuckerman (2010, eq 3) for one run, x̄(1 - x̄) / s², times the
+        n_replicas runs, and the "crude estimate of the number of independent
+        samples" of Grossfield & Zuckerman (2009). With three replicas it is
+        itself very uncertain: 80 % of the time between 0.4 and 9.5 times the
+        true value. Smallest over the chains; NaN when the replicas agree
+        exactly (se 0, whatever its rounding) or fewer than two are defined.
+        """
+        values = []
+        for c in self._chains():
+            col = self.values[np.isfinite(self.values[:, c]), c]
+            m, se = self.chain_avg[c], self.chain_se[c]
+            spread = col.size >= 2 and col.max() > col.min()
+            values.append(m * (1.0 - m) / se ** 2 if spread else float("nan"))
+        return _nan_min(values)
+
+    @property
+    def few_samples(self) -> Optional[bool]:
+        """n_eff_replicas <= FEW_SAMPLES (20); None when it is undefined."""
+        n_eff = self.n_eff_replicas
+        return None if np.isnan(n_eff) else bool(n_eff <= FEW_SAMPLES)
+
+    @property
+    def n_eff_tau_total(self) -> float:
+        """
+        The independent samples the replicas' own autocorrelation times imply,
+        summed over the replicas (sampling.ReplicaSampling.n_eff_tau): an upper
+        bound, since τ is a lower bound. NaN unless every replica with a value
+        has a τ; smallest over the chains.
+        """
+        n_eff, observed = self._field("n_eff_tau"), self._observed()
+        if n_eff is None:
+            return float("nan")
+        totals = []
+        for c in self._chains():
+            col = n_eff[observed[:, c], c]
+            totals.append(float(col.sum()) if col.size and np.isfinite(col).all() else float("nan"))
+        return _nan_min(totals)
+
+    def _variance_ratios(self):
+        """Per chain: (s² / predicted variance, n replicas), or (NaN, n)."""
+        n_eff = self._field("n_eff_tau")
+        out = []
+        for c in self._chains():
+            defined = np.isfinite(self.values[:, c])
+            f = self.values[defined, c]
+            ratio = float("nan")
+            if n_eff is not None and f.size >= 2:
+                ne = n_eff[defined, c]
+                if np.isfinite(ne).all():
+                    predicted = float(np.mean(f * (1.0 - f) / ne))
+                    if predicted > 0:
+                        ratio = float(np.var(f, ddof=1)) / predicted
+            out.append((ratio, int(f.size)))
+        return out
+
+    @property
+    def variance_ratio(self) -> float:
+        """
+        How much more the replicas scatter than their own sampling predicts:
+        s² of the replica fractions divided by the mean over replicas of
+        f_r (1 - f_r) / N_eff,r, the binomial variance of a fraction from
+        N_eff,r = n_eff_tau independent samples. About 1 when the replicas
+        agree as well as their τ says. NaN unless every replica has a τ;
+        largest over the chains.
+        """
+        return _nan_max([r for r, _ in self._variance_ratios()])
+
+    @property
+    def slow_modes(self) -> Optional[bool]:
+        """
+        variance_ratio above χ²_0.95(n - 1) / (n - 1), 3.00 for three replicas:
+        the χ² test for a variance (NIST/SEMATECH e-Handbook of Statistical
+        Methods, §1.3.5.8), so that replicas that agree with their τ are
+        flagged 5 % of the time. The replicas then differ more than their own
+        sampling explains: a slower process is at work. With three replicas
+        the test is weak (it fires with probability exp(-3/ρ) when the true
+        ratio is ρ), so an unflagged residue is not shown to be consistent.
+        Any chain; None when no ratio is defined.
+        """
+        from scipy.stats import chi2
+        flags = [None if np.isnan(r) else bool(r > chi2.ppf(SLOW_MODES_LEVEL, n - 1) / (n - 1))
+                 for r, n in self._variance_ratios()]
+        return _any_flag(flags)
+
+    @property
+    def never_left(self) -> Optional[bool]:
+        """
+        No replica (and no chain) ever changed state. As Zuckerman (2011) puts
+        it, "without transitions, most algorithms have no information about
+        relative populations": the standard error is kept (0 when the
+        replicas agree), but the interval is not estimable. None without
+        sampling or without any assigned frame.
+        """
+        transitions, observed = self._field("transitions"), self._observed()
+        if transitions is None or not observed.any():
+            return None
+        return bool((transitions[observed] == 0).all())
+
+    @property
+    def some_never_left(self) -> Optional[bool]:
+        """Some replicas (or chains), but not all, never changed state."""
+        transitions, observed = self._field("transitions"), self._observed()
+        if transitions is None or not observed.any():
+            return None
+        return bool(not self.never_left and ((transitions == 0) & observed).any())
+
+    @property
+    def once_only(self) -> Optional[bool]:
+        """
+        Exactly one change of state in every replica: typically the start
+        drifted from its initial state and never returned (discard it with
+        --begin). Any chain.
+        """
+        transitions, observed = self._field("transitions"), self._observed()
+        if transitions is None:
+            return None
+        flags = [bool((transitions[observed[:, c], c] == 1).all()) if observed[:, c].any() else None
+                 for c in self._chains()]
+        return _any_flag(flags)
+
+    @property
+    def disagree_without_exchange(self) -> Optional[bool]:
+        """
+        No replica changed state, but the replicas do not all start in the
+        same state: the fraction is set by where each replica started. Any
+        chain; None with fewer than two replicas with assigned frames.
+        """
+        transitions, observed = self._field("transitions"), self._observed()
+        if transitions is None:
+            return None
+        start = self._field("start_state")
+        flags = []
+        for c in self._chains():
+            rows = observed[:, c]
+            if rows.sum() < 2:
+                flags.append(None)
+            else:
+                flags.append(bool((transitions[rows, c] == 0).all()
+                                  and len(set(start[rows, c])) > 1))
+        return _any_flag(flags)
+
+    @property
+    def exit_rate_max_per_ns(self) -> float:
+        """
+        When never_left: the rate of leaving the state that the data still
+        allow, 3 / T per ns, with T the total time analysed over the replicas
+        and chains with assigned frames (the rule of three, Hanley &
+        Lippman-Hand 1983: no exit in T bounds the rate below about 3 / T at
+        95 %). NaN otherwise.
+        """
+        if not self.never_left:
+            return float("nan")
+        window = self._field("window_ns")
+        total = float(window[self._observed()].sum())
+        return _RULE_OF_THREE / total if total > 0 else float("nan")
+
+    @property
+    def half_diff_max(self) -> float:
+        """Largest |fraction of the first half - of the second half| over replicas and chains."""
+        first, second = self._field("proton_first_half"), self._field("proton_second_half")
+        return float("nan") if first is None else _nan_max(np.abs(first - second))
+
+    @property
+    def unassigned_share_max(self) -> float:
+        """Largest share of unassigned frames over replicas and chains."""
+        share = self._field("unassigned_share")
+        return float("nan") if share is None else _nan_max(share)
+
+    @property
+    def high_unassigned(self) -> Optional[bool]:
+        """unassigned_share_max above max_unassigned (UNASSIGNED_MAX, 0.3)."""
+        share = self.unassigned_share_max
+        return None if np.isnan(share) else bool(share > self.max_unassigned)
+
+    @property
+    def longest_dwell_share_max(self) -> float:
+        """Largest longest-stay share over replicas and chains."""
+        dwell = self._field("longest_dwell_share")
+        return float("nan") if dwell is None else _nan_max(dwell)
+
+
+def fraction_stats(values, min_difference: float = CHAIN_DIFF_MIN,
+                   sampling: Optional[GroupSampling] = None,
+                   max_unassigned: float = UNASSIGNED_MAX) -> GroupStats:
     """
     Statistics of one residue from its fractions per replica and chain.
 
@@ -168,6 +439,9 @@ def fraction_stats(values, min_difference: float = CHAIN_DIFF_MIN) -> GroupStats
         values: (replicas, chains) array of protonated fractions (NaN where
             undefined); a 1-D array is one chain.
         min_difference: practical threshold of the chain-difference flag.
+        sampling: the GroupSampling of the same replicas and chains, for the
+            sampling checks; None leaves them undefined.
+        max_unassigned: threshold of high_unassigned.
 
     Returns:
         GroupStats. The chain-difference test pairs the chains within each
@@ -178,6 +452,9 @@ def fraction_stats(values, min_difference: float = CHAIN_DIFF_MIN) -> GroupStats
     v = np.asarray(values, dtype=float)
     v = v.reshape(len(v), -1)
     n_chains = v.shape[1]
+    if sampling is not None and (len(sampling.per_replica), len(sampling.chains)) != v.shape:
+        raise ValueError(f"sampling covers {len(sampling.per_replica)} replicas x "
+                         f"{len(sampling.chains)} chains, the values {v.shape[0]} x {v.shape[1]}.")
     with warnings.catch_warnings():
         warnings.simplefilter("ignore", RuntimeWarning)      # replicas with no defined chain
         replica_values = np.nanmean(v, axis=1)
@@ -212,13 +489,20 @@ def fraction_stats(values, min_difference: float = CHAIN_DIFF_MIN) -> GroupStats
                       chain_avg=tuple(m for m, _, _ in per_chain),
                       chain_se=tuple(s for _, s, _ in per_chain),
                       chain_n_replicas=tuple(k for _, _, k in per_chain),
-                      chain_diff=tuple(diffs), chain_flag=tuple(flags))
+                      chain_diff=tuple(diffs), chain_flag=tuple(flags),
+                      sampling=sampling, max_unassigned=max_unassigned)
 
 
 def group_stats(group: ResidueGroup, replicas: Sequence[XVGData],
-                min_difference: float = CHAIN_DIFF_MIN) -> GroupStats:
-    """Statistics of a residue group over replicas (see fraction_stats)."""
-    return fraction_stats(group_fractions(group, replicas), min_difference)
+                min_difference: float = CHAIN_DIFF_MIN,
+                max_unassigned: float = UNASSIGNED_MAX) -> GroupStats:
+    """
+    Statistics of a residue group over replicas (see fraction_stats), with its
+    sampling in each replica (sampling.group_sampling) for the sampling checks.
+    """
+    return fraction_stats(group_fractions(group, replicas), min_difference,
+                          sampling=group_sampling(group, replicas),
+                          max_unassigned=max_unassigned)
 
 
 def _elapsed(rep, time: np.ndarray) -> np.ndarray:

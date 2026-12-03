@@ -252,9 +252,9 @@ would, but inside the test process, so the figures can be inspected afterwards:
 |---|---|---|
 | [`test_harness.py`](test_harness.py) | 22 | **The tooling itself**, before anything is judged against it: see below. |
 | [`test_audit_units.py`](test_audit_units.py) | 105 | **The science at function level**, on in-memory data: see below. |
-| [`test_audit_sampling.py`](test_audit_sampling.py) | 14 | **Sampling inside one replica** (`constant_ph_utils.sampling`) at function level: see below. |
-| [`test_audit_cli.py`](test_audit_cli.py) | 31 | **End to end on synthetic systems**: see below. |
-| [`test_audit_golden.py`](test_audit_golden.py) (`slow`) | 6 | **The reference system** `reference_data/GTR1I_IF_cph6/` (GTR1/NPF2.10 at pH 6: 85 coordinates, 77 sites, three replicas of ~564, ~404 and ~512 ns every 100 ps; see [`reference_data/README.md`](reference_data/README.md)): see below. |
+| [`test_audit_sampling.py`](test_audit_sampling.py) | 25 | **Sampling inside one replica** (`constant_ph_utils.sampling`) and the sampling checks of each residue (`GroupStats`), at function level: see below. |
+| [`test_audit_cli.py`](test_audit_cli.py) | 32 | **End to end on synthetic systems**: see below. |
+| [`test_audit_golden.py`](test_audit_golden.py) (`slow`) | 7 | **The reference system** `reference_data/GTR1I_IF_cph6/` (GTR1/NPF2.10 at pH 6: 85 coordinates, 77 sites, three replicas of ~564, ~404 and ~512 ns every 100 ps; see [`reference_data/README.md`](reference_data/README.md)): see below. |
 | [`test_findings_loading.py`](test_findings_loading.py) | 8 | **Regression tests** for the input-reading bugs F02–F07 and F53, all fixed (they started as `known_bug` specs: see [Known bugs](#known-bugs)). |
 | [`test_findings_multichain.py`](test_findings_multichain.py) | 12 | **Regression tests** for the multi-chain bugs F09–F16, F20, F32 and C01, all fixed. |
 | [`test_findings_histidine_stats.py`](test_findings_histidine_stats.py) | 5 | **Regression tests** for the histidine and statistics bugs F17–F19 and F25, all fixed. |
@@ -336,7 +336,18 @@ would, but inside the test process, so the figures can be inspected afterwards:
   direct definitions of the reference;
 - every field equal to the reference on three synthetic replicas with memory
   (`markov_tau`) and unassigned frames at 2 ps;
-- `group_sampling` as replicas × chains, with None as NaN and flags as 1/0.
+- `group_sampling` as replicas × chains, with None as NaN and flags as 1/0;
+- the sampling checks of a residue: `n_eff_replicas` (18 for 0.2, 0.4, 0.6,
+  flagged; 72 for 0.3, 0.4, 0.5; undefined for identical values or one
+  replica; the smaller of two chains); `slow_modes` on either side of the
+  hand-computed χ² thresholds (2.9957 at n = 3, 2.3719 at n = 5), undefined
+  when a replica has no τ, the worst of two chains; `never_left` keeping SE 0
+  with the interval undefined and the exit rate 3 / T; replicas that disagree
+  without exchange, some replicas or one chain that never left, one change in
+  every replica, a replica without assigned frames ignored; the largest
+  half difference, unassigned share (and its limit) and stay; one replica or
+  no sampling leaving the checks undefined; `group_stats` attaching the
+  sampling.
 
 **`test_audit_cli.py`** checks that:
 - all outputs are written, the bar charts with their y axis labelled
@@ -374,6 +385,8 @@ would, but inside the test process, so the figures can be inspected afterwards:
   option has no effect without `--chains`;
 - a phbuilder 1.5 system (files `lambda-coord-N.xvg`, `_` chain, `BUF` row)
   gives the exact fractions;
+- a residue protonated in every frame of every replica keeps SE 0, but its
+  interval is left empty in the CSV and NaN in the NPZ file;
 - bad inputs (missing replica folders or table, a replica given twice,
   `--threads 0`) stop the run before any data is loaded;
 - a replica folder named like a CSV column (`n_replicas`) or a pooled chain `proton`
@@ -389,8 +402,9 @@ would, but inside the test process, so the figures can be inspected afterwards:
 
 **`test_audit_golden.py`** runs the CLI on the reference system and checks that
 fractions, SE, running averages and convergence equal the reference computed from
-the raw XVG files, for every site; and that every field of the sampling of
-every site in every replica equals the reference.
+the raw XVG files, for every site; that every field of the sampling of
+every site in every replica equals the reference; and that the intervals are
+empty for exactly the 38 residues that never change state in any replica.
 
 ## Known bugs
 

@@ -6,7 +6,7 @@ uncertainties.
 | Page | Contents |
 |---|---|
 | [Protonation states](protonation-states.md) | How each frame is classified, for single-site residues and histidines; the protonated fraction of a replica and its running fraction; how a site is sampled inside one replica. |
-| [Statistics over replicas](statistics.md) | Mean, standard error, degrees of freedom and 95 % interval over replicas; chains of a homomer; the chain-difference test; the convergence curves; discarding the start of each replica. |
+| [Statistics over replicas](statistics.md) | Mean, standard error, degrees of freedom and 95 % interval over replicas; chains of a homomer; the chain-difference test; the sampling checks; the convergence curves; discarding the start of each replica. |
 
 ## References
 
@@ -79,6 +79,34 @@ and draws on the λ-dynamics literature for what it can and cannot show:
     [doi:10.1021/acs.jcim.8b00227](https://doi.org/10.1021/acs.jcim.8b00227).
 
 The statistical inefficiency 2τ is that of Chodera (2016), reference 4.
+
+The sampling checks of each residue over replicas follow:
+
+12. X. Zhang, D. Bhatt and D. M. Zuckerman,
+    "Automated Sampling Assessment for Molecular Simulations Using the
+    Effective Sample Size",
+    *J. Chem. Theory Comput.* **6**, 3048–3057 (2010),
+    [doi:10.1021/ct1002384](https://doi.org/10.1021/ct1002384).
+13. A. Grossfield and D. M. Zuckerman,
+    "Quantifying Uncertainty and Sampling Quality in Biomolecular
+    Simulations",
+    *Annu. Rep. Comput. Chem.* **5**, 23–48 (2009),
+    [doi:10.1016/S1574-1400(09)00502-7](https://doi.org/10.1016/S1574-1400(09)00502-7).
+14. J. A. Hanley and A. Lippman-Hand,
+    "If Nothing Goes Wrong, Is Everything All Right? Interpreting Zero
+    Numerators",
+    *JAMA* **249**, 1743–1745 (1983),
+    [doi:10.1001/jama.1983.03330370053031](https://doi.org/10.1001/jama.1983.03330370053031).
+15. R. C. Harris and J. Shen,
+    "GPU-Accelerated Implementation of Continuous Constant pH Molecular
+    Dynamics in Amber: pKa Predictions with Single-pH Simulations",
+    *J. Chem. Inf. Model.* **59**, 4821–4832 (2019),
+    [doi:10.1021/acs.jcim.9b00754](https://doi.org/10.1021/acs.jcim.9b00754).
+16. NIST/SEMATECH e-Handbook of Statistical Methods, §1.3.5.8, "Chi-Square
+    Test for the Variance",
+    <https://www.itl.nist.gov/div898/handbook/eda/section3/eda358.htm>.
+
+and Zuckerman (2011), reference 5.
 
 The [test suite](../../tests/README.md) checks every number the tool writes
 against a separate implementation of these rules.

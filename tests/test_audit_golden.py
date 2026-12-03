@@ -6,6 +6,7 @@ independent reference implementation computed from the raw XVG files.
 """
 
 import numpy as np
+import pandas as pd
 import pytest
 
 import constant_ph_utils as cph
@@ -98,4 +99,26 @@ def test_sampling_matches_the_reference():
             titrating += got.transitions > 0
             unreliable += got.tau_reliable is False
     assert titrating and unreliable                     # both cases occur in the bundled data
+
+
+def test_intervals_are_empty_exactly_where_no_replica_changed_state(golden):
+    """
+    The 95 % interval is not estimable, and left empty, for exactly the
+    residues whose state never changes in any replica (from the reference's
+    own frame states); every other interval is written.
+    """
+    table = ref.read_table(SYSTEM / "lambdareference.dat")
+    lam = {rep: {row["coord"]: ref.read_xvg(folder / row["file"])[:, 1] for row in table}
+           for rep, folder in REPLICAS.items()}
+    rows = pd.read_csv(golden.cwd / "out/csv/protonation_fractions.csv")
+    stuck = 0
+    for site in ref.sites(table):
+        changed = False
+        for rep in REPLICAS:
+            states = [s for s in ref.states(site, lam[rep]) if s >= 0]
+            changed |= any(a != b for a, b in zip(states, states[1:]))
+        row = rows[(rows.resname == site["resname"]) & (rows.resid == site["resid"])].iloc[0]
+        assert row[["ci95_low", "ci95_high"]].isna().all() == (not changed), site["resid"]
+        stuck += not changed
+    assert stuck == 38
 

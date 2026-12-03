@@ -391,6 +391,29 @@ def test_bad_begin_stops_the_run_before_loading(tmp_path):
     assert "Loading XVG data" not in res.output
 
 
+# ----------------------------------------------------- not estimable ---
+
+def test_interval_of_a_residue_that_never_changed_state_is_empty(tmp_path):
+    """
+    Asp10 is protonated in every frame of every replica: its standard error
+    is 0, but with no change of state the replicas say nothing about its
+    populations, so its 95 % interval is left empty (CSV and NPZ), not
+    [1, 1]. The other residues keep theirs.
+    """
+    fx = make_fixture(tmp_path / "data", basic_rows(), seed=24,
+                      frac=lambda s, chain, r: 1.0 if s == 0 else 0.2 + 0.15 * s + 0.03 * r)
+    res = run_args(tmp_path, cli_args(fx, extra=["--npz-output"]))
+    res.check()
+    table = pd.read_csv(res.cwd / "out/csv/protonation_fractions.csv")
+    stuck = table[table.resid == 10].iloc[0]
+    assert (stuck.proton_avg, stuck.proton_se, stuck.n_replicas) == (1.0, 0.0, 3)
+    assert stuck[["ci95_low", "ci95_high", "ci95_clipped"]].isna().all()
+    others = table[table.resid != 10]
+    assert others[["ci95_low", "ci95_high", "ci95_clipped"]].notna().all().all()
+    npz = np.load(res.cwd / "out/npz_proton_fraction/ASPT_10_protonation_fraction.npz")
+    assert np.isnan([npz["ci95_low"], npz["ci95_high"], npz["ci95_clipped"]]).all()
+
+
 # ------------------------------------------------- per-chain plots (--chain-plots) ---
 
 def build_chain_plots(base):

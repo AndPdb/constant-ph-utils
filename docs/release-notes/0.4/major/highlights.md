@@ -12,3 +12,8 @@ with more detail on the pages linked from the
   state; every figure, table and statistic uses the rest.
 - **95 % intervals stay within [0, 1].** The intervals are clipped to the
   range of a fraction, with a column that says where clipping changed them.
+- **Sampling checks for each residue.** Each residue is checked for
+  replicas that never changed state (its interval is then left empty, not
+  [x̄, x̄]), a drifting start, few independent samples, replicas that differ
+  more than their own sampling explains, and many unassigned frames.
+

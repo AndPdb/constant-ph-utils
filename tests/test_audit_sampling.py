@@ -3,6 +3,8 @@ How each site is sampled inside one replica (constant_ph_utils.sampling), at
 function level: hand-worked cases of every count, the autocorrelation time
 against series whose τ is known exactly, and every field against the
 independent reference (tests/reference.py) on synthetic replicas with memory.
+Then the sampling checks of a residue over replicas (GroupStats), on
+hand-built cases and against hand-computed thresholds.
 """
 
 import math
@@ -279,3 +281,164 @@ def test_group_sampling_is_replicas_by_chains():
     assert set(np.unique(gs.array("tau_reliable"))) <= {0.0, 1.0}
     with pytest.raises(ValueError, match="no field 'tau'"):
         gs.array("tau")
+
+
+# ------------------------------------- sampling checks of a residue (GroupStats) ---
+
+def replica(**fields):
+    """A ReplicaSampling of a site that changes state often, with ``fields`` replaced."""
+    base = dict(n_frames=1000, n_assigned=1000, unassigned_share=0.0, dt_ps=100.0,
+                window_ns=100.0, start_state=1, transitions=10, transitions_100ps=10,
+                tautomer_transitions=None, time_protonated_ns=50.0, time_deprotonated_ns=50.0,
+                longest_dwell_share=0.1, proton_first_half=0.5, proton_second_half=0.5,
+                tau_ns=1.0, n_eff_tau=100.0, tau_reliable=True)
+    base.update(fields)
+    return cph.ReplicaSampling(**base)
+
+
+def stats_of(values, rows, chains=("A",), **kw):
+    """fraction_stats of ``values`` with sampling[r][c] = replica(**rows[r][c])."""
+    sampling = cph.GroupSampling(chains=tuple(chains),
+                                 per_replica=tuple(tuple(replica(**c) for c in r) for r in rows))
+    return cph.fraction_stats(values, sampling=sampling, **kw)
+
+
+def test_effective_samples_from_the_replicas():
+    """
+    Zhang et al. (2010, eq 3) times the replicas: x̄(1 - x̄) / SE², with
+    SE² = s² / n. 0.2, 0.4, 0.6: 0.24 / (0.04 / 3) = 18, flagged (<= 20);
+    0.3, 0.4, 0.5: 72. Identical values (SE 0) or one replica: undefined.
+    Two chains: the smaller.
+    """
+    s = cph.fraction_stats([0.2, 0.4, 0.6])
+    assert (s.n_eff_replicas, s.few_samples) == (pytest.approx(18.0), True)
+    s = cph.fraction_stats([0.3, 0.4, 0.5])
+    assert (s.n_eff_replicas, s.few_samples) == (pytest.approx(72.0), False)
+    for values in ([0.4, 0.4, 0.4], [0.4]):
+        s = cph.fraction_stats(values)
+        assert math.isnan(s.n_eff_replicas) and s.few_samples is None
+    s = cph.fraction_stats([[0.2, 0.3], [0.4, 0.4], [0.6, 0.5]])
+    assert s.n_eff_replicas == pytest.approx(18.0)
+
+
+@pytest.mark.parametrize("ratio, n, flagged", [
+    (2.9, 3, False), (3.1, 3, True),        # χ²_0.95(2) / 2 = -ln 0.05 = 2.9957
+    (2.36, 5, False), (2.38, 5, True),      # χ²_0.95(4) / 4 = 9.4877 / 4 = 2.3719
+])
+def test_slow_modes_threshold(ratio, n, flagged):
+    """
+    variance_ratio = s² / mean(f (1 - f) / N_eff): built here with equal N_eff
+    to give the ratio wanted, on either side of the χ² threshold, checked
+    against hand values (the χ² quantile with 2 degrees of freedom is
+    -2 ln 0.05; with 4, the table value 9.4877).
+    """
+    f = np.linspace(0.4, 0.6, 3) if n == 3 else np.linspace(0.3, 0.7, 5)
+    n_eff = ratio * np.mean(f * (1 - f)) / np.var(f, ddof=1)
+    s = stats_of(f, [[dict(n_eff_tau=n_eff)] for _ in f])
+    assert s.variance_ratio == pytest.approx(ratio, rel=1e-12)
+    assert s.slow_modes is flagged
+    threshold = -math.log(0.05) if n == 3 else 9.4877 / 4
+    assert (ratio > threshold) is flagged
+
+
+def test_slow_modes_needs_every_replica_and_takes_the_worst_chain():
+    """
+    Undefined when a replica has no τ. With two chains, the larger ratio: A
+    agrees with its τ (ratio 1), B scatters ten times more.
+    """
+    f = np.array([0.4, 0.5, 0.6])
+    one = np.mean(f * (1 - f)) / np.var(f, ddof=1)               # N_eff giving ratio 1
+    s = stats_of(f, [[dict(n_eff_tau=one)], [dict(n_eff_tau=float("nan"))], [dict(n_eff_tau=one)]])
+    assert math.isnan(s.variance_ratio) and s.slow_modes is None
+    s = stats_of(np.column_stack([f, f]), [[dict(n_eff_tau=one), dict(n_eff_tau=10 * one)]] * 3,
+                 chains=("A", "B"))
+    assert s.variance_ratio == pytest.approx(10.0) and s.slow_modes is True
+
+
+def test_never_left_keeps_se_0_but_the_interval_is_not_estimable():
+    """
+    No replica changed state: SE 0 is kept, but the interval is undefined,
+    not [1, 1]; the exit rate is bounded by 3 / T, T the 300 ns analysed.
+    """
+    s = stats_of([1.0, 1.0, 1.0], [[dict(transitions=0, start_state=1)]] * 3)
+    assert (s.avg, s.se, s.never_left, s.some_never_left) == (1.0, 0.0, True, False)
+    assert all(math.isnan(x) for x in s.ci95 + s.ci95_bounded)
+    assert (s.ci95_clipped, s.ci95_estimable) == (None, False)
+    assert s.exit_rate_max_per_ns == pytest.approx(3 / 300)
+    assert s.disagree_without_exchange is False
+
+    s = stats_of([1.0, 0.0, 1.0], [[dict(transitions=0, start_state=st)] for st in (1, 0, 1)])
+    assert (s.never_left, s.disagree_without_exchange, s.ci95_estimable) == (True, True, False)
+
+
+def test_replicas_and_chains_that_never_left():
+    """
+    Some replicas without a change: some_never_left, and the interval stays.
+    Exactly one change in every replica: once_only. A replica with no assigned
+    frame does not count. Two chains: never_left only if no chain changed.
+    """
+    s = stats_of([1.0, 0.6, 0.5], [[dict(transitions=t)] for t in (0, 3, 5)])
+    assert (s.never_left, s.some_never_left, s.once_only, s.ci95_estimable) == (False, True, False, True)
+    assert np.isfinite(s.ci95).all() and math.isnan(s.exit_rate_max_per_ns)
+    s = stats_of([0.99, 0.98, 0.99], [[dict(transitions=1)]] * 3)
+    assert s.once_only is True
+    s = stats_of([0.99, np.nan, 0.98], [[dict(transitions=1)], [dict(transitions=0, n_assigned=0)],
+                                        [dict(transitions=1)]])
+    assert (s.once_only, s.some_never_left) == (True, False)
+    s = stats_of([[1.0, 0.5], [1.0, 0.6], [1.0, 0.4]], [[dict(transitions=0), dict(transitions=9)]] * 3,
+                 chains=("A", "B"))
+    assert (s.never_left, s.some_never_left) == (False, True)
+
+
+def test_largest_half_difference_unassigned_share_and_stay():
+    """The largest values over replicas; high_unassigned above 0.3, or the limit given."""
+    rows = [[dict(proton_first_half=0.2, proton_second_half=0.5, unassigned_share=0.1,
+                  longest_dwell_share=0.2)],
+            [dict(proton_first_half=0.4, proton_second_half=0.4, unassigned_share=0.35,
+                  longest_dwell_share=0.6)],
+            [dict(proton_first_half=0.9, proton_second_half=0.1, unassigned_share=0.2,
+                  longest_dwell_share=0.3)]]
+    s = stats_of([0.35, 0.4, 0.5], rows)
+    assert (s.half_diff_max, s.unassigned_share_max, s.longest_dwell_share_max) == \
+        (pytest.approx(0.8), 0.35, 0.6)
+    assert s.high_unassigned is True
+    assert stats_of([0.35, 0.4, 0.5], rows, max_unassigned=0.4).high_unassigned is False
+
+
+def test_checks_with_one_replica_or_without_sampling():
+    """
+    One replica: the checks that compare replicas are undefined, those of
+    each replica are not. Without sampling: every check undefined, and the
+    interval is as before.
+    """
+    s = stats_of([0.5], [[dict()]])
+    assert math.isnan(s.n_eff_replicas) and math.isnan(s.variance_ratio)
+    assert (s.few_samples, s.slow_modes, s.disagree_without_exchange, s.ci95_estimable) == \
+        (None, None, None, None)
+    assert (s.never_left, s.once_only, s.high_unassigned) == (False, False, False)
+
+    s = cph.fraction_stats([0.2, 0.4, 0.6])
+    assert s.sampling is None and s.ci95_estimable is True and np.isfinite(s.ci95).all()
+    for name in ("never_left", "some_never_left", "once_only", "disagree_without_exchange",
+                 "slow_modes", "high_unassigned"):
+        assert getattr(s, name) is None, name
+    for name in ("n_eff_tau_total", "variance_ratio", "exit_rate_max_per_ns", "half_diff_max",
+                 "unassigned_share_max", "longest_dwell_share_max"):
+        assert math.isnan(getattr(s, name)), name
+    with pytest.raises(ValueError, match="sampling covers 1 replicas"):
+        stats_of([0.2, 0.4, 0.6], [[dict()]])
+
+
+def test_group_stats_attaches_the_sampling():
+    """group_stats computes the sampling of each replica; n_eff_tau_total sums it."""
+    data = generate(basic_rows(), n_frames=2000, markov_tau=10.0, seed=23)
+    sites = cph.build_sites(_as_table(table_rows(data.rows)))
+    replicas = [{c: np.column_stack([data.time[r], lam]) for c, lam in data.lam[r].items()}
+                for r in data.replicas]
+    group = cph.build_groups(sites)[1]
+    s = cph.group_stats(group, replicas)
+    expected = [cph.replica_sampling(group.sites[0], rep) for rep in replicas]
+    assert [x.transitions for x in expected] == list(s.sampling.array("transitions")[:, 0])
+    assert s.n_eff_tau_total == pytest.approx(sum(x.n_eff_tau for x in expected), rel=1e-12)
+    assert s.never_left is False and s.ci95_estimable is True
+
