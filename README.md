@@ -1,5 +1,5 @@
 # constant-ph-utils
-[![DOI](https://zenodo.org/badge/DOI/10.5281/zenodo.22145295.svg)](https://doi.org/10.5281/zenodo.22145295)
+[![DOI](https://zenodo.org/badge/DOI/10.5281/zenodo.22145294.svg)](https://doi.org/10.5281/zenodo.22145294)
 [![Tests](https://github.com/AndPdb/constant-ph-utils/actions/workflows/tests.yml/badge.svg)](https://github.com/AndPdb/constant-ph-utils/actions/workflows/tests.yml)
 
 Analysis and plotting toolkit for **GROMACS constant-pH molecular dynamics** simulations.  
