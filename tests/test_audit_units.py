@@ -372,6 +372,19 @@ def test_t_quantile(df):
     assert cph.t_quantile(0.975, 1e6) == pytest.approx(1.959964, abs=1e-5)
 
 
+def test_t_cdf_is_deprecated_but_still_correct():
+    """
+    t_cdf warns (FutureWarning, shown by default) naming scipy.stats.t.cdf, at
+    the caller's line, and still returns Student's t distribution function:
+    the closed form for 2 degrees of freedom, 1/2 + t / (2 sqrt(2 + t^2)).
+    """
+    t = 1.7
+    with pytest.warns(FutureWarning, match=r"scipy\.stats\.t\.cdf") as caught:
+        value = cph.t_cdf(t, 2)
+    assert caught[0].filename == __file__
+    assert value == pytest.approx(0.5 + t / (2 * math.sqrt(2 + t * t)), rel=1e-12)
+
+
 def test_replicas_are_the_samples_and_chains_are_averaged():
     values = {"MD1": {"A": 0.2, "B": 0.4}, "MD2": {"A": 0.6, "B": 0.8}, "MD3": {"A": 0.3, "B": 0.5}}
     s = cph.fraction_stats([[0.2, 0.4], [0.6, 0.8], [0.3, 0.5]])

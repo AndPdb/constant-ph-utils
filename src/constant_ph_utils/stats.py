@@ -41,7 +41,13 @@ def t_cdf(t: float, df: float) -> float:
     Cumulative distribution function of Student's t with df degrees of
     freedom, computed by SciPy (``scipy.stats.t``; Virtanen et al., Nat.
     Methods 17, 261-272, 2020).
+
+    Deprecated in 0.4 and removed in 0.5: the package no longer uses it, since
+    SciPy gives the quantile directly. Use ``scipy.stats.t.cdf(t, df)``. Every
+    call warns (FutureWarning, shown by default, at the caller's line).
     """
+    warnings.warn("constant_ph_utils.t_cdf is deprecated and will be removed in 0.5; "
+                  "use scipy.stats.t.cdf(t, df).", FutureWarning, stacklevel=2)
     from scipy.stats import t as student_t      # imported here: the package imports fast
     return float(student_t.cdf(t, df))
 

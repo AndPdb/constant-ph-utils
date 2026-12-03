@@ -21,6 +21,7 @@ None yet.
 0.4.0 has not been released yet.
 
 - [Bugs fixed](0.4/major/bugs-fixed.md)
+- [Deprecated functionality](0.4/major/deprecated-functionality.md)
 - [Portability](0.4/major/portability.md)
 
 ## constant-ph-utils 0.3 series
