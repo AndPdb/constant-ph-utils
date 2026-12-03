@@ -8,7 +8,7 @@ Licensed under GPL-3.0-or-later; see LICENSE for the full text.
 
 import warnings
 from dataclasses import dataclass
-from typing import Sequence, Tuple
+from typing import Optional, Sequence, Tuple
 
 import numpy as np
 
@@ -85,6 +85,8 @@ class GroupStats:
         replica_values: each replica's fraction, the mean of its defined chains.
         mean, se, n: mean and standard error over the n replicas with a defined
             value; se is NaN when n < 2. The degrees of freedom are n - 1.
+            Properties: df, ci95 (mean +- t(0.975, n - 1) se), ci95_bounded
+            (clipped to [0, 1]) and ci95_clipped.
         chain_mean, chain_se, chain_n: the same for each chain on its own.
         chain_diff: for each chain, the mean over replicas of its fraction minus
             the mean of the other chains (NaN with a single chain).
@@ -114,6 +116,25 @@ class GroupStats:
             return float("nan"), float("nan")
         half = t_quantile(0.975, self.n - 1) * self.se
         return self.mean - half, self.mean + half
+
+    @property
+    def ci95_bounded(self) -> Tuple[float, float]:
+        """
+        The 95 % interval clipped to [0, 1], the range of a fraction. The true
+        fraction lies in [0, 1], so clipping can never exclude it: the coverage
+        stays 95 % and only impossible values are removed. NaN where ci95 is
+        undefined.
+        """
+        low, high = self.ci95
+        return float(np.clip(low, 0.0, 1.0)), float(np.clip(high, 0.0, 1.0))
+
+    @property
+    def ci95_clipped(self) -> Optional[bool]:
+        """Whether ci95 reaches below 0 or above 1 (ci95_bounded then differs); None if undefined."""
+        low, high = self.ci95
+        if not (np.isfinite(low) and np.isfinite(high)):
+            return None
+        return bool(low < 0.0 or high > 1.0)
 
     @property
     def asymmetric(self) -> bool:

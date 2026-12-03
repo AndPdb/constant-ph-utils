@@ -37,7 +37,7 @@ def report_statistics(groups, stats, replicas, labels):
     print("Statistics: protonated fraction of each replica"
           + (" (the mean of its chains)" if pooled else "")
           + f"; mean ± SE over the {n_rep} replicas, weighted equally, with n - 1 "
-          f"degrees of freedom; 95 % intervals use Student's t.", flush=True)
+          f"degrees of freedom; 95 % intervals use Student's t, clipped to [0, 1].", flush=True)
     if n_rep < 2:
         print("Warning: with a single replica (n = 1) the standard errors are "
               "undefined: error bars and convergence bands are left out. Run "

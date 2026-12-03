@@ -24,11 +24,11 @@ in file names and in the CSV columns:
 
 A name must not equal a column of `protonation_fractions.csv` (`chain`,
 `resname`, `resid`, `prot_avg`, `prot_se`, `n`, `df`, `ci95_low`, `ci95_high`,
-`chains_differ`, or `X_avg`, `X_se`, `X_diff` of a pooled chain X), or of the
-convergence tables (`sample_chain`, `frame`, `time_ps`, `prot_mean`): its
-column would overwrite that one. With `--csv-output`, a Publication run stops
-before loading and asks you to rename the folder. For the same reason a chain
-called `prot` cannot be pooled with `--chains`.
+`ci95_clipped`, `chains_differ`, or `X_avg`, `X_se`, `X_diff` of a pooled
+chain X), or of the convergence tables (`sample_chain`, `frame`, `time_ps`,
+`prot_mean`): its column would overwrite that one. With `--csv-output`, a
+Publication run stops before loading and asks you to rename the folder. For
+the same reason a chain called `prot` cannot be pooled with `--chains`.
 
 Below, `{MD}` is a replica's name and `{prefix}` joins the names of all
 replicas, e.g. `MD1-MD2-MD3`.
@@ -177,7 +177,8 @@ The columns of `protonation_convergence.csv`, plus `sample_chain` after
 | `prot_se` | Standard error of the mean, std / √n with n − 1 in the std; empty for n < 2 |
 | `n` | Number of replicas with a defined fraction |
 | `df` | Degrees of freedom of the standard error, n − 1 |
-| `ci95_low`, `ci95_high` | 95 % confidence interval, mean ± t(0.975, n − 1) · SE; not clipped to [0, 1]; empty for n < 2 |
+| `ci95_low`, `ci95_high` | 95 % confidence interval, mean ± t(0.975, n − 1) · SE, clipped to [0, 1] (see [Statistics](../reference-manual/statistics.md#mean-standard-error-and-95--interval)); empty for n < 2 |
+| `ci95_clipped` | `True` when clipping changed the interval (the raw one is `prot_avg` ± t · `prot_se`); empty for n < 2 |
 | one column per replica, e.g. `MD1` | That replica's protonated fraction (with `--chains`, the mean of its chains); empty if undefined |
 | `{X}_avg`, `{X}_se` | With `--chains`, for each chain `X`: its own mean and standard error over replicas |
 | `{X}_diff` | With `--chains`: the mean over replicas of chain `X` minus the mean of the other chains |
@@ -207,6 +208,7 @@ chain prefix of the [residue labels](#residue-labels) when there is one
 | Key | Contents |
 |---|---|
 | `res_prot_avg`, `res_prot_se`, `n` | Mean, standard error and number of replicas, as in `protonation_fractions.csv` |
+| `ci95_low`, `ci95_high`, `ci95_clipped` | The 95 % interval clipped to [0, 1], and 1.0 when clipping changed it (0.0 otherwise); all NaN for n < 2 |
 | `replica_values` | Each replica's fraction (the mean of its chains) |
 | `values` | The fraction of each replica (rows) and chain (columns) |
 | `chains` | The chains of the columns of `values` |

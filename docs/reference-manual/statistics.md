@@ -27,9 +27,25 @@ distribution:
 |---|---|---|---|---|---|---|
 | t(0.975, n − 1) | 12.71 | 4.30 | 3.18 | 2.78 | 2.26 | 2.05 |
 
-The interval is not clipped to [0, 1]. With a single replica there are no
-degrees of freedom: the standard error and the interval are undefined, and the
-run says so.
+**The interval is clipped to [0, 1]**, the range of a fraction. With few
+replicas x̄ ± t · SE often reaches below 0 or above 1: with three replicas
+0.948, 0.296 and 0.594 (Glu473 of the bundled system) it is [−0.20, 1.42].
+Values outside [0, 1] are impossible, and cutting them off cannot exclude the
+true fraction, which lies in [0, 1]: if it is inside the raw interval, it is
+inside the clipped one. So the clipped interval keeps the 95 % coverage and
+only drops impossible values. A clipped [0, 1] says plainly that the replicas
+do not pin the fraction down. The tables flag every clipped interval
+(`ci95_clipped`), and the raw one can be rebuilt as `prot_avg` ±
+t(0.975, n − 1) · `prot_se`.
+
+Grossfield et al. (2018, §7.2) note that intervals built from a coverage factor
+can cross a physical limit, and suggest a bootstrap for such observables. With
+3 to 5 replicas a percentile bootstrap is no remedy: with three replicas its
+95 % interval is just the lowest to the highest replica value, which contains
+the true mean only about three times in four.
+
+With a single replica there are no degrees of freedom: the standard error and
+the interval are undefined, and the run says so.
 
 **Replicas are weighted equally**, whatever their length: each counts once,
 and SE = s / √n is the standard error that matches these weights. When the

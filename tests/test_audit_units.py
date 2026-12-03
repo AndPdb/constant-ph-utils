@@ -392,9 +392,56 @@ def test_replicas_are_the_samples_and_chains_are_averaged():
     assert (s.mean, s.se, s.n, s.df) == (pytest.approx(mean), pytest.approx(se), 3, 2)
     np.testing.assert_allclose(s.replica_values, reps)
     half = ref.t975(2) * se
-    assert s.ci95 == (pytest.approx(mean - half), pytest.approx(mean + half))
+    assert s.ci95 == (pytest.approx(mean - half), pytest.approx(mean + half))     # raw: -0.05 ... 0.98
+    assert s.ci95_bounded == (0.0, pytest.approx(mean + half)) and s.ci95_clipped is True
     assert s.chain_mean == (pytest.approx(11 / 30), pytest.approx(17 / 30))
     assert s.chain_n == (3, 3)
+
+
+@pytest.mark.parametrize("values, clipped", [
+    ([0.0, 0.0, 0.03], True),       # below 0
+    ([1.0, 1.0, 0.97], True),       # above 1
+    ([0.0, 0.5, 1.0], True),        # both sides: [0, 1]
+    ([0.4, 0.5, 0.6], False),       # inside
+    ([1.0, 1.0, 1.0], False),       # SE 0: the interval is the point 1, not beyond it
+])
+def test_interval_clipped_to_fraction_range(values, clipped):
+    """
+    ci95 stays mean +- t(0.975, 2) SE; ci95_bounded clips it to [0, 1], which
+    cannot exclude a true fraction, and ci95_clipped says whether it changed.
+    """
+    s = cph.fraction_stats(values)
+    mean, se, n, _ = ref.replica_level({f"MD{i + 1}": {"A": v} for i, v in enumerate(values)})
+    half = ref.t975(2) * se
+
+    def close(x):        # SciPy 1.8's t quantile matches the closed form to ~1e-11 (see test_t_quantile)
+        return pytest.approx(x, rel=1e-10, abs=1e-12)
+
+    assert s.ci95 == (close(mean - half), close(mean + half))
+    assert s.ci95_bounded == (close(min(max(mean - half, 0.0), 1.0)),
+                              close(min(max(mean + half, 0.0), 1.0)))
+    assert s.ci95_clipped is clipped
+
+
+def test_interval_of_one_replica_is_undefined_not_clipped():
+    """With n = 1 the interval is undefined: NaN bounds and no clipping flag (None)."""
+    nan = float("nan")
+    s = cph.fraction_stats([[0.3], [nan], [nan]])
+    assert all(math.isnan(x) for x in s.ci95_bounded) and s.ci95_clipped is None
+
+
+def test_fraction_npz_holds_the_clipped_interval(tmp_path):
+    """save_fraction_npz writes the clipped interval and the flag as plain numbers (no pickle)."""
+    groups, stats = _one_residue(("A",))
+    cph.save_fraction_npz(groups, stats, str(tmp_path))
+    data = np.load(tmp_path / "ASPT_10_protonation_fraction.npz", allow_pickle=False)
+    s = stats[groups[0]]
+    assert float(data["ci95_low"]) == 0.0 and float(data["ci95_high"]) == pytest.approx(s.ci95[1])
+    assert float(data["ci95_clipped"]) == 1.0 and float(data["res_prot_avg"]) == pytest.approx(0.4)
+    one = cph.fraction_stats([[0.3], [float("nan")], [float("nan")]])
+    cph.save_fraction_npz(groups, {groups[0]: one}, str(tmp_path / "one"))
+    data = np.load(tmp_path / "one" / "ASPT_10_protonation_fraction.npz", allow_pickle=False)
+    assert all(math.isnan(float(data[k])) for k in ("ci95_low", "ci95_high", "ci95_clipped"))
 
 
 def test_undefined_values_are_left_out():

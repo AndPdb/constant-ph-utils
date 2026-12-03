@@ -29,7 +29,7 @@ __all__ = ["replica_labels", "check_output_names", "sample_frames", "timeseries_
 #: same names). A replica label, or a pooled chain's columns X_avg, X_se and
 #: X_diff, must not take one of these names.
 FIXED_COLUMNS = ("chain", "resname", "resid", "prot_avg", "prot_se", "n", "df",
-                 "ci95_low", "ci95_high", "chains_differ",
+                 "ci95_low", "ci95_high", "ci95_clipped", "chains_differ",
                  "sample_chain", "frame", "time_ps", "prot_mean")
 
 #: Columns written for every pooled chain X: X_avg, X_se, X_diff.
@@ -181,8 +181,9 @@ def fraction_tables(groups: Sequence[ResidueGroup], stats: Dict[ResidueGroup, Gr
 
     Returns:
         wide: one row per residue group: chain (the chains of the group, e.g.
-            'A+B'), resname, resid, prot_avg, prot_se, n, df, ci95_low,
-            ci95_high, one column per replica label (that replica's fraction,
+            'A+B'), resname, resid, prot_avg, prot_se, n, df, ci95_low and
+            ci95_high (the 95 % interval clipped to [0, 1]), ci95_clipped
+            (whether clipping changed it), one column per replica label (that replica's fraction,
             averaged over its chains) and, when chains are pooled, for every
             pooled chain X: X_avg, X_se (over replicas) and X_diff (X minus the
             other chains), plus chains_differ (the flagged chains).
@@ -199,10 +200,11 @@ def fraction_tables(groups: Sequence[ResidueGroup], stats: Dict[ResidueGroup, Gr
     wide, long = [], []
     for g in groups:
         s = stats[g]
-        low, high = s.ci95
+        low, high = s.ci95_bounded
         row = {"chain": "+".join(g.chains), "resname": g.resname, "resid": g.resid,
                "prot_avg": s.mean, "prot_se": s.se, "n": s.n,
-               "df": s.df if s.n > 0 else pd.NA, "ci95_low": low, "ci95_high": high}
+               "df": s.df if s.n > 0 else pd.NA, "ci95_low": low, "ci95_high": high,
+               "ci95_clipped": s.ci95_clipped}
         row.update(zip(labels, s.replica_values))
         if pooled_chains:
             by_chain = {ch: k for k, ch in enumerate(g.chains)}
@@ -221,6 +223,7 @@ def fraction_tables(groups: Sequence[ResidueGroup], stats: Dict[ResidueGroup, Gr
     wide = pd.DataFrame(wide)
     if len(wide):
         wide["df"] = wide["df"].astype("Int64")
+        wide["ci95_clipped"] = wide["ci95_clipped"].astype("boolean")    # empty when undefined
     return wide, pd.DataFrame(long)
 
 
@@ -267,8 +270,9 @@ def save_fraction_npz(groups: Sequence[ResidueGroup], stats: Dict[ResidueGroup, 
     """
     Save each residue's statistics as
     ``[<chains>_]<resname>_<resid>_protonation_fraction.npz`` in ``folder``, with
-    res_prot_avg, res_prot_se, n, replica_values, values (replicas x chains)
-    and chains. The chains prefix the name when they are not all the chains of
+    res_prot_avg, res_prot_se, n, ci95_low and ci95_high (the 95 % interval
+    clipped to [0, 1]), ci95_clipped (1.0 or 0.0; NaN when the interval is
+    undefined), replica_values, values (replicas x chains) and chains. The chains prefix the name when they are not all the chains of
     the results, as in the figure labels.
     """
     all_chains = {ch for g in groups for ch in g.chains}
@@ -278,7 +282,11 @@ def save_fraction_npz(groups: Sequence[ResidueGroup], stats: Dict[ResidueGroup, 
     os.makedirs(folder, exist_ok=True)
     for group, stem in zip(groups, stems):
         s = stats[group]
+        low, high = s.ci95_bounded
+        clipped = s.ci95_clipped
         np.savez(os.path.join(folder, f"{stem}_protonation_fraction.npz"),
                  res_prot_avg=s.mean, res_prot_se=s.se, n=s.n,
+                 ci95_low=low, ci95_high=high,
+                 ci95_clipped=np.nan if clipped is None else float(clipped),
                  replica_values=s.replica_values, values=s.values,
                  chains=np.array(group.chains))

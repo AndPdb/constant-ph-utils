@@ -151,16 +151,27 @@ def test_debug_mode_makes_only_per_replica_plots(make_run):
 
 
 def test_statistics_report_n_df_and_t_interval(single):
-    """Every SE comes with n, its degrees of freedom and a 95 % interval from Student's t."""
+    """
+    Every SE comes with n, its degrees of freedom and a 95 % interval from
+    Student's t, clipped to [0, 1] with a flag saying when clipping changed it;
+    the raw interval can be rebuilt from prot_avg and prot_se.
+    """
     fx, res = single
     table = pd.read_csv(res.cwd / "out/csv/protonation_fractions.csv")
+    clipped = 0
     for (chain, resname, resid), site in ref.analyse(fx.table, fx.replica_dirs).items():
         line = table[(table.resname == resname) & (table.resid == resid)].iloc[0]
         assert (line["n"], line["df"]) == (3, 2)
         half = ref.t975(2) * site["se"]
+        low, high = site["mean"] - half, site["mean"] + half
         assert (line["ci95_low"], line["ci95_high"]) == \
-            (pytest.approx(site["mean"] - half, rel=1e-9), pytest.approx(site["mean"] + half, rel=1e-9))
-    assert "weighted equally" in res.output
+            (pytest.approx(max(low, 0.0), rel=1e-9, abs=1e-12), pytest.approx(min(high, 1.0), rel=1e-9))
+        assert bool(line["ci95_clipped"]) == (low < 0 or high > 1)
+        rebuilt = line["prot_avg"] - ref.t975(2) * line["prot_se"]
+        assert rebuilt == pytest.approx(low, rel=1e-9, abs=1e-12)
+        clipped += bool(line["ci95_clipped"])
+    assert 0 < clipped < len(table)          # both cases occur in this fixture
+    assert "weighted equally" in res.output and "clipped to [0, 1]" in res.output
 
 
 def test_dimer_averages_chains_within_each_replica(make_run):

@@ -82,7 +82,8 @@ creates it must guard its main code with `if __name__ == "__main__":`.
 | `values` | Protonated fraction of each replica (rows) and chain (columns); NaN where undefined |
 | `replica_values` | Each replica's fraction, the mean of its defined chains |
 | `mean`, `se`, `n` | Mean and standard error over the `n` replicas with a defined value; `se` is NaN for n < 2 |
-| `df`, `ci95` | Degrees of freedom (n − 1) and the 95 % interval (low, high) from Student's t |
+| `df`, `ci95` | Degrees of freedom (n − 1) and the 95 % interval (low, high) from Student's t, unclipped |
+| `ci95_bounded`, `ci95_clipped` | The 95 % interval clipped to [0, 1], as written to the CSV and NPZ files, and whether clipping changed it (`None` when the interval is undefined) |
 | `chain_mean`, `chain_se`, `chain_n` | The same for each chain on its own |
 | `chain_diff`, `chain_flag` | Each chain's mean difference from the other chains, and whether it is flagged |
 | `asymmetric` | Whether any chain is flagged |
