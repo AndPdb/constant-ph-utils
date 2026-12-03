@@ -54,10 +54,13 @@ is used, not any folder in `coordinateFile`.
 - **Every coordinate of a replica must have the same frames** (the same time
   column), as `gmx cphmd` writes them; the run stops otherwise, naming both
   files.
-- **Replicas may differ** in length and in output spacing: fractions use every
-  frame of each replica, and the convergence plots align the replicas on the
-  time elapsed since their start (see
-  [Statistics](../reference-manual/statistics.md#convergence)).
+- **Replicas may differ** in length, in output spacing and in their first
+  time: fractions use every frame of each replica (after `--begin`), and the
+  convergence plots align the replicas on the time elapsed since their start
+  (see [Statistics](../reference-manual/statistics.md#convergence)).
+- **The start of a replica** is the time of its first row. `--begin T` counts
+  T ns from there, whatever that time is (0, or the end time of a previous
+  run that was continued).
 - **Missing files** stop the run before anything is analysed; the error lists
   those of the replica being loaded (the first ten, and how many more).
 

@@ -34,7 +34,8 @@ this program.  If not, see <https://www.gnu.org/licenses/>.
 
 __version__ = "0.4.0"
 
-from .inputs import load_xvg, XVGData, read_lambda_reference, BUFFER_GROUP
+from .inputs import (load_xvg, xvg_time_span, xvg_path, XVGData, read_lambda_reference,
+                     BUFFER_GROUP)
 from .residues import (HISTIDINE_GROUPS, Site, build_sites, site_ids, ResidueGroup,
                        chain_offsets, build_groups)
 from .protonation import (PROTONATED_BELOW, DEPROTONATED_ABOVE, calculate_fractions,
@@ -48,7 +49,8 @@ from .export import (replica_labels, check_output_names, sampled_frames, running
 
 __all__ = [
     "__version__",
-    "load_xvg", "XVGData", "read_lambda_reference", "HISTIDINE_GROUPS", "BUFFER_GROUP",
+    "load_xvg", "xvg_time_span", "xvg_path", "XVGData", "read_lambda_reference",
+    "HISTIDINE_GROUPS", "BUFFER_GROUP",
     "Site", "build_sites", "site_ids", "ResidueGroup", "chain_offsets", "build_groups",
     "PROTONATED_BELOW", "DEPROTONATED_ABOVE", "calculate_fractions", "calculate_histidine_fractions",
     "site_frame_counts", "site_fraction", "site_running_avg", "group_fractions",

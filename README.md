@@ -33,6 +33,7 @@ This toolkit reads those files for all replicas of a system, classifies every fr
 - **Single-residue convergence** — focused convergence view for residues of interest.
 - **CSV export** — every number behind the figures, with the number of replicas, degrees of freedom and 95 % intervals.
 - **Homomers** — `--chains` pools the copies of each residue across chains, and flags chains that differ.
+- **Discarding the start** — `--begin` drops the first nanoseconds of every replica, where running fractions may still drift.
 
 Histidines (CHARMM `HSPT`, Amber `HIPT`) are analysed as one residue with three states. Standard errors are taken over replicas, the independent samples.
 

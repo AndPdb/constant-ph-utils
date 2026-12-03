@@ -57,3 +57,20 @@ column does: "average ± SE over replicas", "average over full runs", "running
 average". With a single replica the `Statistics:` line says "over the 1
 replica", not "1 replicas". The numbers are unchanged; only the text of the
 bar-chart, convergence and `Res_{N}` figures differs from 0.3.
+
+## `--begin` discards the start of each replica
+
+The new option `--begin T` discards the first T ns of every replica (see
+[New and improved features](features.md)). The run prints how many frames of
+each replica were discarded, and warns when more than half of a replica is.
+Times and frame numbers in the outputs stay those of the XVG files: the
+`frame` column of the running-average CSV files is the row of the XVG files,
+and that of the convergence tables the row of the shortest replica, both
+counted from 0 before discarding; the convergence curves and their `time_ps`
+start at T, the time elapsed since the start of the replicas. The note on
+replicas of different lengths gives the lengths analysed.
+
+The convergence curves now count the elapsed time from each replica's first
+frame read, and leave a replica out at the times before its first frame. Without
+`--begin` this is the same as before, and every output is unchanged.
+

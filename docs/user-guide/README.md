@@ -16,7 +16,9 @@ convergence and the final protonation fractions.
    ([Running the analysis](running.md)).
 4. **Check sampling** in each replica's λ histograms and running averages: λ
    should spend most frames near 0 or 1, and a residue should switch state
-   often enough for its running fraction to settle.
+   often enough for its running fraction to settle. If running fractions
+   drift at the start of the replicas, discard that start with `--begin`
+   ([Discarding the start](../reference-manual/statistics.md#discarding-the-start)).
 5. **Check convergence** over replicas: each curve should level off and meet
    the dashed average over the full runs.
 6. **Report the protonation fractions**: the bar charts, or

@@ -275,6 +275,122 @@ def test_unequal_replicas_are_weighted_equally_and_reported(make_run):
         assert df["time_ps"].iloc[-1] == pytest.approx(shortest)
 
 
+# ------------------------------------------------------------------ --begin ---
+
+T_START = (0.0, 250.0, 1000.0)       # each replica's first time (ps)
+PREFIX = 1000                        # 1 ns at 1 ps, every site deprotonated
+
+
+def build_begin(base):
+    """A 1-ns start in one state before 6 ns of known fractions, replicas starting at different times."""
+    fx = make_fixture(base / "data", basic_rows(), seed=17, t_start=T_START, prefix_frames=PREFIX)
+    return fx, cli_args(fx, extra=["--begin", 1, "--npz-output"])
+
+
+def test_begin_discards_the_start_of_every_replica(make_run):
+    """
+    --begin 1 drops the 1-ns start of every replica, whatever its first time:
+    the fractions equal the truth of the frames after it, and the reference
+    with the same cut. Times and frame numbers stay those of the XVG files;
+    the convergence time counts from each replica's start, so it begins at
+    1 ns. The run says how much of each replica was discarded.
+    """
+    fx, res = make_run("audit_begin", build_begin)
+    res.check()
+    oracle = ref.analyse(fx.table, fx.replica_dirs, begin_ps=1000.0)
+    full = ref.analyse(fx.table, fx.replica_dirs)
+    rows = read_fractions(res.cwd / "out/csv/protonation_fractions.csv", labels=fx.replicas)
+    for s, (resname, resid, chain, _) in enumerate(fx.rows):
+        row = find(rows, resname, resid)
+        truth = [fx.truth[(s, chain, rep)] for rep in fx.replicas]
+        np.testing.assert_allclose(row.replicas, truth, rtol=RTOL)
+        site = oracle[(chain, resname, resid)]
+        assert (row.avg, row.se) == (pytest.approx(site["mean"], rel=RTOL),
+                                     pytest.approx(site["se"], rel=RTOL))
+        assert full[(chain, resname, resid)]["mean"] != pytest.approx(site["mean"], abs=0.01), \
+            "the start changes the fraction: the fixture tests the cut"
+
+        for rep, t0 in zip(fx.replicas, T_START):
+            df = find(read_series(res.cwd / f"out/csv/{rep}_protonation_running_avg.csv"),
+                      resname, resid)
+            assert df["frame"].iloc[0] == PREFIX and df["time_ps"].iloc[0] == t0 + 1000.0
+            expected = site["cumulative"][rep][df["frame"].to_numpy() - PREFIX]
+            np.testing.assert_allclose(df["proton_running_avg"], expected, rtol=RTOL)
+
+        conv = find(read_series(res.cwd / "out/csv/protonation_convergence.csv"), resname, resid)
+        assert conv["time_ps"].iloc[0] == 1000.0 and conv["frame"].iloc[0] == PREFIX
+        assert conv["time_ps"].iloc[-1] == pytest.approx(fx.time["MD1"][-1])
+        mean, se, n = ref.convergence([site["cumulative"][r] for r in fx.replicas])
+        idx = conv["frame"].to_numpy() - PREFIX
+        np.testing.assert_allclose(conv["proton_avg"], mean[idx], rtol=RTOL)
+
+    npz = np.load(res.cwd / "out/npz_proton_fraction/ASPT_10_protonation_fraction.npz")
+    site = oracle[("A", "ASPT", 10)]
+    assert npz["res_proton_avg"] == pytest.approx(site["mean"], rel=RTOL)
+    assert ("Note: --begin 1 ns: the frames before 1 ns of each replica are discarded "
+            "(MD1 1000 of 7000 frames, 14.3 %; MD2 1000 of 7000 frames, 14.3 %; "
+            "MD3 1000 of 7000 frames, 14.3 %)") in res.output
+    assert "more than half" not in res.output
+
+
+def test_begin_zero_changes_nothing(tmp_path):
+    """--begin 0 writes the same bytes as a run without --begin: every CSV, NPZ and figure."""
+    fx = make_fixture(tmp_path / "data", basic_rows(), seed=18, t_start=(0.0, 250.0, 1000.0))
+    outputs = {}
+    for name, extra in (("default", []), ("zero", ["--begin", 0])):
+        res = run_args(tmp_path, cli_args(fx, out=name, extra=["--npz-output", "--res-ids", 20,
+                                                               *extra]))
+        res.check()
+        outputs[name] = {p.relative_to(tmp_path / name): p.read_bytes()
+                         for p in (tmp_path / name).rglob("*") if p.is_file()}
+        outputs[name + " log"] = res.stdout
+    assert outputs["zero"].keys() == outputs["default"].keys() and len(outputs["zero"]) > 20
+    changed = [str(p) for p in outputs["zero"] if outputs["zero"][p] != outputs["default"][p]]
+    assert not changed, changed
+    assert outputs["zero log"] == outputs["default log"]
+
+
+def test_begin_after_xvg_rows_and_more_than_half(tmp_path):
+    """
+    --xvg-rows cuts each replica first, --begin then cuts the start of what is
+    left: rows 2000..2999 here. Discarding more than half of a replica warns.
+    """
+    fx = make_fixture(tmp_path / "data", basic_rows(), seed=19, t_start=T_START)
+    res = run_args(tmp_path, cli_args(fx, extra=["--xvg-rows", 3000, "--begin", 2]))
+    res.check()
+    table = ref.read_table(fx.table)
+    lam = {rep: {row["coord"]: fx.lam[rep][row["coord"]][2000:3000] for row in table}
+           for rep in fx.replicas}
+    oracle = ref.analyse_arrays(table, lam)
+    rows = read_fractions(res.cwd / "out/csv/protonation_fractions.csv", labels=fx.replicas)
+    for (chain, resname, resid), site in oracle.items():
+        row = find(rows, resname, resid)
+        np.testing.assert_allclose(row.replicas, [site["replicas"][r] for r in fx.replicas],
+                                   rtol=RTOL)
+    assert ("Warning: --begin 2 ns discards more than half of replica(s) MD1 (67 %), "
+            "MD2 (67 %), MD3 (67 %)") in res.output
+
+
+def test_bad_begin_stops_the_run_before_loading(tmp_path):
+    """
+    A negative or non-finite --begin, or one beyond the end of a replica (also
+    after --xvg-rows), stops the run before any data is loaded, naming the
+    replicas and their lengths.
+    """
+    fx = make_fixture(tmp_path / "data", basic_rows(), seed=20, lengths=[6000, 4001, 6000])
+    for value in ("-1", "nan", "inf"):
+        res = run_args(tmp_path, cli_args(fx, extra=["--begin", value]))
+        assert_user_error(res, match=r"--begin must be a time of at least 0 ns")
+        assert "Loading XVG data" not in res.output
+    res = run_args(tmp_path, cli_args(fx, extra=["--begin", 4.5]))
+    assert_user_error(res, match=r"--begin 4\.5 ns is beyond the end of replica\(s\) MD2 \(4 ns\): "
+                                 r"no frame would be left")
+    assert "Loading XVG data" not in res.output
+    res = run_args(tmp_path, cli_args(fx, extra=["--begin", 1.5, "--xvg-rows", 1001]))
+    assert_user_error(res, match=r"MD1 \(1 ns\), MD2 \(1 ns\), MD3 \(1 ns\), read with --xvg-rows 1001")
+    assert "Loading XVG data" not in res.output
+
+
 # ------------------------------------------------- per-chain plots (--chain-plots) ---
 
 def build_chain_plots(base):

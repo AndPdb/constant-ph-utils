@@ -19,6 +19,10 @@ fraction n_prot / (n_prot + n_deprot) of every (site, chain, replica) is known
 exactly by construction. Some protonated and deprotonated frames are pushed to
 lambda ~ -0.08 / 1.08, as in real lambda-dynamics, so values outside [0, 1]
 are covered. The three histidine coordinates always sum to 1.
+
+Optionally, every site starts with a block of frames all in one state (an
+"equilibration prefix", for --begin), and each replica starts at its own time.
+The truth is the fraction of the frames after the prefix.
 """
 
 from dataclasses import dataclass, field
@@ -86,7 +90,9 @@ def generate(rows: Sequence[Row], replicas: Sequence[str] = ("MD1", "MD2", "MD3"
              n_frames: int = 6000, lengths: Optional[Sequence[int]] = None,
              dt: float = 1.0,
              frac: Optional[Callable[[int, str, int], Optional[float]]] = None,
-             unassigned: float = 0.1, seed: int = 0) -> SynthData:
+             unassigned: float = 0.1, seed: int = 0,
+             t_start: Optional[Sequence[float]] = None, prefix_frames: int = 0,
+             prefix_state: str = "deprotonated") -> SynthData:
     """
     Build a synthetic system in memory.
 
@@ -98,12 +104,17 @@ def generate(rows: Sequence[Row], replicas: Sequence[str] = ("MD1", "MD2", "MD3"
         frac: frac(site_index, chain, replica_index) -> protonated fraction, or
             None for "no assigned frame at all". Default: pseudo-random.
         unassigned: share of frames at the intermediate lambda.
+        t_start: time (ps) of each replica's first frame; default 0.
+        prefix_frames: frames added before the others, all in ``prefix_state``
+            ('protonated' or 'deprotonated') for every site; not in the truth.
+            0 (the default) generates exactly the data of earlier versions.
     """
     rng = np.random.default_rng(seed)
     data = SynthData(rows=list(rows), replicas=list(replicas), time={}, lam={}, truth={})
     for r, rep in enumerate(replicas):
         nf = lengths[r] if lengths is not None else n_frames
-        data.time[rep] = np.arange(nf) * dt
+        start = t_start[r] if t_start is not None else 0.0
+        data.time[rep] = start + np.arange(prefix_frames + nf) * dt
         data.lam[rep] = {}
         coord = 0
         for s, (resname, resid, chain, k) in enumerate(rows):
@@ -116,7 +127,12 @@ def generate(rows: Sequence[Row], replicas: Sequence[str] = ("MD1", "MD2", "MD3"
 
             block = np.array([1] * n_p + [2] * n_d + [0] * n_un)     # 1 prot, 2 deprot, 0 unassigned
             rng.shuffle(block)
-            for lam in _lambdas(block, k, rng):
+            lams = _lambdas(block, k, rng)
+            if prefix_frames:            # drawn after the rest: the default data are unchanged
+                state = {"protonated": 1, "deprotonated": 2}[prefix_state]
+                head = _lambdas(np.full(prefix_frames, state), k, rng)
+                lams = [np.concatenate([h, lam]) for h, lam in zip(head, lams)]
+            for lam in lams:
                 coord += 1
                 # 4 decimals like gmx cphmd (%8.4f): memory and files agree to ~1 ulp
                 data.lam[rep][coord] = np.round(lam, 4)

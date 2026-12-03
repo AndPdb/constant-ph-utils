@@ -221,6 +221,21 @@ def group_stats(group: ResidueGroup, replicas: Sequence[XVGData],
     return fraction_stats(group_fractions(group, replicas), min_difference)
 
 
+def _elapsed(rep, time: np.ndarray) -> np.ndarray:
+    """
+    Time (ps) since the start of a replica: since its first frame read, before
+    XVGData(begin_ps=...) discarded any (XVGData.t0), or since its first frame
+    for a replica without t0 (a plain mapping).
+    """
+    t0 = getattr(rep, "t0", float("nan"))
+    return time - (time[0] if np.isnan(t0) else t0)
+
+
+def _shortest(elapsed: Sequence[np.ndarray]) -> int:
+    """Index of the replica whose elapsed time ends first (the convergence grid)."""
+    return min(range(len(elapsed)), key=lambda r: elapsed[r][-1] if len(elapsed[r]) else 0.0)
+
+
 def group_convergence(group: ResidueGroup, replicas: Sequence[XVGData]):
     """
     Running protonated fraction of a group over replicas, against the time
@@ -228,8 +243,12 @@ def group_convergence(group: ResidueGroup, replicas: Sequence[XVGData]):
 
     Each replica's running fraction is averaged over its chains; the replicas
     are then sampled at the elapsed times of the shortest replica (the last
-    frame at or before each time) and combined as in fraction_stats: mean and
-    standard error over the replicas defined at each time, weighted equally.
+    frame at or before each time; undefined before a replica's first frame)
+    and combined as in fraction_stats: average and standard error over the
+    replicas defined at each time, weighted equally. With
+    XVGData(begin_ps=...), elapsed time still counts from the start of each
+    replica, so the curves start at begin_ps, and the running fractions start
+    at the first frame kept.
 
     Returns:
         (elapsed time in ps, average, se, n_replicas), with n_replicas the
@@ -242,11 +261,14 @@ def group_convergence(group: ResidueGroup, replicas: Sequence[XVGData]):
         with warnings.catch_warnings():
             warnings.simplefilter("ignore", RuntimeWarning)  # before any assigned frame
             frac = np.nanmean(np.vstack([f for _, f in series]), axis=0)
-        per_replica.append((time - time[0], frac))
+        per_replica.append((_elapsed(rep, time), frac))
 
-    grid = min((t for t, _ in per_replica), key=lambda t: t[-1] if len(t) else 0.0)
-    stack = np.vstack([frac[np.searchsorted(t, grid + 1e-6, side="right") - 1]
-                       for t, frac in per_replica])
+    grid = per_replica[_shortest([t for t, _ in per_replica])][0]
+    rows = []
+    for t, frac in per_replica:
+        at = np.searchsorted(t, grid + 1e-6, side="right") - 1     # last frame at or before
+        rows.append(np.where(at >= 0, frac[np.maximum(at, 0)], np.nan))
+    stack = np.vstack(rows)
     n = np.sum(np.isfinite(stack), axis=0)
     with warnings.catch_warnings():
         warnings.simplefilter("ignore", RuntimeWarning)      # times with < 2 replicas

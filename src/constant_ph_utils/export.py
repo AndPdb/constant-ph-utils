@@ -19,7 +19,7 @@ import pandas as pd
 from .inputs import XVGData, _leaves_folder
 from .protonation import site_running_avg
 from .residues import ResidueGroup, Site
-from .stats import GroupStats, convergence_curves
+from .stats import GroupStats, _elapsed, _shortest, convergence_curves
 
 __all__ = ["replica_labels", "check_output_names", "sampled_frames", "running_avg_table",
            "convergence_table", "fraction_tables", "write_table", "save_running_avg_npz",
@@ -132,19 +132,22 @@ def running_avg_table(xvg_data: XVGData, sites: Sequence[Site], max_points: int 
     """
     The running protonated fraction of each site of one replica at the frames
     drawn by plot_protonation_running_avg: columns chain, resname, resid, frame
-    (0-based index), time_ps, proton_running_avg.
+    (the row of the XVG files, from 0, also with begin_ps), time_ps,
+    proton_running_avg.
     """
+    first_row = getattr(xvg_data, "begin_row", 0)
     frames = []
     for site in sites:
         time, frac = site_running_avg(site, xvg_data)
         idx = sampled_frames(len(frac), max_points)
         frames.append(pd.DataFrame({
             "chain": site.chain, "resname": site.resname, "resid": site.resid,
-            "frame": idx, "time_ps": time[idx], "proton_running_avg": frac[idx]}))
+            "frame": first_row + idx, "time_ps": time[idx], "proton_running_avg": frac[idx]}))
     return pd.concat(frames, ignore_index=True) if frames else pd.DataFrame()
 
 
-def _curves_frames(group: ResidueGroup, curves, max_points: int) -> List[pd.DataFrame]:
+def _curves_frames(group: ResidueGroup, curves, max_points: int,
+                   first_row: int = 0) -> List[pd.DataFrame]:
     """The plotted points of a group's convergence curves, as CSV blocks."""
     frames = []
     for chain, time, mean, se, n in curves:
@@ -152,7 +155,8 @@ def _curves_frames(group: ResidueGroup, curves, max_points: int) -> List[pd.Data
         block = {"chain": "+".join(group.chains)}
         if chain is not None:
             block["site_chain"] = chain
-        block.update(resname=group.resname, resid=group.resid, frame=idx, time_ps=time[idx],
+        block.update(resname=group.resname, resid=group.resid, frame=first_row + idx,
+                     time_ps=time[idx],
                      proton_avg=mean[idx], proton_se=se[idx], n_replicas=n[idx])
         frames.append(pd.DataFrame(block))
     return frames
@@ -163,15 +167,21 @@ def convergence_table(replicas: Sequence[XVGData], groups: Sequence[ResidueGroup
                       curves=None) -> pd.DataFrame:
     """
     The points of the convergence curves (as plotted) as one table: columns
-    chain, [site_chain,] resname, resid, frame (0-based index in the shortest
-    replica), time_ps (elapsed), proton_avg, proton_se, n_replicas.
+    chain, [site_chain,] resname, resid, frame (the row of the XVG files of
+    the shortest replica, from 0), time_ps (elapsed since the start of the
+    replicas), proton_avg, proton_se, n_replicas.
     ``per_chain`` gives one curve per chain of each group (site_chain).
     ``curves`` ({group: convergence_curves(group, replicas, per_chain)}) is
     computed if omitted.
     """
     if curves is None:
         curves = {g: convergence_curves(g, replicas, per_chain) for g in groups}
-    frames = [f for g in groups for f in _curves_frames(g, curves[g], max_points)]
+    first_row = 0
+    if groups and replicas:              # the grid is the shortest replica's (group_convergence)
+        coord = groups[0].sites[0].lambda_coords[0]
+        grid = _shortest([_elapsed(rep, rep[coord][:, 0]) for rep in replicas])
+        first_row = getattr(replicas[grid], "begin_row", 0)
+    frames = [f for g in groups for f in _curves_frames(g, curves[g], max_points, first_row)]
     return pd.concat(frames, ignore_index=True) if frames else pd.DataFrame()
 
 

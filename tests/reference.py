@@ -29,7 +29,9 @@ Project conventions (not from a published source):
   * a chain differs from the others when the paired differences over
     replicas (chain minus the mean of the other chains) have a mean beyond
     t(0.975, m - 1) * SE and beyond 0.1 in fraction (``chain_difference``);
-  * convergence: cumulative series cut to the shortest replica.
+  * convergence: cumulative series cut to the shortest replica;
+  * --begin T: a replica's frames with t - t0 < T are dropped, t0 being the
+    time of its first frame (``analyse(begin_ps=...)``).
 """
 
 import math
@@ -228,10 +230,17 @@ def analyse_arrays(table: List[dict], lam_by_rep: Dict[str, Dict[int, np.ndarray
     return out
 
 
-def analyse(table_path, replica_dirs: Dict[str, Path]) -> Dict[tuple, dict]:
-    """Reference analysis of a system on disk (see ``analyse_arrays``)."""
+def analyse(table_path, replica_dirs: Dict[str, Path], begin_ps: float = 0.0) -> Dict[tuple, dict]:
+    """
+    Reference analysis of a system on disk (see ``analyse_arrays``). With
+    ``begin_ps``, each replica keeps only its frames at least ``begin_ps``
+    after its first frame.
+    """
     table = read_table(table_path)
-    lam_by_rep = {label: {row["coord"]: read_xvg(Path(d) / row["file"])[:, 1]
-                          for row in table}
-                  for label, d in replica_dirs.items()}
+    lam_by_rep = {}
+    for label, d in replica_dirs.items():
+        arrays = {row["coord"]: read_xvg(Path(d) / row["file"]) for row in table}
+        time = arrays[table[0]["coord"]][:, 0]
+        keep = time - time[0] >= begin_ps - 1e-6
+        lam_by_rep[label] = {coord: a[keep, 1] for coord, a in arrays.items()}
     return analyse_arrays(table, lam_by_rep)

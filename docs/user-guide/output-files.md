@@ -80,14 +80,16 @@ its frames near 0 (protonated) and 1 (deprotonated); frames between 0.2 and
 
 The running average of the protonated fraction of each residue in one replica:
 the fraction of the assigned frames (protonated or deprotonated) from the first frame up to
-each time, against the simulated time of the XVG files in ns. A histidine has
+each time, against the simulated time of the XVG files in ns. With `--begin`,
+the curves start at the first frame kept. A histidine has
 one panel. The last point of each curve is the replica's protonated fraction.
 
 ### Convergence
 
 One panel per residue: the average over replicas of the running protonated
 fraction (line) ± its standard error (band), against the time elapsed since
-the start of each replica, up to the end of the shortest. The dashed line is
+the start of each replica, up to the end of the shortest; with `--begin T`
+the curves start at T. The dashed line is
 the average over the full runs, the value of the bar chart: a converged curve
 levels off and meets it. The subtitle states how the statistics are made.
 
@@ -148,7 +150,7 @@ the per-chain values whatever `--chain-plots` is.
 | Column | Contents |
 |---|---|
 | `chain`, `resname`, `resid` | The residue |
-| `frame` | Frame index in the replica, from 0 |
+| `frame` | Row of the frame in the XVG files of the replica, from 0 (also with `--begin`) |
 | `time_ps` | Simulated time of the frame (ps), as in the XVG files |
 | `proton_running_avg` | Running average of the protonated fraction up to this frame; empty before the first assigned frame |
 
@@ -157,8 +159,8 @@ the per-chain values whatever `--chain-plots` is.
 | Column | Contents |
 |---|---|
 | `chain`, `resname`, `resid` | The residue |
-| `frame` | Frame index in the shortest replica, from 0 |
-| `time_ps` | Time elapsed since the start of the replicas (ps) |
+| `frame` | Row of the frame in the XVG files of the shortest replica, from 0 (also with `--begin`) |
+| `time_ps` | Time elapsed since the start of the replicas (ps); from T with `--begin T` |
 | `proton_avg` | Average over replicas of the running protonated fraction |
 | `proton_se` | Its standard error; empty where fewer than two replicas are defined |
 | `n_replicas` | Number of replicas defined at this time |

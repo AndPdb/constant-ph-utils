@@ -51,3 +51,18 @@ The [Python API](../../../python-api.md) page now describes every constant the
 package exports: `BUFFER_GROUP`, `HISTIDINE_GROUPS`, and the plotting
 constants `ONE_LETTER`, `RESIDUE_OF_GROUP`, `PANEL_INCHES` and
 `CHAIN_COLORS`. Their values are unchanged.
+
+## `XVGData(begin_ps=...)` and the times of a replica
+
+`XVGData` takes `begin_ps`, the time (ps) to discard at the start of the
+replica, applied after `num_rows`, and records `t0`, the time of the first
+frame read, and `begin_row`, the row of the XVG files of the first frame kept.
+`group_convergence` counts the elapsed time from `t0`, so the curves start at
+`begin_ps`; `running_avg_table` and `convergence_table` give `frame` as the row
+of the XVG files. Without `begin_ps` every result is unchanged.
+
+Two functions of `inputs` are new: `xvg_time_span(filepath, max_rows=None)`
+reads the times of the first and last data rows of an XVG file without
+loading it, and `xvg_path(analysis_dir, coord_id, filenames=None)` gives the
+file `XVGData` reads for a coordinate.
+

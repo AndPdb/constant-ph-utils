@@ -62,6 +62,7 @@ statistics, add `--run-type Debug`. In the Python API the panel titles are
 | `--res-ids N [N ...]` | none | Residue numbers to plot on their own as a convergence figure, `Res_<N>.png` (`Publication` runs). With `--chains`, use the numbering of the first chain listed. A number that matches residues of several chains is plotted for the first of them, with a note. |
 | `--chains C C [C ...]` | none | Chains of a homomer to pool: equivalent residues are paired by name and number, and reported once. See [Homomers](multi-chain.md). |
 | `--chain-plots {average,separate,both}` | `average` | With `--chains`: draw the fractions and convergence averaged over the chains, one bar and curve per chain (files with a `_chains` suffix), or both. The CSV files hold both views in every case. |
+| `--begin T` | `0` | Discard the first `T` ns of every replica, counted from its first frame (the time of its first XVG row): every figure, table and statistic uses the rest; times and frame numbers stay those of the XVG files. Choose `T` from the running averages: see [Discarding the start](../reference-manual/statistics.md#discarding-the-start). |
 | `--xvg-rows N` | all | Read at most `N` frames per XVG file. This truncates the trajectories and changes the results; a warning says so. Use it for quick tests only. |
 
 ### Figures
@@ -96,6 +97,8 @@ the run at once with a message naming it:
   in the table, or its chains cannot be paired (see
   [Homomers](multi-chain.md#checks));
 - a `--res-ids` number is not a titratable residue;
+- `--begin` is negative or not a number, or beyond the end of a replica (the
+  times of one XVG file per replica are read, after `--xvg-rows`);
 - with `--csv-output` in a Publication run, a replica folder or pooled chain
   whose name would overwrite a column of the CSV tables (see
   [Replica names](output-files.md#replica-names));
@@ -114,11 +117,13 @@ correctly:
 |---|---|
 | `Statistics: ...` | How the numbers over replicas are made: each replica's protonated fraction (the average of its chains with `--chains`), then the average ± SE over replicas, weighted equally, with n − 1 degrees of freedom; 95 % intervals from Student's t, clipped to [0, 1]. |
 | `Warning: with a single replica (n = 1) ...` | The standard errors are undefined; run independent replicas to estimate the uncertainty. |
-| `Note: the replicas differ in length ...` | Each replica still counts once in the fractions; the convergence plots end at the end of the shortest replica. |
+| `Note: the replicas differ in length ...` | Each replica still counts once in the fractions; the convergence plots end at the end of the shortest replica. With `--begin`, the lengths are those analysed. |
 | `Warning: ... residue(s) differ between chains ...` | With `--chains`: chains whose fractions differ consistently. See [Chain differences](multi-chain.md#chain-differences). |
 | `Warning: ... residue(s) are not in every chain ...` | With `--chains`: residues averaged over fewer chains than the others. |
 | `Note: chain ... is not in --chains ...` | Chains of the table that are not listed are analysed on their own. |
 | `Note: ignoring charge-buffer coordinate(s) ...` | The `BUF` row of `lambdareference.dat` is skipped. |
+| `Note: --begin T ns: the frames before T ns of each replica are discarded ...` | How many frames of each replica `--begin` discarded, and their share. |
+| `Warning: --begin T ns discards more than half of replica(s) ...` | The fractions of those replicas rest on less than half of their frames. |
 | `Warning: --xvg-rows ... truncated ...` | The trajectories were cut; the results cover only the time given. |
 | `Note: --res-ids plots are made in Publication runs only ...` | `--res-ids` in a `Debug` run draws nothing. |
 | `Note: --res-ids N matches ... residues ...` | Residue N is in several chains that are not pooled; the first one is plotted. |
@@ -150,6 +155,20 @@ cph-analysis \
   --res-ids 75 78 513 \
   --csv-output csv/ \
   --npz-output
+```
+
+The same, without the first 10 ns of every replica:
+
+```bash
+cph-analysis \
+  --lambdaref-path tests/reference_data/GTR1I_IF_cph6/ \
+  --paths-md tests/reference_data/GTR1I_IF_cph6/MD1/analysis \
+             tests/reference_data/GTR1I_IF_cph6/MD2/analysis \
+             tests/reference_data/GTR1I_IF_cph6/MD3/analysis \
+  --dir-plot plots_begin10/ \
+  --plot-type Publication \
+  --begin 10 \
+  --csv-output csv_begin10/
 ```
 
 Three-letter labels and a 4-column grid:

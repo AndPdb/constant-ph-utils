@@ -95,10 +95,13 @@ the simulations stopped earlier:
 
 1. each replica's running protonated fraction (with `--chains`, the mean of
    its chains' running fractions) is taken against the time elapsed since the
-   replica's first frame;
+   replica's first frame; with `--begin T` the running fraction starts at the
+   first frame kept, and the time still counts from the replica's first
+   frame, so the curves start at T;
 2. the curves are compared at the elapsed times of the shortest replica: each
-   replica contributes its value at its last frame at or before each time, so
-   replicas written at different spacing are aligned;
+   replica contributes its value at its last frame at or before each time
+   (none before its first frame kept), so replicas written at different
+   spacing are aligned;
 3. at each time, the mean and standard error are computed over the replicas
    whose running fraction is defined, *n* of them (the `n_replicas` column of the CSV
    file), with the standard error undefined where n < 2.
@@ -110,3 +113,37 @@ their later frames change the result.
 
 The per-chain curves (`--chain-plots separate`) are computed in the same way
 from each chain alone.
+
+## Discarding the start
+
+Each replica starts from one particular configuration, and a site may need
+time to leave it: Zuckerman (2011) calls this time *t*<sub>init</sub> and notes
+that it is specific to the initial configuration of each simulation. Until
+then the running fraction drifts, and the frames of the drift pull the
+replica's fraction towards its starting state. In the bundled system, Glu75
+and Glu78 start deprotonated in every replica, become protonated within the
+first nanosecond and never change again: their fractions are 0.9997–0.9998
+with that start and 1 without it.
+
+The usual remedy is to discard an initial part of each trajectory (Chodera,
+2016). `--begin T` drops the frames of the first T ns of every replica,
+counted from its first frame, and every figure, table and statistic uses the
+rest. Times and frame numbers stay those of the XVG files. Discarding has a
+cost: a longer T removes more of the drift but leaves fewer frames, so the
+fractions get noisier, and when a run is too short to reach equilibrium no
+choice of T removes the bias completely (Chodera, 2016).
+
+**Choose T from the running averages** of each replica, as the time after
+which they no longer drift, and use the same T for every replica. The tool
+does not choose it. Automatic choices exist, such as reverse cumulative
+averaging (Yang et al., 2004) or the time that keeps the most uncorrelated
+frames (Chodera, 2016), but both read the trajectory's own fluctuations. A
+site that changes state only a few times has none after its last change, so
+such a rule can keep only the last state visited.
+
+`--begin` removes a drift at the start of the replicas. It does not help with
+a slow change in the middle of a run, which only more sampling, longer or
+from more replicas, can resolve.
+
+The [references](README.md#references) list the sources.
+

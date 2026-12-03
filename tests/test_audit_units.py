@@ -116,6 +116,74 @@ def test_xvg_file_names_come_from_the_table(tmp_path):
                          filenames={4: "lambda-coord-4.xvg"})
 
 
+def _write_timed_xvg(path, time, values):
+    with open(path, "w") as f:
+        f.write("# header\n@    title \"Lambda\"\n")
+        for t, v in zip(time, values):
+            f.write(f"{t:12.4f} {v:10.4f}\n")
+        f.write("\n\n")                                   # trailing blank lines
+
+
+def test_begin_discards_the_start_of_a_replica(tmp_path):
+    """
+    begin_ps keeps the frames from the first one at least begin_ps after the
+    replica's first frame, the same rows for every coordinate: at 1 ps
+    spacing from t = 250 ps, 1.5 ns starts at row 1500 (t = 1750 ps).
+    """
+    time = 250.0 + np.arange(3000)
+    lam = {1: np.where(np.arange(3000) % 3 == 0, 0.95, 0.05), 2: np.full(3000, 0.97)}
+    for c, values in lam.items():
+        _write_timed_xvg(tmp_path / f"cphmd-coord-{c}.xvg", time, values)
+    files = {c: ref.read_xvg(tmp_path / f"cphmd-coord-{c}.xvg") for c in lam}
+    for begin, row in ((1500.0, 1500), (1500.5, 1501), (0.0, 0), (2999.0, 2999)):
+        data = cph.XVGData(str(tmp_path), lambda_coords=[1, 2], num_threads=1, begin_ps=begin)
+        assert (data.t0, data.begin_row) == (250.0, row), begin
+        for c in lam:
+            assert np.array_equal(data[c], files[c][row:]), (begin, c)
+    with pytest.raises(ValueError, match=r"begin_ps = 3000 ps discards every frame.*250\.\.3249"):
+        cph.XVGData(str(tmp_path), lambda_coords=[1, 2], num_threads=1, begin_ps=3000.0)
+
+
+def test_begin_applies_after_xvg_rows(tmp_path, capsys):
+    """num_rows cuts the end first; begin_ps then cuts the start of what was read."""
+    _write_timed_xvg(tmp_path / "cphmd-coord-1.xvg", np.arange(3000.0), np.full(3000, 0.05))
+    data = cph.XVGData(str(tmp_path), lambda_coords=[1], num_threads=1, num_rows=1000,
+                       begin_ps=600.0)
+    assert data.begin_row == 600 and list(data[1][[0, -1], 0]) == [600.0, 999.0]
+    with pytest.raises(ValueError, match="discards every frame"):
+        cph.XVGData(str(tmp_path), lambda_coords=[1], num_threads=1, num_rows=1000,
+                    begin_ps=1000.0)
+    capsys.readouterr()                                       # the truncation warnings
+
+
+@pytest.mark.parametrize("begin", [-1.0, float("nan"), float("inf")])
+def test_begin_must_be_a_time_of_at_least_zero(tmp_path, begin):
+    """A bad begin_ps is refused before any file is looked for."""
+    with pytest.raises(ValueError, match="begin_ps must be a finite time >= 0 ps"):
+        cph.XVGData(str(tmp_path), lambda_coords=[1], num_threads=1, begin_ps=begin)
+
+
+def test_xvg_time_span_reads_the_first_and_last_rows(tmp_path):
+    """
+    xvg_time_span equals the first and last times of the reference reader, for
+    a file longer than its read-back block, with trailing blank lines, and with
+    max_rows; a file without data rows is refused.
+    """
+    path = tmp_path / "long.xvg"
+    _write_timed_xvg(path, 100.0 + 2.0 * np.arange(5000), np.full(5000, 0.5))
+    time = ref.read_xvg(path)[:, 0]
+    assert cph.xvg_time_span(str(path)) == (time[0], time[-1])
+    assert cph.xvg_time_span(str(path), max_rows=7) == (time[0], time[6])
+    assert cph.xvg_time_span(str(path), max_rows=10**6) == (time[0], time[-1])
+    short = tmp_path / "short.xvg"
+    _write_timed_xvg(short, [5.0], [0.5])
+    assert cph.xvg_time_span(str(short)) == (5.0, 5.0)
+    empty = tmp_path / "empty.xvg"
+    empty.write_text("# only a header\n@ title\n\n")
+    with pytest.raises(ValueError, match="no data rows"):
+        cph.xvg_time_span(str(empty))
+
+
 def test_phbuilder_15_table(tmp_path):
     """phbuilder 1.5: 'state#' header, '_' for an empty chain, a trailing charge-buffer row."""
     path = tmp_path / "lambdareference.dat"
@@ -530,23 +598,75 @@ def test_one_chain_has_no_chain_test():
     assert s.avg == pytest.approx(0.4) and s.se == pytest.approx(0.2 / math.sqrt(3))
 
 
+def _running(lam):
+    """Running protonated fraction of single-site lambda values, every frame assigned."""
+    return np.cumsum(np.asarray(lam) < 0.2) / np.arange(1, len(lam) + 1)
+
+
 def test_convergence_on_elapsed_time():
-    """Replicas written at 1 ps and 2 ps, starting at different times, align on elapsed time."""
+    """
+    Three replicas written at 1, 2 and 1 ps, starting at different times,
+    align on the time elapsed since each start, up to the end of the shortest.
+    """
     site = cph.Site(0, "A", 10, "ASPT", (1,))
     group = cph.ResidueGroup("ASPT", 10, (site,))
-    lam1 = np.array([0.0, 1.0, 0.0, 0.0, 1.0, 1.0, 0.0])          # 1 ps, t = 0..6
+    lam1 = np.array([0.0, 1.0, 0.0, 0.0, 1.0, 1.0, 0.0])          # 1 ps, t = 0..6 (shortest)
     lam2 = np.array([1.0, 0.0, 0.0, 1.0, 0.0])                    # 2 ps, t = 100..108
-    rep1 = {1: np.column_stack([np.arange(7.0), lam1])}
-    rep2 = {1: np.column_stack([100.0 + 2.0 * np.arange(5), lam2])}
-    time, mean, se, n = cph.group_convergence(group, [rep1, rep2])
-    np.testing.assert_array_equal(time, np.arange(7.0)), "elapsed time of the shorter replica"
-    run1 = np.cumsum(lam1 < 0.2) / np.arange(1, 8)
-    run2 = np.cumsum(lam2 < 0.2) / np.arange(1, 6)
-    at = [0, 0, 1, 1, 2, 2, 3]                                    # last rep2 frame at or before t
-    expected = (run1 + run2[at]) / 2
-    np.testing.assert_allclose(mean, expected)
-    assert list(n) == [2] * 7
-    np.testing.assert_allclose(se, np.abs(run1 - run2[at]) / 2)   # std(ddof=1)/sqrt(2) of two values
+    lam3 = np.array([0.0, 0.0, 1.0, 1.0, 1.0, 0.0, 1.0, 0.0, 0.0])  # 1 ps, t = 20..28
+    reps = [{1: np.column_stack([np.arange(7.0), lam1])},
+            {1: np.column_stack([100.0 + 2.0 * np.arange(5), lam2])},
+            {1: np.column_stack([20.0 + np.arange(9), lam3])}]
+    time, mean, se, n = cph.group_convergence(group, reps)
+    np.testing.assert_array_equal(time, np.arange(7.0))          # elapsed time of the shortest
+    at2 = [0, 0, 1, 1, 2, 2, 3]                                   # last MD2 frame at or before t
+    columns = np.vstack([_running(lam1), _running(lam2)[at2], _running(lam3)[:7]])
+    expected = [ref.mean_se(columns[:, k]) for k in range(7)]
+    np.testing.assert_allclose(mean, [m for m, _ in expected], rtol=1e-12)
+    np.testing.assert_allclose(se, [s for _, s in expected], rtol=1e-12)
+    assert list(n) == [3] * 7
+
+
+def test_convergence_counts_from_the_start_of_each_replica(tmp_path):
+    """
+    With begin_ps, the convergence time still counts from each replica's first
+    frame, so the curves start at begin_ps, and each running fraction starts at
+    its first frame kept. A replica whose first frame kept comes later than a
+    time of the grid is undefined there. The frame columns of the tables are
+    rows of the XVG files.
+    """
+    site = cph.Site(0, "A", 10, "ASPT", (1,))
+    group = cph.ResidueGroup("ASPT", 10, (site,))
+    lam = {"MD1": [1, 0, 1, 0, 1, 1, 0, 0, 1, 0],                 # 1 ps from t = 0: shortest
+           "MD2": [0, 0, 1, 0, 1, 1],                             # 2 ps from t = 100
+           "MD3": [1, 1, 1, 0, 0, 1, 0, 1, 0, 0, 1, 1]}           # 1 ps from t = 20
+    time = {"MD1": np.arange(10.0), "MD2": 100.0 + 2.0 * np.arange(6),
+            "MD3": 20.0 + np.arange(12.0)}
+    replicas = []
+    for rep in lam:
+        (tmp_path / rep).mkdir()
+        _write_timed_xvg(tmp_path / rep / "cphmd-coord-1.xvg", time[rep], lam[rep])
+        replicas.append(cph.XVGData(str(tmp_path / rep), lambda_coords=[1], num_threads=1,
+                                    begin_ps=3.0))
+    assert [r.begin_row for r in replicas] == [3, 2, 3]      # MD2 keeps t = 104 ps on
+    t, mean, se, n = cph.group_convergence(group, replicas)
+    np.testing.assert_array_equal(t, np.arange(3.0, 10.0))       # elapsed 3..9 ps of MD1
+    run = {rep: _running(np.array(lam[rep][row:], float))
+           for rep, row in zip(lam, (3, 2, 3))}
+    md2 = [np.nan, 0, 0, 1, 1, 2, 2]                              # MD2 kept from elapsed 4 ps
+    for k in range(7):
+        values = [run["MD1"][k], run["MD3"][k]]
+        if not np.isnan(md2[k]):
+            values.append(run["MD2"][int(md2[k])])
+        m, s = ref.mean_se(values)
+        assert (mean[k], n[k]) == (pytest.approx(m, rel=1e-12), len(values)), k
+        assert se[k] == pytest.approx(s, rel=1e-12), k
+
+    table = cph.convergence_table(replicas, [group])
+    assert list(table["frame"]) == list(range(3, 10))             # MD1's rows
+    assert list(table["time_ps"]) == list(np.arange(3.0, 10.0))
+    md2_table = cph.running_avg_table(replicas[1], [site])
+    assert list(md2_table["frame"]) == [2, 3, 4, 5]
+    assert list(md2_table["time_ps"]) == [104.0, 106.0, 108.0, 110.0]
 
 
 # ---------------------------------------------------------- package layout ---

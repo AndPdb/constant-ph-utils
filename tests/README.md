@@ -96,13 +96,18 @@ right fraction is already known.
    - 20 % of the physical frames sit at λ ≈ −0.08 / 1.08, as in real λ-dynamics;
    - histidine noise is re-centred so that λ₁ + λ₂ + λ₃ = 1, as GROMACS enforces;
    - values are rounded to 4 decimals, as `gmx cphmd` writes them.
+6. Optionally (for `--begin`), put `prefix_frames` frames all in one state
+   before the others, for every site, and start each replica at its own time
+   (`t_start`). The truth is the fraction of the frames after the prefix. The
+   prefix is drawn after everything else, so the default data are unchanged.
 
 **API:**
 - `generate(rows, ...)` builds a system **in memory** and returns a `SynthData`:
   `rows`, `time`, `lam[replica][coord]` and `truth[(site, chain, replica)]`.
   - The truth is NaN for a replica with no assigned frame (`frac` returning `None`).
   - Generation options: replicas (three by default, see [Writing new tests](#writing-new-tests)),
-    `n_frames` / `lengths`, `dt`, `frac`, `unassigned`, `seed`.
+    `n_frames` / `lengths`, `dt`, `frac`, `unassigned`, `seed`, `t_start`,
+    `prefix_frames` / `prefix_state`.
 - `write(data, root, ...)` writes a system in the layout produced by phbuilder
   plus `gmx cphmd -numplot 1`: `lambdareference.dat` and
   `<root>/<replica>/analysis/cphmd-coord-N.xvg`. Format options:
@@ -139,7 +144,9 @@ nothing from the tool. Its docstring states where each rule comes from:
   - a chain differs from the others when the paired differences over replicas
     (the chain minus the mean of the other chains) have a mean beyond
     t(0.975, m − 1)·SE and beyond 0.1 in fraction;
-  - convergence is cut to the shortest replica.
+  - convergence is cut to the shortest replica;
+  - `--begin T`: a replica's frames with t − t₀ < T are dropped, t₀ being the
+    time of its first frame.
 
 **Functions:**
 - **Reading:**
@@ -161,6 +168,7 @@ nothing from the tool. Its docstring states where each rule comes from:
     replicas that are not yet defined, and also returns `n` per frame.
 - **Whole system:** `analyse_arrays` (in memory) and `analyse` (from files) give, per
   `(chain, resname, resid)`: the replica fractions, cumulative series, mean, SE and `n`.
+  `analyse(begin_ps=...)` drops the start of each replica first.
 
 ### [`outputs.py`](outputs.py): reading what the tool wrote
 
@@ -234,8 +242,8 @@ would, but inside the test process, so the figures can be inspected afterwards:
 | File | Tests | What it checks |
 |---|---|---|
 | [`test_harness.py`](test_harness.py) | 22 | **The tooling itself**, before anything is judged against it: see below. |
-| [`test_audit_units.py`](test_audit_units.py) | 98 | **The science at function level**, on in-memory data: see below. |
-| [`test_audit_cli.py`](test_audit_cli.py) | 27 | **End to end on synthetic systems**: see below. |
+| [`test_audit_units.py`](test_audit_units.py) | 105 | **The science at function level**, on in-memory data: see below. |
+| [`test_audit_cli.py`](test_audit_cli.py) | 31 | **End to end on synthetic systems**: see below. |
 | [`test_audit_golden.py`](test_audit_golden.py) (`slow`) | 5 | **The reference system** `reference_data/GTR1I_IF_cph6/` (GTR1/NPF2.10 at pH 6: 85 coordinates, 77 sites, three replicas of ~564, ~404 and ~512 ns every 100 ps; see [`reference_data/README.md`](reference_data/README.md)): see below. |
 | [`test_findings_loading.py`](test_findings_loading.py) | 8 | **Regression tests** for the input-reading bugs F02–F07 and F53, all fixed (they started as `known_bug` specs: see [Known bugs](#known-bugs)). |
 | [`test_findings_multichain.py`](test_findings_multichain.py) | 12 | **Regression tests** for the multi-chain bugs F09–F16, F20, F32 and C01, all fixed. |
@@ -266,6 +274,12 @@ would, but inside the test process, so the figures can be inspected afterwards:
 - state 1 being the protonated histidine state;
 - `XVGData` reading exactly what is in the files, under the file names of the
   table or the default ones (`cphmd-coord-N.xvg`, `lambda-coord-N.xvg`);
+- `begin_ps` keeping the rows from the first frame at least `begin_ps` after
+  the first one (row 1500 for 1.5 ns at 1 ps from t = 250 ps; 1501 for
+  1500.5 ps), the same rows for every coordinate, after `num_rows`; a
+  `begin_ps` beyond the end, negative or not finite refused;
+- `xvg_time_span` giving the first and last times of the reference reader
+  (long file, trailing blank lines, `max_rows`), and refusing a file without data;
 - a phbuilder 1.5 table (`state#`, `_` for an empty chain, a `BUF` row);
 - a residue name or chain holding `/`, `\` or `..` rejected when the table is
   read, and refused by the NPZ writers before they write anything;
@@ -281,7 +295,11 @@ would, but inside the test process, so the figures can be inspected afterwards:
   its flag (below 0, above 1, both, inside, SE 0, n = 1) and written to the
   NPZ files, chains averaged within each replica,
   undefined values left out, the chain-difference flag (two and three chains),
-  and convergence on elapsed time for replicas written at different spacing;
+  and convergence on elapsed time for three replicas written at different
+  spacing and starting at different times; with `begin_ps`, convergence
+  counting from each replica's start (curves starting at `begin_ps`, a replica
+  left out before its first frame kept) and the `frame` columns giving rows of
+  the XVG files;
 - which residues of a homomer are pooled (`build_groups`, `chain_offsets`):
   pairing by residue identity with per-chain numbering offsets, residues
   missing from some chains, chains not listed, ties and invalid chain lists;
@@ -311,6 +329,14 @@ would, but inside the test process, so the figures can be inspected afterwards:
   0.1 in fraction;
 - replicas of different lengths count once each, the run says so, and
   convergence ends at the shortest;
+- `--begin 1` drops a 1-ns start in one state from replicas starting at 0,
+  250 and 1000 ps: fractions equal to the truth after it and to the
+  reference with the same cut, running averages from row 1000 at their own
+  times, convergence from 1 ns, NPZ values, and the note on the frames
+  discarded; `--begin 0` writes the same bytes as no `--begin`; after
+  `--xvg-rows 3000`, `--begin 2` keeps rows 2000–2999 and warns that more
+  than half of each replica is discarded; a negative, NaN, infinite or too
+  long `--begin` (also after `--xvg-rows`) stops the run before loading;
 - `--chain-plots both` adds per-chain figures (bars at each chain's mean,
   one convergence curve per chain equal to the reference, `Res_{N}` plots
   labelled "Protonated fraction"), the default keeps

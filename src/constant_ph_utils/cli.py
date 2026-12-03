@@ -9,6 +9,7 @@ Licensed under GPL-3.0-or-later; see LICENSE for the full text.
 
 import argparse
 import cProfile
+import math
 import os
 import pstats
 
@@ -18,7 +19,7 @@ import numpy as np
 from . import __version__
 from .export import (check_output_names, convergence_table, fraction_tables, replica_labels,
                      save_fraction_npz, running_avg_table, write_table)
-from .inputs import XVGData, read_lambda_reference
+from .inputs import XVGData, read_lambda_reference, xvg_path, xvg_time_span
 from .plotting import (PlotOptions, plot_lambda_hist, plot_protonation_convergence,
                        plot_protonation_fraction, plot_protonation_running_avg,
                        single_residue_convergence)
@@ -44,16 +45,21 @@ def report_statistics(groups, stats, replicas, labels):
               "undefined: error bars and convergence bands are left out. Run "
               "independent replicas to estimate the uncertainty.", flush=True)
 
-    # Replicas of different lengths: equal weights, convergence to the shortest
-    spans = []
+    # Replicas of different lengths: equal weights, convergence to the shortest.
+    # The spans analysed (after --begin); the convergence time counts from the
+    # start of each replica (XVGData.t0)
+    spans, ends = [], []
     for rep in replicas:
         t = rep[next(iter(rep.data))][:, 0] if rep.data else np.zeros(1)
         spans.append(float(t[-1] - t[0]) if len(t) else 0.0)
+        start = rep.t0 if np.isfinite(rep.t0) else t[0]
+        ends.append(float(t[-1] - start) if len(t) else 0.0)
     if n_rep > 1 and max(spans) - min(spans) > 1e-6 * max(max(spans), 1.0):
         lengths = ", ".join(f"{label} {span / 1000:g} ns" for label, span in zip(labels, spans))
-        print(f"Note: the replicas differ in length ({lengths}). Each replica "
+        analysed = " analysed" if any(rep.begin_ps > 0 for rep in replicas) else ""
+        print(f"Note: the replicas differ in length ({lengths}{analysed}). Each replica "
               f"counts once in the fractions, whatever its length; the "
-              f"convergence plots end at {min(spans) / 1000:g} ns, the end of the "
+              f"convergence plots end at {min(ends) / 1000:g} ns, the end of the "
               f"shortest.", flush=True)
 
     # Chains that differ: paired test over replicas plus a practical threshold
@@ -68,6 +74,47 @@ def report_statistics(groups, stats, replicas, labels):
               f"t test over replicas, and a difference above {CHAIN_DIFF_MIN} in "
               f"fraction): {details}{more}. Their average over the chains hides this; "
               f"see the per-chain columns of protonation_fractions.csv.", flush=True)
+
+
+def check_begin(paths, labels, coord, filenames, begin_ns, max_rows=None):
+    """
+    Stop the run before loading when --begin would leave a replica without
+    frames: its first and last times are read from one XVG file per replica
+    (a missing file is left to the loader, which lists every missing file).
+    """
+    short = []
+    for path, label in zip(paths, labels):
+        xvg = xvg_path(path, coord, filenames)
+        if not os.path.exists(xvg):
+            continue
+        first, last = xvg_time_span(xvg, max_rows)
+        if last - first < begin_ns * 1000 - 1e-6:
+            short.append(f"{label} ({(last - first) / 1000:g} ns)")
+    if short:
+        raise ValueError(
+            f"--begin {begin_ns:g} ns is beyond the end of replica(s) {', '.join(short)}"
+            + (f", read with --xvg-rows {max_rows}" if max_rows else "")
+            + ": no frame would be left. Give a time shorter than every replica.")
+
+
+def report_begin(replicas, labels, begin_ns):
+    """Say how much of each replica --begin discarded."""
+    shares = []
+    for rep in replicas:
+        kept = len(rep[next(iter(rep.data))]) if rep.data else 0
+        total = rep.begin_row + kept
+        shares.append((rep.begin_row, total, rep.begin_row / total if total else 0.0))
+    details = "; ".join(f"{label} {row} of {total} frames, {100 * share:.1f} %"
+                        for label, (row, total, share) in zip(labels, shares))
+    print(f"Note: --begin {begin_ns:g} ns: the frames before {begin_ns:g} ns of each replica are "
+          f"discarded ({details}). Every figure, table and statistic uses the rest; times "
+          f"and frame numbers stay those of the XVG files.", flush=True)
+    most = [f"{label} ({100 * share:.0f} %)" for label, (_, _, share) in zip(labels, shares)
+            if share > 0.5]
+    if most:
+        print(f"Warning: --begin {begin_ns:g} ns discards more than half of replica(s) "
+              f"{', '.join(most)}: their fractions rest on the frames that are left.",
+              flush=True)
 
 
 def check_inputs(args):
@@ -92,6 +139,8 @@ def check_inputs(args):
                         ("--plot-rows", args.plot_rows), ("--plot-cols", args.plot_cols)):
         if value is not None and value < 1:
             raise ValueError(f"{name} must be at least 1 (got {value}).")
+    if not (math.isfinite(args.begin) and args.begin >= 0):
+        raise ValueError(f"--begin must be a time of at least 0 ns (got {args.begin:g}).")
     if args.res_ids and args.run_type != "Publication":
         print("Note: --res-ids plots are made in Publication runs only "
               "(--run-type Publication).", flush=True)
@@ -113,6 +162,7 @@ def run(args):
     CSV_OUTPUT = args.csv_output
     THREADS = args.threads
     XVG_ROWS = args.xvg_rows
+    BEGIN = args.begin
     CHAINS = args.chains
     CHAIN_PLOTS = args.chain_plots
     PATHS_MD = args.paths_md
@@ -143,6 +193,10 @@ def run(args):
     if RUN_TYPE == "Publication" and CSV_OUTPUT:
         check_output_names(labels, list(dict.fromkeys(
             ch for g in groups if len(g.sites) > 1 for ch in g.chains)))
+
+    # --begin: no replica may be left without frames
+    if BEGIN > 0:
+        check_begin(PATHS_MD, labels, sites[0].lambda_coords[0], xvg_files, BEGIN, XVG_ROWS)
 
     # --res-ids: find each residue before any data is loaded
     res_groups = []
@@ -181,11 +235,13 @@ def run(args):
     for path, title in zip(PATHS_MD, labels):
         data = XVGData(path, lambda_coords=[c for s in sites for c in s.lambda_coords],
                        num_rows=XVG_ROWS, num_threads=THREADS, verbose=VERBOSE,
-                       filenames=xvg_files)
+                       filenames=xvg_files, begin_ps=BEGIN * 1000)
         replicas.append(data)
         for chain, panel_sites in panels:
             label = title if chain is None else f"{title}_{chain}"
             runs.append((label, data, panel_sites))
+    if BEGIN > 0:
+        report_begin(replicas, labels, BEGIN)
 
     # Overview lambda distributions
     print("Plotting lambda distributions", flush=True)
@@ -296,6 +352,12 @@ def build_parser() -> argparse.ArgumentParser:
     # --- Single-residue convergence ---
     parser.add_argument('--res-ids', nargs='+', type=int, default=None,
                         help="Residue IDs for single-residue convergence plots")
+    # --- Part of each replica analysed ---
+    parser.add_argument('--begin', type=float, default=0.0, metavar='T',
+                        help="Discard the first T ns of every replica, counted from "
+                             "its first frame; every figure, table and statistic "
+                             "uses the rest. Choose T from the running averages. "
+                             "Default: keep every frame")
 
     # --- Run / plot mode ---
     parser.add_argument('--run-type', choices=['Debug', 'Publication'],

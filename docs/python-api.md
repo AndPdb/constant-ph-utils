@@ -70,7 +70,7 @@ creates it must guard its main code with `if __name__ == "__main__":`.
 
 | Class | What it is |
 |---|---|
-| `XVGData(analysis_dir, lambda_coords, num_rows=None, num_threads=2, verbose=False, filenames=None)` | The λ trajectories of one replica, read in parallel when created and indexed by λ-coordinate id (`coordids=`, the name before 0.4, still works but warns): for `replica = XVGData(...)`, `replica[c]` is an (n, 2) array of time (ps) and λ. `filenames` maps each coordinate id to its file name (the `coordinateFile` column); `cphmd-coord-N.xvg` and `lambda-coord-N.xvg` are tried next. Raises `FileNotFoundError` listing the missing files (the first ten, and how many more), and `ValueError` when a file cannot be parsed or the coordinates do not share the same time column. `num_rows` truncates every trajectory, with a warning. |
+| `XVGData(analysis_dir, lambda_coords, num_rows=None, num_threads=2, verbose=False, filenames=None, begin_ps=0.0)` | The λ trajectories of one replica, read in parallel when created and indexed by λ-coordinate id (`coordids=`, the name before 0.4, still works but warns): for `replica = XVGData(...)`, `replica[c]` is an (n, 2) array of time (ps) and λ. `filenames` maps each coordinate id to its file name (the `coordinateFile` column); `cphmd-coord-N.xvg` and `lambda-coord-N.xvg` are tried next. Raises `FileNotFoundError` listing the missing files (the first ten, and how many more), and `ValueError` when a file cannot be parsed or the coordinates do not share the same time column. `num_rows` truncates every trajectory, with a warning. `begin_ps` then discards the start: the arrays begin at the first frame at least `begin_ps` after the first frame read (`ValueError` if none is, or if `begin_ps` is negative or not finite). `t0` is the time of the first frame read, the start of the replica, and `begin_row` the row of the XVG files (from 0) of the first frame kept. |
 | `Site(index, chain, resid, resname, lambda_coords)` | One titratable residue of one chain: its position in the table (`index`, from 0) and the λ-coordinate ids of its states 1..k (`lambda_coords`, called `coords` before 0.4; three for a histidine). `multistate` tells a histidine. |
 | `ResidueGroup(resname, resid, sites)` | One residue as reported in the results: a single `Site`, or the equivalent sites of the chains pooled with `--chains`, in the order of the chains listed. `resid` is in the numbering of the first chain; `chains` and `multistate` are properties. |
 | `GroupStats` | The statistics of one residue over replicas (see below). |
@@ -105,6 +105,8 @@ names the module it is defined in.
 |---|---|
 | `read_lambda_reference(path)` | Reads `lambdareference.dat` into a table with one row per coordinate: `resname`, `state`, `resid`, `chain`, `coordinateFile` and `coord` (the coordinate id, from 1). Repairs rows with an empty chain, reads `_` as an empty chain, and drops the charge-buffer (`BUF`) rows. Raises `ValueError` on an invalid table, including a residue name or chain that contains `/`, `\` or `..`. |
 | `load_xvg(filepath, max_rows=None)` | Reads the time and λ columns of one XVG file; returns the array and whether it was truncated. |
+| `xvg_time_span(filepath, max_rows=None)` | The times (ps) of the first and last data rows of an XVG file (the `max_rows`-th with `max_rows`), reading only the start and the end of the file. `cph-analysis` uses it to check `--begin` before loading. |
+| `xvg_path(analysis_dir, coord_id, filenames=None)` | The file of a coordinate in a replica folder, as `XVGData` finds it. |
 
 `XVGData` is described in the [data model](#data-model). The constant
 `BUFFER_GROUP = "BUF"` is the group name of the charge-buffer rows, which
@@ -142,7 +144,7 @@ The thresholds are the constants `PROTONATED_BELOW = 0.2` and
 |---|---|
 | `group_stats(group, replicas, min_difference=0.1)` | The `GroupStats` of a group. |
 | `fraction_stats(values, min_difference=0.1)` | The `GroupStats` of a (replicas, chains) array of fractions. |
-| `group_convergence(group, replicas)` | Running fraction over replicas against the time elapsed since each replica's start, up to the end of the shortest: elapsed time (ps), average, standard error and number of replicas at each time. |
+| `group_convergence(group, replicas)` | Running fraction over replicas against the time elapsed since each replica's start (`XVGData.t0`, so the curves start at `begin_ps`), up to the end of the shortest: elapsed time (ps), average, standard error and number of replicas at each time. A replica is left out at the times before its first frame. |
 | `convergence_curves(group, replicas, per_chain=False)` | The convergence curves of a group as drawn and exported: `[(None, time, avg, se, n_replicas)]`, or one `(chain, ...)` per chain. |
 | `avg_se(values)` | Average, standard error and number of defined values. |
 | `t_quantile(q, dof)` | Quantile of Student's t with `dof` degrees of freedom, computed by SciPy (`scipy.stats.t`). |
@@ -160,7 +162,7 @@ figures draw, as in the [CSV files](user-guide/output-files.md#csv-files) of
 |---|---|
 | `replica_labels(paths)` | Short distinct names of replica folders, as used in output names (see [Replica names](user-guide/output-files.md#replica-names)). Raises `ValueError` when a folder is given twice. |
 | `check_output_names(labels, chains=())` | Raises `ValueError` when a replica label or a pooled chain (its `X_avg`, `X_se`, `X_diff` columns) would overwrite another column of the CSV tables. `fraction_tables` calls it; `cph-analysis` calls it before loading. |
-| `running_avg_table(xvg_data, sites, max_points=2000)` | The running average of the protonated fraction of each site of one replica at the points drawn, as in `{MD}_protonation_running_avg.csv`. |
+| `running_avg_table(xvg_data, sites, max_points=2000)` | The running average of the protonated fraction of each site of one replica at the points drawn, as in `{MD}_protonation_running_avg.csv`; `frame` is the row of the XVG files, also after `begin_ps`. |
 | `convergence_table(replicas, groups, per_chain=False, max_points=2000, curves=None)` | The points of the convergence curves, as in `protonation_convergence.csv` (or `protonation_convergence_chains.csv` with `per_chain=True`). `curves` from `convergence_curves` avoids computing them again. |
 | `fraction_tables(groups, stats, labels)` | The `protonation_fractions.csv` and `protonation_fractions_long.csv` tables, with one column per replica named by `labels`. Raises `ValueError` when a name would overwrite another column (`check_output_names`). |
 | `write_table(table, path)` | Writes a table as CSV, without its index, creating the folder. |

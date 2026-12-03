@@ -20,6 +20,8 @@ None yet.
 
 0.4.0 has not been released yet.
 
+- [Highlights](0.4/major/highlights.md)
+- [New and improved features](0.4/major/features.md)
 - [Changes to the Python API](0.4/major/api.md)
 - [Changes to the command line and its outputs](0.4/major/tools.md)
 - [Bugs fixed](0.4/major/bugs-fixed.md)
