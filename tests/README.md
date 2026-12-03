@@ -232,7 +232,7 @@ would, but inside the test process, so the figures can be inspected afterwards:
 | File | Tests | What it checks |
 |---|---|---|
 | [`test_harness.py`](test_harness.py) | 22 | **The tooling itself**, before anything is judged against it: see below. |
-| [`test_audit_units.py`](test_audit_units.py) | 82 | **The science at function level**, on in-memory data: see below. |
+| [`test_audit_units.py`](test_audit_units.py) | 83 | **The science at function level**, on in-memory data: see below. |
 | [`test_audit_cli.py`](test_audit_cli.py) | 27 | **End to end on synthetic systems**: see below. |
 | [`test_audit_golden.py`](test_audit_golden.py) (`slow`) | 5 | **The reference system** `reference_data/GTR1I_IF_cph6/` (GTR1/NPF2.10 at pH 6: 85 coordinates, 77 sites, three replicas of ~564, ~404 and ~512 ns every 100 ps; see [`reference_data/README.md`](reference_data/README.md)): see below. |
 | [`test_findings_loading.py`](test_findings_loading.py) | 8 | **Regression tests** for the input-reading bugs F02–F07 and F53, all fixed (they started as `known_bug` specs: see [Known bugs](#known-bugs)). |
@@ -269,11 +269,12 @@ would, but inside the test process, so the figures can be inspected afterwards:
   read, and refused by the NPZ writers before they write anything;
 - the replica names derived from the folders, and a folder given twice rejected;
 - a replica name or pooled chain that would overwrite a column of
-  `protonation_fractions.csv` (`n`, `df`, `chain`, `prot_avg`, `A_avg`,
+  `protonation_fractions.csv` (`n`, `dof`, `chain`, `prot_avg`, `A_avg`,
   `chains_differ`; a chain `prot`) refused, and ordinary names keeping every column;
 - the plotting functions only draw: none writes a file;
 - the replica statistics: Student's t (and `t_cdf` still correct but
-  warning that it is deprecated), the 95 % interval clipped to [0, 1] with
+  warning that it is deprecated; `GroupStats.df` a warning alias of `dof`),
+  the 95 % interval clipped to [0, 1] with
   its flag (below 0, above 1, both, inside, SE 0, n = 1) and written to the
   NPZ files, chains averaged within each replica,
   undefined values left out, the chain-difference flag (two and three chains),

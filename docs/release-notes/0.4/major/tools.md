@@ -16,3 +16,10 @@ interval can be rebuilt as `prot_avg` ± t(0.975, n − 1) · `prot_se`. The NPZ
 files of `--npz-output` gain `ci95_low`, `ci95_high` and `ci95_clipped`, and
 the `Statistics:` line of the run says that intervals are clipped. Every
 other number is unchanged.
+
+## The degrees-of-freedom column is now `dof`
+
+The column `df` of `protonation_fractions.csv` is renamed `dof`, so that it is
+not mistaken for a pandas DataFrame (`df` by convention) in scripts that read
+the table. Its values are unchanged: the degrees of freedom of the standard
+error, n − 1. Scripts that read `df` must read `dof`.

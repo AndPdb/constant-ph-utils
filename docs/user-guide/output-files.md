@@ -23,7 +23,7 @@ in file names and in the CSV columns:
 | `pH7/MD1 pH8/MD1 pH8/MD2` | `pH7-MD1`, `pH8-MD1`, `pH8-MD2` |
 
 A name must not equal a column of `protonation_fractions.csv` (`chain`,
-`resname`, `resid`, `prot_avg`, `prot_se`, `n`, `df`, `ci95_low`, `ci95_high`,
+`resname`, `resid`, `prot_avg`, `prot_se`, `n`, `dof`, `ci95_low`, `ci95_high`,
 `ci95_clipped`, `chains_differ`, or `X_avg`, `X_se`, `X_diff` of a pooled
 chain X), or of the convergence tables (`sample_chain`, `frame`, `time_ps`,
 `prot_mean`): its column would overwrite that one. With `--csv-output`, a
@@ -176,7 +176,7 @@ The columns of `protonation_convergence.csv`, plus `sample_chain` after
 | `prot_avg` | Mean protonated fraction over replicas |
 | `prot_se` | Standard error of the mean, std / √n with n − 1 in the std; empty for n < 2 |
 | `n` | Number of replicas with a defined fraction |
-| `df` | Degrees of freedom of the standard error, n − 1 |
+| `dof` | Degrees of freedom of the standard error, n − 1 (called `df` before 0.4) |
 | `ci95_low`, `ci95_high` | 95 % confidence interval, mean ± t(0.975, n − 1) · SE, clipped to [0, 1] (see [Statistics](../reference-manual/statistics.md#mean-standard-error-and-95--interval)); empty for n < 2 |
 | `ci95_clipped` | `True` when clipping changed the interval (the raw one is `prot_avg` ± t · `prot_se`); empty for n < 2 |
 | one column per replica, e.g. `MD1` | That replica's protonated fraction (with `--chains`, the mean of its chains); empty if undefined |

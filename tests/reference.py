@@ -145,16 +145,16 @@ def mean_se(values: Sequence[float]):
     return mean, math.sqrt(var) / math.sqrt(n)
 
 
-def t975(df: int) -> float:
+def t975(dof: int) -> float:
     """
     Two-sided 95 % quantile of Student's t: exact closed forms for 1 and 2
     degrees of freedom, standard table values (4 decimals) otherwise.
     """
-    if df == 1:
+    if dof == 1:
         return math.tan(0.475 * math.pi)
-    if df == 2:
+    if dof == 2:
         return math.sqrt(2.0) * 0.95 / math.sqrt(1.0 - 0.95 ** 2)
-    return {3: 3.1824, 4: 2.7764, 5: 2.5706, 10: 2.2281, 30: 2.0423}[df]
+    return {3: 3.1824, 4: 2.7764, 5: 2.5706, 10: 2.2281, 30: 2.0423}[dof]
 
 
 def replica_level(values: Dict[str, Dict[str, float]]):

@@ -52,17 +52,17 @@ def t_cdf(t: float, df: float) -> float:
     return float(student_t.cdf(t, df))
 
 
-def t_quantile(q: float, df: float) -> float:
+def t_quantile(q: float, dof: float) -> float:
     """
-    Quantile of Student's t with df >= 1 degrees of freedom, e.g.
+    Quantile of Student's t with dof >= 1 degrees of freedom, e.g.
     t_quantile(0.975, 2) = 4.303 for a 95 % interval from three replicas.
     Computed by SciPy (``scipy.stats.t.ppf``; Virtanen et al., Nat. Methods
     17, 261-272, 2020).
     """
-    if not 0.0 < q < 1.0 or not df >= 1:
-        raise ValueError(f"t_quantile needs 0 < q < 1 and df >= 1 (q={q}, df={df}).")
+    if not 0.0 < q < 1.0 or not dof >= 1:
+        raise ValueError(f"t_quantile needs 0 < q < 1 and dof >= 1 (q={q}, dof={dof}).")
     from scipy.stats import t as student_t
-    return float(student_t.ppf(q, df))
+    return float(student_t.ppf(q, dof))
 
 
 #: Smallest difference between chains (in protonated fraction) that is
@@ -85,7 +85,7 @@ class GroupStats:
         replica_values: each replica's fraction, the mean of its defined chains.
         mean, se, n: mean and standard error over the n replicas with a defined
             value; se is NaN when n < 2. The degrees of freedom are n - 1.
-            Properties: df, ci95 (mean +- t(0.975, n - 1) se), ci95_bounded
+            Properties: dof, ci95 (mean +- t(0.975, n - 1) se), ci95_bounded
             (clipped to [0, 1]) and ci95_clipped.
         chain_mean, chain_se, chain_n: the same for each chain on its own.
         chain_diff: for each chain, the mean over replicas of its fraction minus
@@ -105,9 +105,19 @@ class GroupStats:
     chain_flag: Tuple[bool, ...]
 
     @property
-    def df(self) -> int:
+    def dof(self) -> int:
         """Degrees of freedom of the standard error (n - 1)."""
         return max(self.n - 1, 0)
+
+    @property
+    def df(self) -> int:
+        """
+        Deprecated in 0.4, removed in 0.5: use dof ('df' reads like a pandas
+        DataFrame). Warns (FutureWarning) at the caller's line.
+        """
+        warnings.warn("GroupStats.df is deprecated and will be removed in 0.5; "
+                      "use GroupStats.dof.", FutureWarning, stacklevel=2)
+        return self.dof
 
     @property
     def ci95(self) -> Tuple[float, float]:

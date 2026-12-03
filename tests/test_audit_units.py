@@ -200,7 +200,7 @@ def _one_residue(chains):
 
 @pytest.mark.parametrize("labels, chains, culprit", [
     (["n", "MD2", "MD3"], ("A",), "'n'"),
-    (["MD1", "df", "MD3"], ("A",), "'df'"),
+    (["MD1", "dof", "MD3"], ("A",), "'dof'"),
     (["chain", "MD2", "MD3"], ("A",), "'chain'"),
     (["MD1", "prot_avg", "MD3"], ("A",), "'prot_avg'"),
     (["MD1", "MD2", "A_avg"], ("A", "B"), "'A_avg'"),
@@ -364,11 +364,11 @@ def test_invalid_chain_lists_are_rejected(chains, message):
 
 # ---------------------------------------------------- replica statistics ---
 
-@pytest.mark.parametrize("df", [1, 2, 3, 4, 5, 10, 30])
-def test_t_quantile(df):
-    tol = 1e-10 if df <= 2 else 1e-4            # exact forms for 1-2 df, 4-decimal tables otherwise
-    assert cph.t_quantile(0.975, df) == pytest.approx(ref.t975(df), rel=tol)
-    assert cph.t_quantile(0.025, df) == pytest.approx(-ref.t975(df), rel=tol)
+@pytest.mark.parametrize("dof", [1, 2, 3, 4, 5, 10, 30])
+def test_t_quantile(dof):
+    tol = 1e-10 if dof <= 2 else 1e-4           # exact forms for 1-2 dof, 4-decimal tables otherwise
+    assert cph.t_quantile(0.975, dof) == pytest.approx(ref.t975(dof), rel=tol)
+    assert cph.t_quantile(0.025, dof) == pytest.approx(-ref.t975(dof), rel=tol)
     assert cph.t_quantile(0.975, 1e6) == pytest.approx(1.959964, abs=1e-5)
 
 
@@ -389,7 +389,7 @@ def test_replicas_are_the_samples_and_chains_are_averaged():
     values = {"MD1": {"A": 0.2, "B": 0.4}, "MD2": {"A": 0.6, "B": 0.8}, "MD3": {"A": 0.3, "B": 0.5}}
     s = cph.fraction_stats([[0.2, 0.4], [0.6, 0.8], [0.3, 0.5]])
     mean, se, n, reps = ref.replica_level(values)
-    assert (s.mean, s.se, s.n, s.df) == (pytest.approx(mean), pytest.approx(se), 3, 2)
+    assert (s.mean, s.se, s.n, s.dof) == (pytest.approx(mean), pytest.approx(se), 3, 2)
     np.testing.assert_allclose(s.replica_values, reps)
     half = ref.t975(2) * se
     assert s.ci95 == (pytest.approx(mean - half), pytest.approx(mean + half))     # raw: -0.05 ... 0.98
@@ -423,6 +423,14 @@ def test_interval_clipped_to_fraction_range(values, clipped):
     assert s.ci95_clipped is clipped
 
 
+def test_df_is_a_deprecated_alias_of_dof():
+    """GroupStats.df ('df' reads like a DataFrame) still works in 0.4 but warns, naming dof."""
+    s = cph.fraction_stats([0.2, 0.4, 0.6])
+    with pytest.warns(FutureWarning, match="GroupStats.dof") as caught:
+        assert s.df == s.dof == 2
+    assert caught[0].filename == __file__
+
+
 def test_interval_of_one_replica_is_undefined_not_clipped():
     """With n = 1 the interval is undefined: NaN bounds and no clipping flag (None)."""
     nan = float("nan")
@@ -447,7 +455,7 @@ def test_fraction_npz_holds_the_clipped_interval(tmp_path):
 def test_undefined_values_are_left_out():
     nan = float("nan")
     s = cph.fraction_stats([[0.2, nan], [nan, nan], [0.4, 0.6]])
-    assert (s.n, s.df) == (2, 1)
+    assert (s.n, s.dof) == (2, 1)
     assert s.mean == pytest.approx(0.35) and s.se == pytest.approx(0.15)
     assert math.isnan(s.replica_values[1])
     one = cph.fraction_stats([[0.3], [nan], [nan]])

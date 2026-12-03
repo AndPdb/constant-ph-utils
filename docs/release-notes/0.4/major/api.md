@@ -17,3 +17,11 @@ The new property `ci95_bounded` clips it to [0, 1] (NaN stays NaN), and
 `export.check_output_names(labels, chains)` raises `ValueError` when a replica
 label or a pooled chain would overwrite another column of the CSV tables (see
 [Bugs fixed](bugs-fixed.md)). `fraction_tables` calls it.
+
+## Degrees of freedom are `dof`
+
+`GroupStats.dof` replaces `GroupStats.df`, and `t_quantile(q, dof)` names its
+second parameter `dof`, so that degrees of freedom are not read as a pandas
+DataFrame. Positional calls of `t_quantile` are unaffected. `GroupStats.df`
+still works in 0.4 but warns (see
+[Deprecated functionality](deprecated-functionality.md)).

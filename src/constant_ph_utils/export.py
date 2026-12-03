@@ -28,7 +28,7 @@ __all__ = ["replica_labels", "check_output_names", "sample_frames", "timeseries_
 #: after its folder (protonation_fractions.csv; the convergence tables use the
 #: same names). A replica label, or a pooled chain's columns X_avg, X_se and
 #: X_diff, must not take one of these names.
-FIXED_COLUMNS = ("chain", "resname", "resid", "prot_avg", "prot_se", "n", "df",
+FIXED_COLUMNS = ("chain", "resname", "resid", "prot_avg", "prot_se", "n", "dof",
                  "ci95_low", "ci95_high", "ci95_clipped", "chains_differ",
                  "sample_chain", "frame", "time_ps", "prot_mean")
 
@@ -181,7 +181,8 @@ def fraction_tables(groups: Sequence[ResidueGroup], stats: Dict[ResidueGroup, Gr
 
     Returns:
         wide: one row per residue group: chain (the chains of the group, e.g.
-            'A+B'), resname, resid, prot_avg, prot_se, n, df, ci95_low and
+            'A+B'), resname, resid, prot_avg, prot_se, n, dof (degrees of freedom),
+            ci95_low and
             ci95_high (the 95 % interval clipped to [0, 1]), ci95_clipped
             (whether clipping changed it), one column per replica label (that replica's fraction,
             averaged over its chains) and, when chains are pooled, for every
@@ -203,7 +204,7 @@ def fraction_tables(groups: Sequence[ResidueGroup], stats: Dict[ResidueGroup, Gr
         low, high = s.ci95_bounded
         row = {"chain": "+".join(g.chains), "resname": g.resname, "resid": g.resid,
                "prot_avg": s.mean, "prot_se": s.se, "n": s.n,
-               "df": s.df if s.n > 0 else pd.NA, "ci95_low": low, "ci95_high": high,
+               "dof": s.dof if s.n > 0 else pd.NA, "ci95_low": low, "ci95_high": high,
                "ci95_clipped": s.ci95_clipped}
         row.update(zip(labels, s.replica_values))
         if pooled_chains:
@@ -222,7 +223,7 @@ def fraction_tables(groups: Sequence[ResidueGroup], stats: Dict[ResidueGroup, Gr
                              "prot_fraction": s.values[r, k]})
     wide = pd.DataFrame(wide)
     if len(wide):
-        wide["df"] = wide["df"].astype("Int64")
+        wide["dof"] = wide["dof"].astype("Int64")
         wide["ci95_clipped"] = wide["ci95_clipped"].astype("boolean")    # empty when undefined
     return wide, pd.DataFrame(long)
 

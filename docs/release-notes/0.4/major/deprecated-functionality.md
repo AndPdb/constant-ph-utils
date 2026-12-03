@@ -16,3 +16,10 @@ block of the package's own quantile search, which 0.4 replaces with SciPy (see
 still returns the right value, but every call warns (`FutureWarning`, shown by
 default) and names its replacement: use `scipy.stats.t.cdf(t, df)`, which is
 installed with the package. `t_quantile` is not affected.
+
+## `GroupStats.df`
+
+`GroupStats.df`, the degrees of freedom of the standard error, is renamed
+`GroupStats.dof`, because `df` reads like a pandas DataFrame. The old name
+still returns the same number, but warns (`FutureWarning`) and will be removed
+in 0.5: use `GroupStats.dof`.

@@ -82,7 +82,7 @@ creates it must guard its main code with `if __name__ == "__main__":`.
 | `values` | Protonated fraction of each replica (rows) and chain (columns); NaN where undefined |
 | `replica_values` | Each replica's fraction, the mean of its defined chains |
 | `mean`, `se`, `n` | Mean and standard error over the `n` replicas with a defined value; `se` is NaN for n < 2 |
-| `df`, `ci95` | Degrees of freedom (n − 1) and the 95 % interval (low, high) from Student's t, unclipped |
+| `dof`, `ci95` | Degrees of freedom (n − 1) and the 95 % interval (low, high) from Student's t, unclipped. `df`, the old name of `dof`, still works in 0.4 but warns; it is removed in 0.5. |
 | `ci95_bounded`, `ci95_clipped` | The 95 % interval clipped to [0, 1], as written to the CSV and NPZ files, and whether clipping changed it (`None` when the interval is undefined) |
 | `chain_mean`, `chain_se`, `chain_n` | The same for each chain on its own |
 | `chain_diff`, `chain_flag` | Each chain's mean difference from the other chains, and whether it is flagged |
@@ -136,7 +136,7 @@ The thresholds are the constants `PROT_BELOW = 0.2` and `DEPROT_ABOVE = 0.8`.
 | `group_convergence(group, replicas)` | Running fraction over replicas against the time elapsed since each replica's start, up to the end of the shortest: elapsed time (ps), mean, standard error and `n` at each time. |
 | `convergence_curves(group, replicas, per_chain=False)` | The convergence curves of a group as drawn and exported: `[(None, time, mean, se, n)]`, or one `(chain, ...)` per chain. |
 | `mean_se(values)` | Mean, standard error and number of defined values. |
-| `t_quantile(q, df)` | Quantile of Student's t, computed by SciPy (`scipy.stats.t`). |
+| `t_quantile(q, dof)` | Quantile of Student's t with `dof` degrees of freedom, computed by SciPy (`scipy.stats.t`). |
 | `t_cdf(t, df)` | **Deprecated in 0.4, removed in 0.5.** Distribution function of Student's t; warns (`FutureWarning`) and names its replacement, `scipy.stats.t.cdf(t, df)`. |
 
 The chain-difference threshold is the constant `CHAIN_DIFF_MIN = 0.1`.

@@ -161,7 +161,7 @@ def test_statistics_report_n_df_and_t_interval(single):
     clipped = 0
     for (chain, resname, resid), site in ref.analyse(fx.table, fx.replica_dirs).items():
         line = table[(table.resname == resname) & (table.resid == resid)].iloc[0]
-        assert (line["n"], line["df"]) == (3, 2)
+        assert (line["n"], line["dof"]) == (3, 2)
         half = ref.t975(2) * site["se"]
         low, high = site["mean"] - half, site["mean"] + half
         assert (line["ci95_low"], line["ci95_high"]) == \
@@ -178,7 +178,7 @@ def test_dimer_averages_chains_within_each_replica(make_run):
     """
     --chains A B: the replica is the independent sample. Each replica's value
     is the mean of its two chains; mean and SE are taken over the 3 replica
-    values (n = 3, df = 2). Each chain also gets its own mean and SE, and every
+    values (n = 3, dof = 2). Each chain also gets its own mean and SE, and every
     (replica, chain) value is in the long table.
     """
     fx, res = make_run("audit_dimer", build_dimer)
@@ -198,7 +198,7 @@ def test_dimer_averages_chains_within_each_replica(make_run):
         assert row.avg == pytest.approx(mean, rel=RTOL)
         assert row.se == pytest.approx(se, rel=RTOL)
         line = table[(table.resname == resname) & (table.resid == resid)].iloc[0]
-        assert line["chain"] == "A+B" and line["df"] == 2
+        assert line["chain"] == "A+B" and line["dof"] == 2
         for ch in ("A", "B"):
             m, s = ref.mean_se([values[rep][ch] for rep in fx.replicas])
             assert line[f"{ch}_avg"] == pytest.approx(m, rel=RTOL)
