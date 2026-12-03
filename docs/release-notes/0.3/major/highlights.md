@@ -3,10 +3,11 @@
 
 # Highlights
 
-constant-ph-utils 0.3 has not been released yet. It makes the toolkit an
-installable Python package and changes no result: every CSV and NPZ file and
-every figure is the same as with 0.2. Here are the highlights, with more
-detail on the pages linked from the [release notes](../../README.md):
+constant-ph-utils 0.3.0 was released on December 3rd, 2026 (tag `v0.3.0`).
+It makes the toolkit an installable Python package and changes no result:
+every CSV and NPZ file and every figure is the same as with 0.2. Here are its
+highlights, with more detail on the pages linked from the
+[release notes](../../README.md):
 
 - **An installable package.** `pip install .` installs the `cph-analysis`
   command and the `constant_ph_utils` Python package. `python run_analysis.py`
