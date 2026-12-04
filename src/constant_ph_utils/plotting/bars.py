@@ -73,7 +73,8 @@ def plot_protonation_fraction(replicas: List[XVGData], groups: Sequence[ResidueG
     interval of the tables: Student's t over the replicas, clipped to [0, 1]
     (GroupStats.ci95_bounded); none where it is undefined (one replica) or not
     estimable (the residue never changed state). With 'se', ± 1 standard
-    error, the bars of 0.3: with three replicas a 58 % interval.
+    error, the bars of 0.3: with three replicas a 58 % interval. With a single
+    replica there is no error bar in either case, and the caption says so.
 
     Args:
         replicas: one XVGData per replica, holding every site of the groups.
@@ -235,7 +236,12 @@ def plot_protonation_fraction(replicas: List[XVGData], groups: Sequence[ResidueG
                             top=1.0 - 0.02, bottom=0.08)
         # caption above the page (kept by bbox_inches='tight' when saving)
         note = "replicas weighted equally" if per_chain else _stats_note(groups)
-        if error_bars == "se":
+        single = len(replicas) < 2
+        if single:                      # no standard error, so no interval of any kind
+            what = (("each chain's protonated fraction" if per_chain else "protonated fraction")
+                    + " in the one replica, without an interval: one replica gives no "
+                    "standard error")
+        elif error_bars == "se":
             what = ("each chain's average ± SE over replicas" if per_chain else
                     "average ± SE over replicas") + f" (n ≤ {len(replicas)}; {note})"
         else:
@@ -246,8 +252,8 @@ def plot_protonation_fraction(replicas: List[XVGData], groups: Sequence[ResidueG
                      for b in bars_]
         stuck = (" No interval: " + ("the chain" if per_chain else "the residue") +
                  " never changed state." if any(b[4] for b in page_bars) else "")
-        dots = " Dots: replicas." if show_replicas else ""
-        if error_bars == "se":          # the caption of 0.3, on one line
+        dots = (" Dot: the replica." if single else " Dots: replicas.") if show_replicas else ""
+        if error_bars == "se" and not single:     # the caption of 0.3, on one line
             caption = "Bars: " + what + "." + dots
         else:                           # wrapped to the page, the notes on a line of their own
             width = CAPTION_CHARS_LEGEND if per_chain else CAPTION_CHARS

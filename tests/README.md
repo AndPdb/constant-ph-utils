@@ -316,7 +316,7 @@ would, but inside the test process, so the figures can be inspected afterwards:
 | File | Tests | What it checks |
 |---|---|---|
 | [`test_harness.py`](test_harness.py) | 22 | **The tooling itself**, before anything is judged against it: see below. |
-| [`test_audit_units.py`](test_audit_units.py) | 115 | **The science at function level**, on in-memory data: see below. |
+| [`test_audit_units.py`](test_audit_units.py) | 119 | **The science at function level**, on in-memory data: see below. |
 | [`test_audit_sampling.py`](test_audit_sampling.py) | 25 | **Sampling inside one replica** (`constant_ph_utils.sampling`) and the sampling checks of each residue (`GroupStats`), at function level: see below. |
 | [`test_audit_cli.py`](test_audit_cli.py) | 49 | **End to end on synthetic systems**: see below. |
 | [`test_audit_golden.py`](test_audit_golden.py) (`slow`) | 10 | **The reference system** `reference_data/GTR1I_IF_cph6/` (the plant transporter GTR1/NPF2.10 at pH 6: 85 λ coordinates, 77 sites, three replicas of about 564, 404 and 512 ns, a frame every 100 ps; see [`reference_data/README.md`](reference_data/README.md)): see below. |
@@ -389,8 +389,10 @@ would, but inside the test process, so the figures can be inspected afterwards:
   missing from some chains, chains not listed, ties and invalid chain lists;
 - residue labels, including the Amber force field's `ASHT`, `GLHT` and `HIPT` (Asp, Glu, His);
 - each chain's own clipped interval (`chain_ci95_bounded`, NaN with one
-  replica), bar charts refusing an unknown `error_bars`, and every public
-  plotting name (constants included) resolving;
+  replica), bar charts refusing an unknown `error_bars`, one-replica bar
+  charts (also per chain, with either `error_bars`) drawing no error bar under
+  a caption that says why, and every public plotting name (constants
+  included) resolving;
 - the numbers that the reference manual derives from formulas: the coverage
   (how often the interval contains the true value)
   of x̄ ± 1 SE, ± 1 SD, ± 1.96 SE and ± t SE for 3, 5 and 10 replicas, the

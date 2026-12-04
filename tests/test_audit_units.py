@@ -636,6 +636,26 @@ def test_plotting_names_in_the_api_docs_exist():
         assert name in plotting.__all__, name
 
 
+@pytest.mark.parametrize("error_bars", ["ci95", "se"])
+@pytest.mark.parametrize("per_chain", [False, True])
+def test_one_replica_bars_claim_no_interval(error_bars, per_chain):
+    """
+    With a single replica (the F37 case) the bars have no error bars, and the
+    caption says why instead of naming a 95 % interval or ± SE.
+    """
+    sites = tuple(cph.Site(k, ch, 10, "ASPT", (k + 1,)) for k, ch in enumerate("AB"))
+    group = cph.ResidueGroup("ASPT", 10, sites)
+    stats = {group: cph.fraction_stats([[0.3, 0.5]])}
+    figures = plotting.plot_protonation_fraction([None], [group], stats=stats,
+                                                 per_chain=per_chain, error_bars=error_bars)
+    for fig in figures:
+        caption = " ".join(t.get_text() for t in fig.texts).replace("\n", " ")
+        assert "in the one replica, without an interval: one replica gives no standard error" in caption
+        assert "95 %" not in caption and "± SE" not in caption and "Dot: the replica." in caption
+        assert all(c.errorbar is None for ax in fig.axes for c in ax.containers)
+        plt.close(fig)
+
+
 def test_bar_charts_reject_unknown_error_bars():
     groups, stats = _one_residue(("A",))
     with pytest.raises(ValueError, match="error_bars must be one of 'ci95', 'se'"):

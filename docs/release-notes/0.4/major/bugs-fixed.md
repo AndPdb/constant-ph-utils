@@ -33,3 +33,9 @@ few tenths of an inch high, hard to read. The title is now added on top of the
 panels, so every grid figure is 0.4 inch taller (0.65 inch with a caption), and
 a one-row grid keeps panels of full height. Only the layout changes.
 
+## Bar-chart caption with a single replica
+
+With one replica, the caption of the protonation-fraction bar charts said
+"average ± SE over replicas" (SE: the standard error), although one replica
+gives no standard error and no error bar was drawn. The caption now says that
+the bars are the fractions in the one replica, without an interval.

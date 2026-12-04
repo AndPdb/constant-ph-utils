@@ -128,6 +128,8 @@ Publication-ready bar charts of the protonated fraction of every residue:
   version 0.3: with three replicas that
   covers the true value only 58 % of the time (see
   [Statistics](../reference-manual/statistics.md#mean-standard-error-and-95--interval));
+  with a single replica there is no error bar in either case, and the caption
+  says that one replica gives no standard error;
 - each dot is one replica's value (hidden with `--no-replica-dots`); a replica
   with an undefined fraction has no dot;
 - residues of one type share an axis, in the order of `lambdareference.dat`;
