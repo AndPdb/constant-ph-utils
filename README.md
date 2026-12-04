@@ -2,7 +2,7 @@
 [![DOI](https://zenodo.org/badge/DOI/10.5281/zenodo.22145294.svg)](https://doi.org/10.5281/zenodo.22145294)
 [![Tests](https://github.com/AndPdb/constant-ph-utils/actions/workflows/tests.yml/badge.svg)](https://github.com/AndPdb/constant-ph-utils/actions/workflows/tests.yml)
 
-Analysis and plotting toolkit for **GROMACS constant-pH molecular dynamics (MD)** simulations: simulations at a fixed pH (the acidity of the solution), run with the molecular-dynamics program GROMACS.  
+Analysis and plotting toolkit for **GROMACS constant-pH molecular dynamics (MD)** simulations.
 Reads λ-coordinate XVG files, computes protonation statistics across replicas, and generates publication-ready figures.
 Here λ is the coordinate of a titratable residue that moves between 0 (protonated) and 1 (deprotonated), with one λ per state for a histidine; XVG is the text format of the plot files that GROMACS writes, and a replica is an independent simulation of the same system.
 
