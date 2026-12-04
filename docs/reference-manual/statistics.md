@@ -36,13 +36,6 @@ computes it, what it can and cannot tell you, and why.
 | N | A number of frames |
 | τ | The integrated autocorrelation time ("memory time") of a site's protonation state in one replica |
 | N<sub>eff,r</sub> | The effective number of independent samples of replica *r*, N / (2τ) |
-| w | The share of time spent in conformation A (for a two-state process, in one of its two states) |
-| f<sub>A</sub>, f<sub>B</sub> | The protonated fraction in conformations A and B |
-| τ<sub>relax</sub> | The relaxation time of a two-state process |
-| n<sub>changes</sub> | The number of changes of state of a two-state process |
-| n<sub>c</sub> | The number of changes of conformation |
-| SE<sub>slow</sub> | The standard error that a slow change of conformation adds |
-| T<sub>obs</sub> | The time over which a two-state process is observed |
 | T<sub>total</sub> | The total time analysed, over replicas and chains (exit rate) |
 | T | In `--begin T`: the time (in ns) discarded at the start of each replica |
 | *t*<sub>init</sub> | The time that a site needs to leave the starting configuration (Zuckerman, 2011) |
@@ -181,25 +174,15 @@ few times, such as a change of conformation that makes the residue easier or
 harder to protonate (Shi, Wallace & Shen, 2012, give the theory of such
 coupled equilibria).
 
-Picture a residue that is protonated 75 % of the time in conformation A and
-25 % in conformation B. λ, the coordinate of λ-dynamics that moves between
-0 (protonated) and 1 (deprotonated), flips quickly in both, so τ is short and
-each replica looks well sampled. But the fraction is x = w f<sub>A</sub> +
-(1 − w) f<sub>B</sub>, with f<sub>A</sub> and f<sub>B</sub> the fractions in
-A and B and w the share of time spent in A; w is set by the rare changes of
-conformation. An ideal two-state process that spends a share w of its time
-in one state and changes state n<sub>changes</sub> times gives w a standard
-error of about 2w(1 − w) / √n<sub>changes</sub> (with relaxation time
-τ<sub>relax</sub>, its variance is 2τ<sub>relax</sub>w(1 − w) / T<sub>obs</sub> over a time
-T<sub>obs</sub>, in which it changes state about
-n<sub>changes</sub> = 2T<sub>obs</sub> w(1 − w) / τ<sub>relax</sub> times). Applied to the
-conformations, this adds
-
-  SE<sub>slow</sub> ≈ |f<sub>A</sub> − f<sub>B</sub>| · 2w(1 − w) / √n<sub>c</sub>,
-
-with n<sub>c</sub> the number of changes of conformation: 0.125 for
-w = 0.5 and four changes per replica, however often λ flips. Only the spread
-between replicas shows this term, and only if the replicas visit both
+For example, picture a residue that switches between two conformations: in
+one it is protonated 75 % of the time, in the other 25 %. λ flips quickly in
+both, so τ is short and each replica looks well sampled. But the fraction of
+a replica also depends on how long the residue stayed in each conformation,
+and that is decided by the few changes of conformation, not by the many flips
+of λ. If the residue spends on average half its time in each conformation and
+changes conformation four times per replica, the replica fractions scatter by
+about 0.12 (standard deviation), however often λ flips. Only the spread
+between replicas shows this, and only if the replicas visit both
 conformations.
 
 **Replicas are weighted equally**, whatever their length: each counts once,
