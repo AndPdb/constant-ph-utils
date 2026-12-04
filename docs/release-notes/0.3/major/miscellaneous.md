@@ -23,11 +23,10 @@ the tool that sets up the simulations, order them differently: state 2 is HSE
 and state 3 HSD for CHARMM (`HSPT`), but state 2 is HID and state 3 HIE for
 Amber (`HIPT`). HSE and HIE are the neutral histidine with its hydrogen on Nε,
 HSD and HID the one with its hydrogen on Nδ (Nδ and Nε are the two nitrogen
-atoms of the imidazole ring of histidine); `HSPT` and `HIPT` are phbuilder's
-titratable histidines. The table now shows both, and a note explains that
+atoms of the imidazole ring of histidine). The table now shows both, and a note explains that
 phbuilder's own documentation gives the CHARMM order for Amber too, and that
-the two force fields pair the reference pKa values (pKa: the pH, the acidity
-of the solution, at which a site is half protonated) with opposite tautomers.
+the two force fields pair the reference pKa values (pKa: the pH at which a site
+is half protonated) with opposite tautomers.
 Results do not change: the protonated fraction depends only on state 1, the
 doubly protonated form.
 

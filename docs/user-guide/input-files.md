@@ -1,8 +1,7 @@
 # Input files
 
 constant-ph-utils reads two kinds of files written by a constant-pH simulation
-(a simulation at a constant pH, the acidity of the solution) run with GROMACS,
-the molecular-dynamics program, and set up with
+run with GROMACS, the molecular-dynamics program, and set up with
 [phbuilder](https://gitlab.com/gromacs-constantph/phbuilder). In such a
 simulation each titratable residue has a λ coordinate, which moves between 0
 (the protonated state) and 1 (the deprotonated state); a histidine has one λ
@@ -78,7 +77,7 @@ row *i* is coordinate *i*.
 
 | Column | Contents |
 |---|---|
-| `resname` | Name of the titratable group, for example `ASPT`, `GLUT`, `LYST`, `ARGT`, `HSPT` (phbuilder's aspartate, glutamate, lysine, arginine and histidine; see [Titratable groups](#titratable-groups)) |
+| `resname` | Name of the titratable group, for example `ASPT`, `GLUT`, `LYST`, `ARGT`, `HSPT` |
 | `coord#` or `state#` (2nd column) | State number: 1, 2, 3 for the three coordinates of a histidine, 1 for any other residue |
 | `resid` | Residue number (an integer) |
 | `chain` | Chain identifier |
@@ -102,9 +101,8 @@ the run stops with a message naming the row or the residue when:
 
 Every single-site group is analysed with λ = 0 the protonated and λ = 1 the
 deprotonated state, as in phbuilder's groups: `ASPT`, `GLUT`, `ARGT`, `LYST`,
-`CYST` (aspartate, glutamate, arginine, lysine, cysteine) with the CHARMM force
-field; `ASHT`, `GLHT`, `LYST`, `CYST`, `TYRT` (aspartate, glutamate, lysine,
-cysteine, tyrosine) with the Amber force field. A histidine is one residue with
+`CYST` with the CHARMM force field; `ASHT`, `GLHT`, `LYST`, `CYST`, `TYRT`
+with the Amber force field. A histidine is one residue with
 three coordinates, one per state, for both CHARMM (`HSPT`) and Amber (`HIPT`).
 How each frame is classified is described in
 [Protonation states](../reference-manual/protonation-states.md).

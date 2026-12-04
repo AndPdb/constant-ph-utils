@@ -17,9 +17,9 @@ review is recorded as a test. See [tests/README.md](../../../../tests/README.md)
 
 ## New bundled reference data
 
-The example data in `test/` (two replicas, 651 MB, that is megabytes) is
+The example data in `test/` (two replicas, 651 MB) is
 replaced by `tests/reference_data/GTR1I_IF_cph6/`: the plant transporter
-GTR1/NPF2.10 at pH 6 (pH is the acidity of the solution), three replicas, every
+GTR1/NPF2.10 at pH 6, three replicas, every
 100th frame of the published trajectories (30 MB), from the research archive
 Zenodo ([10.5281/zenodo.17665569](https://doi.org/10.5281/zenodo.17665569),
 CC-BY-4.0, the Creative Commons Attribution 4.0 licence). The README commands
@@ -31,8 +31,8 @@ use it. The `plots/` folder of example figures is removed.
 
 One-letter labels now include `C` for cysteine and `Y` for tyrosine. The groups
 of the Amber force field named after a protonated form are labelled by their
-amino acid: `HIPT` as His (histidine, `H`), `ASHT` as Asp (aspartate, `D`) and
-`GLHT` as Glu (glutamate, `E`); they were labelled `Hip`, `Ash` and `Glh`.
+amino acid: `HIPT` as His (`H`), `ASHT` as Asp (`D`) and
+`GLHT` as Glu (`E`); they were labelled `Hip`, `Ash` and `Glh`.
 
 Finding C03 of the code review of December 2026
 

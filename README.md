@@ -36,7 +36,7 @@ This toolkit reads those files for all replicas of a system, classifies every fr
 - **Homomers** — `--chains` pools the copies of each residue across chains, and flags chains that differ.
 - **Discarding the start** — `--begin` drops the first nanoseconds of every replica, where running fractions may still drift.
 
-Histidines (named `HSPT` by phbuilder with the CHARMM force field, `HIPT` with the Amber force field) are analysed as one residue with three states. Standard errors are taken over replicas, the independent samples.
+Histidines (CHARMM `HSPT`, Amber `HIPT`) are analysed as one residue with three states. Standard errors are taken over replicas, the independent samples.
 
 ---
 

@@ -47,10 +47,8 @@ computes it, what it can and cannot tell you, and why.
 | T<sub>total</sub> | The total time analysed, over replicas and chains (exit rate) |
 | T | In `--begin T`: the time (in ns) discarded at the start of each replica |
 | *t*<sub>init</sub> | The time that a site needs to leave the starting configuration (Zuckerman, 2011) |
-| pH | The acidity of the solution (−log<sub>10</sub> of the proton activity) |
 | pKa | The pH at which a site is half protonated (−log<sub>10</sub> of its acid dissociation constant) |
 | pK | The unit of pKa values; one pK is a factor of 10 in the acid dissociation constant |
-| Asp, Glu | Aspartate, glutamate; Glu473 is the glutamate with residue number 473 |
 | MD1, MD2, MD3 | The three replicas of the bundled system, named after their folders |
 | ns, ps | Nanoseconds, picoseconds |
 | CSV | Comma-separated values (a text table) |
@@ -133,7 +131,7 @@ draw the 95 % interval (`--fraction-error-bars ci95`, the default);
 
 **The interval is clipped to [0, 1]**, the range of a fraction. With few
 replicas x̄ ± t · SE often reaches below 0 or above 1: with three replicas
-0.948, 0.296 and 0.594 (Glu473, a glutamate of the bundled system) it is
+0.948, 0.296 and 0.594 (Glu473 of the bundled system) it is
 [−0.20, 1.42].
 Values outside [0, 1] are impossible, and cutting them off cannot exclude the
 true fraction, which lies in [0, 1]: if it is inside the raw interval, it is

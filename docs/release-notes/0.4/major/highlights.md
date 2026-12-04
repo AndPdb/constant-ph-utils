@@ -28,8 +28,7 @@ with more detail on the pages linked from the
 - **Bar charts show the 95 % interval** of the tables instead of ± SE, and
   none for a residue that never changed state (`--fraction-error-bars se`
   keeps the bars of version 0.3).
-- **How to compute the uncertainty of a constant-pH run** (pH: the acidity of
-  the solution). The reference manual now gives the recipe step by step: why
+- **How to compute the uncertainty of a constant-pH run.** The reference manual now gives the recipe step by step: why
   replicas and not frames, why Student's t, how many replicas, what the
   sampling checks can and cannot show, the errors that replicas cannot show,
   and which histidine tautomer is which in the force fields of phbuilder, the

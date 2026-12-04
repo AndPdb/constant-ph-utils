@@ -21,7 +21,6 @@ S<sup>deprot</sup> of the paper.
 | Σ<sub>t≥1</sub> | The sum over the lags *t* = 1, 2, … |
 | N | The number of assigned frames |
 | N<sub>eff</sub> | The effective number of independent samples, N / (2τ) |
-| pH | The acidity of the solution (−log<sub>10</sub> of the proton activity) |
 | pKa | The pH at which a site is half protonated (−log<sub>10</sub> of its acid dissociation constant) |
 | pK | The unit of pKa values; one pK is a factor of 10 in the acid dissociation constant |
 | R, T | In RT ln(10): the gas constant and the absolute temperature |
@@ -29,10 +28,8 @@ S<sup>deprot</sup> of the paper.
 | kJ/mol | Kilojoules per mole |
 | K | Kelvin (temperature) |
 | ns, ps | Nanoseconds, picoseconds |
-| Asp, Glu, Lys, Arg, Cys, Tyr | Aspartate, glutamate, lysine, arginine, cysteine, tyrosine; Asp333 is the aspartate with residue number 333 |
 | HSP, HSE, HSD (CHARMM); HIP, HIE, HID (Amber) | The histidine forms: doubly protonated (HSP/HIP); neutral with the hydrogen on Nε (HSE/HIE); neutral with the hydrogen on Nδ (HSD/HID) |
 | Nδ, Nε (Nδ1, Nε2) | The two nitrogen atoms of the imidazole ring of histidine |
-| `HSPT`, `HIPT` | phbuilder's names of the titratable histidine, for CHARMM and for Amber |
 | CHARMM, Amber | Force fields, the parameter sets of a simulation |
 | phbuilder | The program that prepares constant-pH simulations for GROMACS (1.5 is its version) |
 | GROMACS | The molecular-dynamics program that runs the constant-pH simulations |
@@ -48,8 +45,7 @@ S<sup>deprot</sup> of the paper.
 
 ## Single-site residues
 
-A single-site residue (Asp, Glu, Lys, Arg, Cys, Tyr: aspartate, glutamate,
-lysine, arginine, cysteine, tyrosine) has one λ coordinate,
+A single-site residue (Asp, Glu, Lys, Arg, Cys, Tyr) has one λ coordinate,
 with λ = 0 the protonated and λ = 1 the deprotonated state. In each frame it
 is:
 
@@ -75,9 +71,8 @@ force-field files of phbuilder, the program that prepares constant-pH
 simulations for GROMACS (`lambdagrouptypes.dat` for the CHARMM force field,
 `amber14sb-lambdagrouptypes.dat` for Amber; phbuilder 1.5). State 1 is the
 doubly protonated form in both; the two neutral tautomers come in opposite
-orders (see [Which tautomer is which](#which-tautomer-is-which)). `HSPT` and
-`HIPT` are phbuilder's names of the titratable histidine, and Nδ and Nε are
-the two nitrogen atoms of its imidazole ring:
+orders (see [Which tautomer is which](#which-tautomer-is-which)). Nδ and Nε
+are the two nitrogen atoms of the imidazole ring:
 
 | State | CHARMM (`HSPT`) | Amber (`HIPT`) |
 |---|---|---|

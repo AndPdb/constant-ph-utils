@@ -12,7 +12,7 @@
 clipping changed them. The true fraction lies in [0, 1], so the clipped
 interval keeps its 95 % coverage; only impossible values are removed. With
 three replicas many intervals reached outside [0, 1]: 30 of the 77 residues of
-the bundled system, for example glutamate Glu473's [−0.20, 1.42], now [0, 1].
+the bundled system, for example Glu473's [−0.20, 1.42], now [0, 1].
 The raw interval can be rebuilt as
 `proton_avg` ± t(0.975, n − 1) · `proton_se`, where n is the number of replicas
 with a defined fraction (`n_replicas`) and t(0.975, n − 1) the 97.5th

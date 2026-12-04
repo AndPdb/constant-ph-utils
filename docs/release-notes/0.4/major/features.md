@@ -11,7 +11,7 @@ until it has, its running fraction drifts and pulls the replica's fraction
 towards the starting state. `--begin T` discards the frames of the first T ns
 (nanoseconds) of every replica, counted from its first frame, whatever its
 time; every figure, table and statistic uses the rest. In the bundled system,
-the glutamates Glu75 and Glu78 start deprotonated in every replica and are
+Glu75 and Glu78 start deprotonated in every replica and are
 protonated from the first nanosecond on: `--begin 1` gives them a fraction of
 1 instead of 0.9997–0.9998.
 
@@ -57,7 +57,7 @@ explains (a chi-squared, χ², test of the variance against the replicas' τ),
 and whether a replica spends more than 30 % of its frames unassigned. A
 residue pooled over chains gets its worst chain. In the bundled system: 38
 residues never changed state, Glu75 and Glu78 changed state once in every
-replica, the aspartate Asp333 and Glu473 have few samples, Glu341, Glu445 and
+replica, Asp333 and Glu473 have few samples, Glu341, Glu445 and
 Glu473 show slow modes, and Glu472 is unassigned in 44 % of a replica. See
 [Sampling checks](../../../reference-manual/statistics.md#sampling-checks).
 The checks never change a fraction or its standard error.
@@ -66,8 +66,8 @@ The checks never change a fraction or its standard error.
 
 Each residue's average is also computed with the stricter cutoffs 0.1 and 0.9,
 and the difference is given as a change of log₁₀ odds, the shift of the
-apparent pKa at the simulation pH (pH is the acidity of the solution, and the
-pKa the pH at which the site is half protonated). It shows, residue by
+apparent pKa at the simulation pH (the pKa is the pH at which the site is half
+protonated). It shows, residue by
 residue, how much the choice of cutoffs matters; it is not a correction. In
 the bundled system, half of the shifts lie between 0.01 and 0.09 pK (units of
 pKa). See

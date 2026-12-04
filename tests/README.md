@@ -19,7 +19,6 @@ they appear.
 
 | Symbol or abbreviation | Meaning |
 |---|---|
-| pH | The acidity of the solution (−log10 of the proton activity). |
 | λ (lambda) | The λ coordinate of λ-dynamics, the constant-pH method of the molecular-dynamics program GROMACS. It moves between 0 (the protonated state) and 1 (the deprotonated state) for a single-site residue; a histidine has one λ per state. |
 | Replica | An independent simulation of the same system. The synthetic systems and the reference system have three, in the folders `MD1`, `MD2` and `MD3` (MD: molecular dynamics). |
 | x̄ | The average of a residue's protonated fraction over the replicas. |
@@ -35,7 +34,6 @@ they appear.
 | NPZ | NumPy's archive of arrays (`.npz` files). |
 | XVG | The text format of the plot files that GROMACS writes (`.xvg`, the format of the Grace plotting program), from which the λ values are read. |
 | ns, ps | Nanoseconds, picoseconds. |
-| ASP, GLU, LYS, ARG; Asp, Glu, His | Aspartate, glutamate, lysine, arginine; aspartate, glutamate, histidine. A number after the name is the residue number, as in Glu75. |
 | F01, C03, … | Identifiers (IDs) of the findings of the code review of December 2026 (see [Known bugs](#known-bugs)). |
 | Spec | Specification: a test that asserts the correct behaviour, written to pin a known bug (see [Known bugs](#known-bugs)). |
 | JCTC, LiveCoMS | The journals J. Chem. Theory Comput. (Journal of Chemical Theory and Computation) and Living Journal of Computational Molecular Science. |
@@ -545,8 +543,8 @@ pooled, and 12–21 % unassigned frames for Asp333, Glu364 and Glu513.
 README files, `SECURITY.md` and everything under `docs/`) on its prose, that
 is, without code blocks, code spans, URLs, link targets, image alt text and
 HTML comments: each listed abbreviation (`SE`, `SD`, `95 % interval`, `MD`, `CpHMD`, `CSV`,
-`NPZ`, `XVG`, `API`, `CLI`, `DOI`, `SI`, `RMSE`, `NaN`, `FFT`, `MB`, `GB`,
-`pKa`, `ns`, `ps`) is explained in the paragraph of its first use, or before
+`NPZ`, `XVG`, `API`, `CLI`, `DOI`, `SI`, `RMSE`, `NaN`, `FFT`, `pKa`,
+`ns`, `ps`) is explained in the paragraph of its first use, or before
 it (after a heading, in the paragraph below); `e.g.`, `i.e.` and `vs` are
 written out. A last test checks the
 checker on small examples. Symbols (x̄, τ, λ, …) are not checked

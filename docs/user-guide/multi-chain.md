@@ -28,7 +28,7 @@ cph-analysis \
 
 The copies of a residue are paired by residue name and number. Each chain may
 be numbered with a constant offset from the first chain listed: if chain A has
-`GLUT 20`, `HSPT 30`, … (phbuilder's names of a glutamate and a histidine) and
+`GLUT 20`, `HSPT 30`, … and
 chain B has `GLUT 1020`, `HSPT 1030`, …, the offset
 of chain B is 1000. The offset of each chain is the shift that pairs the most
 of its residues with residues of the first chain, so a few residues missing

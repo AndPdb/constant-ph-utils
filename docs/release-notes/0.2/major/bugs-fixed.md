@@ -47,8 +47,7 @@ The three states of a histidine of the Amber force field (`HIPT`, the name
 that phbuilder, the tool that sets up the simulations, gives it) were analysed
 as three separate single-site residues: the fraction plots and the CSV
 (comma-separated values) files showed three wrong values instead of its
-protonated fraction. `HIPT` is now handled like `HSPT`, the histidine of the
-CHARMM force field.
+protonated fraction. `HIPT` is now handled like CHARMM's `HSPT`.
 
 Finding F17
 

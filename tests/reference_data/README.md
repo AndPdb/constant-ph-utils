@@ -10,8 +10,7 @@ They are the input data of the examples in the main [README](../../README.md) an
 of the tool's results on these data) of the [test suite](../README.md).
 
 In the table, GTR1/NPF2.10 is a plant transporter and I3M is the ligand named
-I3M in the dataset. The pH is the acidity of the solution (−log10 of the proton
-activity), replica lengths are in nanoseconds (ns), the sites are the
+I3M in the dataset. Replica lengths are in nanoseconds (ns), the sites are the
 titratable sites (those that can gain or lose a proton), and the source is the
 DOI (digital object identifier) of the dataset on Zenodo, an open repository
 for research data.
@@ -47,7 +46,7 @@ deprotonated state); a histidine has one λ per state.
 | Method | λ-dynamics CpHMD in GROMACS (constant-pH fork, `gmx cphmd 2021-beta1-dev`), the CHARMM36 force field (`charmm36-mar2019-cphmd.ff`) |
 | pH | 6.0 |
 | Replicas | 3: `MD1` ≈ 564 ns, `MD2` ≈ 404 ns, `MD3` ≈ 512 ns |
-| Titratable sites | 77 in chain A (11 Asp, 16 Glu, 4 His, 25 Lys, 21 Arg: aspartates, glutamates, histidines, lysines, arginines), plus 1 charge buffer (buffer particles that keep the system neutral) |
+| Titratable sites | 77 in chain A (11 Asp, 16 Glu, 4 His, 25 Lys, 21 Arg), plus 1 charge buffer (buffer particles that keep the system neutral) |
 | λ coordinates | 85 in `lambdareference.dat` (each histidine has 3) + the buffer = 86 files per replica |
 
 ### Source and citation
@@ -98,7 +97,7 @@ tests/reference_data/GTR1I_IF_cph6/
    (times t = 0, 100, 200, … ps). The selected lines are copied verbatim, so the
    values are unchanged. The original headers are kept, and one comment line
    at the top of each file records the subsampling. This reduces the data from
-   about 2.9 GB (gigabytes) to 30 MB (megabytes). The protonated fractions from the subsampled data
+   about 2.9 GB to 30 MB. The protonated fractions from the subsampled data
    are close to those from the full files, but not identical: every kept frame
    still samples the same trajectory, and the protonation state of a site
    changes far less often than λ fluctuates inside its well, which it forgets
@@ -112,8 +111,6 @@ Key λ-dynamics settings in `MD.mdp`:
 - `lambda-dynamics-tau = 2.0`
 - charge and multistate constraints on
 - 78 atom collections: 77 sites + the buffer, in the group types ASPT, GLUT, HSPT, ARGT, LYST and BUF
-  (phbuilder's names for the titratable aspartate, glutamate, histidine,
-  arginine and lysine, and for the buffer)
 
 ### System preparation
 

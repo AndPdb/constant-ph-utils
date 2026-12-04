@@ -7,8 +7,7 @@
 ## How to compute the uncertainty of a constant-pH run
 
 [Statistics over replicas](../../../reference-manual/statistics.md) now starts
-with the recipe in six steps for a run at constant pH (the acidity of the
-solution), and explains each one: why the replicas and not the frames are the
+with the recipe in six steps, and explains each one: why the replicas and not the frames are the
 samples, with what the autocorrelation time and the counts of changes of state
 miss on the bundled system; why the 95 % confidence interval uses Student's t, with the
 coverage of ± 1 standard error (SE), ± 1 standard deviation (SD) and ± 1.96 SE;

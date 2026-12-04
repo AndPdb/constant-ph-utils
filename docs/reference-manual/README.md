@@ -1,11 +1,9 @@
 # Reference manual
 
 How constant-ph-utils turns λ trajectories into protonated fractions and their
-uncertainties. λ is the coordinate of λ-dynamics, the method of the
-constant-pH simulations analysed here, which moves between 0 (the protonated
+uncertainties. λ is the coordinate of λ-dynamics, which moves between 0 (the protonated
 state) and 1 (the deprotonated state) for a single-site residue; a histidine
-has one λ per state. pH is the acidity of the solution (−log<sub>10</sub> of
-the proton activity), and the pKa of a site is the pH at which it is half
+has one λ per state. The pKa of a site is the pH at which it is half
 protonated.
 
 | Page | Contents |

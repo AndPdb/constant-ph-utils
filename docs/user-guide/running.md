@@ -75,7 +75,7 @@ interface: the package's functions and classes) the panel titles are
 
 | Option | Default | Description |
 |---|---|---|
-| `--plot-type {Debug,Publication}` | `Debug` | Only the panel titles of the histogram, running-average and convergence grids (independent of `--run-type`): `Debug` gives coordinate and site numbers (`coord_4-lambda_4`), `Publication` gives residue names (`E75`: one-letter code and number). |
+| `--plot-type {Debug,Publication}` | `Debug` | Only the panel titles of the histogram, running-average and convergence grids (independent of `--run-type`): `Debug` gives coordinate and site numbers (`coord_4-lambda_4`), `Publication` gives residue names (`E75`). |
 | `--plot-rows N` | as needed | Rows of the grids. By default each grid has the rows its panels need; a given number of rows grows when the panels do not fit. |
 | `--plot-cols N` | `5` | Columns of the grids. Each cell is 3 × 2 inches, plus the title on top. |
 | `--convergence-spread {replicas,se}` | `replicas` | How the convergence plots show the replicas: each one as a thin line under their average (their range shaded above 20 lines in a panel), or, with `se`, the band of the average ± its standard error (SE), as in version 0.3. See [Convergence](output-files.md#convergence). |
@@ -222,7 +222,7 @@ cph-analysis \
 
 All λ data is held in memory: about 16 bytes per frame, coordinate and
 replica. Three replicas of 120 coordinates and 2 million frames each take about
-11.5 GB (gigabytes). Do not use `--xvg-rows` to save memory: it cuts the
+11.5 GB. Do not use `--xvg-rows` to save memory: it cuts the
 trajectories and changes the results. If the run is killed for lack of memory
 while loading, lower `--threads`.
 

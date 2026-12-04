@@ -61,10 +61,9 @@ figure holds every chain.
 With `--plot-type Publication`, and always in the fraction charts and the
 single-residue plots, residues are labelled by one-letter code and number
 (`E75`; `Glu75` with `--no-single-letter`). Residues are named by amino acid,
-not by the form in their group name: phbuilder's histidine groups `HSPT` (in the
-CHARMM force field) and `HIPT` (in the Amber force field) are `H` (`His`,
-histidine), and Amber's `ASHT` and `GLHT` are `D` (`Asp`, aspartate) and `E`
-(`Glu`, glutamate). A chain prefix is added where the chain is not
+not by the form in their group name: `HSPT` (CHARMM force field) and `HIPT`
+(Amber force field) are `H` (`His`), and Amber's `ASHT` and `GLHT` are `D`
+(`Asp`) and `E` (`Glu`). A chain prefix is added where the chain is not
 obvious:
 
 - `A:E20`, when a figure holds residues of several chains that are not pooled;
@@ -249,7 +248,7 @@ The last two columns say how much the cutoffs matter (see
 | Column | Contents |
 |---|---|
 | `proton_avg_cutoffs_01_09` | `proton_avg` computed in the same way, but with frames counted as protonated below 0.1 and deprotonated above 0.9 (a histidine state "on" above 0.9) |
-| `cutoff_shift` | The change of log<sub>10</sub>(f / (1 − f)), where f is the protonated fraction, from `proton_avg` to `proton_avg_cutoffs_01_09`: the shift of the apparent pKa (the pH at which the residue is half protonated) at this pH (the acidity of the simulated solution), in pK units (units of log<sub>10</sub>); empty when either is 0 or 1 |
+| `cutoff_shift` | The change of log<sub>10</sub>(f / (1 − f)), where f is the protonated fraction, from `proton_avg` to `proton_avg_cutoffs_01_09`: the shift of the apparent pKa (the pH at which the residue is half protonated) at the simulated pH, in pK units (units of log<sub>10</sub>); empty when either is 0 or 1 |
 
 ### `protonation_fractions_long.csv`
 

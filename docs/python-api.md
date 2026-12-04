@@ -36,8 +36,6 @@ from constant_ph_utils.plotting import PlotOptions, plot_protonation_fraction
 | ρ(t), Σ | The autocorrelation of the state at lag t (in frames); in τ = ½ + Σ ρ(t), Σ is the sum over the lags t ≥ 1. |
 | c | The window constant of Sokal's estimate of τ (`window`). |
 | CHARMM, Amber | Two families of force fields, the models of the forces between atoms (CHARMM36 and Amber ff14SB below). |
-| HSP, HIP, ASH, GLH | Names of one form of a residue: the doubly protonated histidine of CHARMM (HSP) and Amber (HIP), and Amber's protonated aspartate (ASH) and glutamate (GLH). |
-| Arg, Lys, Glu, Asp, His, Cys, Tyr | Arginine, lysine, glutamate, aspartate, histidine, cysteine and tyrosine, the three-letter names of the amino acids (in capitals: `HIS`, `ASP`, `GLU`); `Glu75` is glutamate 75 and `E75` its one-letter label. |
 
 ## Modules
 

@@ -2,9 +2,7 @@
 
 constant-ph-utils analyses constant-pH molecular dynamics (MD) simulations run
 with GROMACS, the molecular-dynamics program, and set up with
-[phbuilder](https://gitlab.com/gromacs-constantph/phbuilder). In such a
-simulation the pH, the acidity of the solution (−log10 of the proton activity),
-is held constant. The package reads the λ coordinates of every titratable
+[phbuilder](https://gitlab.com/gromacs-constantph/phbuilder). The package reads the λ coordinates of every titratable
 residue (a residue that can gain or lose a proton) in each replica, an
 independent simulation of the same system: λ moves between 0 (the protonated
 state) and 1 (the deprotonated state), and a histidine has one λ per state. It

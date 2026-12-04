@@ -36,8 +36,6 @@ ABBREVIATIONS = {
     "RMSE": r"root-mean-square error",
     "NaN": r"not a number",
     "FFT": r"fast Fourier transform",
-    "MB": r"megabyte",
-    "GB": r"gigabyte",
     "pKa": r"half[- ]protonated|dissociation constant",
     "ns": r"nanosecond",
     "ps": r"picosecond",

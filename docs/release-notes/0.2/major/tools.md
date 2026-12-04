@@ -6,8 +6,8 @@
 
 ## Panel titles name the chain and the histidine state
 
-With `--plot-type Publication`, a residue is prefixed by its chain (`A:E20`,
-the glutamate E20 of chain A) when a figure holds residues of several chains,
+With `--plot-type Publication`, a residue is prefixed by its chain (`A:E20`)
+when a figure holds residues of several chains,
 and the λ histograms of a histidine are titled by state (`H30 state 1`,
 `state 2`, `state 3`; state 1 is the doubly protonated form). λ is the
 coordinate of λ-dynamics, which moves between 0 (the protonated state) and 1

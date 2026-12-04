@@ -25,10 +25,8 @@ Here are its highlights, with more detail on the pages linked from the
 - **Homomers with any number of chains.** `--chains` pairs the equivalent
   residues of the listed chains by name and number, keeps residues missing from
   some chains, and accepts the chains in any order.
-- **Histidines are one residue everywhere**, CHARMM (`HSPT`) and Amber (`HIPT`)
-  alike, and `--res-ids` works for histidines. `HSPT` and `HIPT` are the names
-  of the titratable histidine in the CHARMM and Amber force fields of
-  phbuilder, the tool that sets up the simulations.
+- **Histidines are one residue everywhere**, with the CHARMM (`HSPT`) and Amber
+  (`HIPT`) force fields alike, and `--res-ids` works for histidines.
 - **A test suite** checks every number the tool writes against an independent
   implementation, on synthetic systems with known answers and on a bundled
   reference system.
