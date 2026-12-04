@@ -3,8 +3,8 @@
 
 # Highlights
 
-constant-ph-utils 0.4.0 has not been released yet. Here are its highlights,
-with more detail on the pages linked from the
+constant-ph-utils 0.4.0 was released on December 4th, 2026 (tag `v0.4.0`).
+Here are its highlights, with more detail on the pages linked from the
 [release notes](../../README.md):
 
 - **Discard the start of each replica.** `--begin T` drops the first T ns
