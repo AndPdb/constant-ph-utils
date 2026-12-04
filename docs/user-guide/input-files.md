@@ -1,7 +1,7 @@
 # Input files
 
 constant-ph-utils reads two kinds of files written by a constant-pH simulation
-run with GROMACS, the molecular-dynamics program, and set up with
+run with GROMACS and set up with
 [phbuilder](https://gitlab.com/gromacs-constantph/phbuilder). In such a
 simulation each titratable residue has a λ coordinate, which moves between 0
 (the protonated state) and 1 (the deprotonated state); a histidine has one λ
@@ -81,12 +81,12 @@ row *i* is coordinate *i*.
 | `coord#` or `state#` (2nd column) | State number: 1, 2, 3 for the three coordinates of a histidine, 1 for any other residue |
 | `resid` | Residue number (an integer) |
 | `chain` | Chain identifier |
-| `coordinateFile` | The XVG file of the coordinate, ending in `-i.xvg` on row *i* |
+| `coordinateFile` | The XVG file of the coordinate, ending in `.xvg` on row *i* |
 
 Other columns are ignored. The table is checked before any XVG file is read;
 the run stops with a message naming the row or the residue when:
 
-- the `coordinateFile` of row *i* does not end in `-i.xvg`;
+- the `coordinateFile` of row *i* does not end in `.xvg`;
 - the states of a histidine are not on consecutive rows numbered 1, 2, 3;
 - a residue other than a histidine (`HSPT`, `HIPT`) has several states;
 - the same residue (chain, number and name) appears twice, which happens when
