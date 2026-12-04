@@ -11,6 +11,18 @@ Entries that cite a finding (F28, C03, …) refer to the code review of December
 2026. The test that pins each finding carries its identifier (ID): see
 [tests/README.md](../../tests/README.md#known-bugs).
 
+## constant-ph-utils 0.5 series
+
+### Patch releases
+
+None yet.
+
+### Major release
+
+0.5.0 has not been released yet.
+
+- [Changes to the Python API](0.5/major/api.md)
+
 ## constant-ph-utils 0.4 series
 
 ### Patch releases

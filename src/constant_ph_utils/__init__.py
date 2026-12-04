@@ -8,6 +8,8 @@ modules, each depending only on those before it:
 - ``inputs``: the XVG files and ``lambdareference.dat``;
 - ``residues``: titratable sites, and the residues reported (a site, or the same
   residue of several chains pooled);
+- ``mdp``: the λ-dynamics settings of a GROMACS mdp file (pH, temperature,
+  reference pKa, and the barrier of every site);
 - ``protonation``: the protonation state of each frame (eqs 18-19) and the
   protonated fraction of a site;
 - ``sampling``: how each site is sampled inside one replica (changes of
@@ -35,12 +37,14 @@ You should have received a copy of the GNU General Public License along with
 this program.  If not, see <https://www.gnu.org/licenses/>.
 """
 
-__version__ = "0.4.0"
+__version__ = "0.5.0"
 
 from .inputs import (load_xvg, xvg_time_span, xvg_path, XVGData, read_lambda_reference,
                      BUFFER_GROUP)
 from .residues import (HISTIDINE_GROUPS, Site, build_sites, site_ids, Residue,
                        chain_offsets, build_residues)
+from .mdp import (DEFAULT_BARRIER, AtomSet, LambdaDynamicsSettings, read_mdp,
+                  read_lambda_dynamics_settings, site_atom_sets)
 from .protonation import (PROTONATED_BELOW, DEPROTONATED_ABOVE, STRICT_CUTOFFS, calculate_fractions,
                           calculate_histidine_fractions, site_frame_counts, site_fraction,
                           site_running_avg, residue_fractions)
@@ -60,6 +64,8 @@ __all__ = [
     "load_xvg", "xvg_time_span", "xvg_path", "XVGData", "read_lambda_reference",
     "HISTIDINE_GROUPS", "BUFFER_GROUP",
     "Site", "build_sites", "site_ids", "Residue", "chain_offsets", "build_residues",
+    "DEFAULT_BARRIER", "AtomSet", "LambdaDynamicsSettings", "read_mdp",
+    "read_lambda_dynamics_settings", "site_atom_sets",
     "PROTONATED_BELOW", "DEPROTONATED_ABOVE", "STRICT_CUTOFFS", "calculate_fractions", "calculate_histidine_fractions",
     "site_frame_counts", "site_fraction", "site_running_avg", "residue_fractions",
     "SOKAL_WINDOW", "RELIABLE_SPAN_TAU", "SLOW_TAIL_RATIO", "THINNED_SPACING_PS",

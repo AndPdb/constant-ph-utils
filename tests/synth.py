@@ -246,3 +246,37 @@ def _write_xvg(path: Path, time: np.ndarray, lam: np.ndarray, resname: str, coor
                 '@    xaxis  label "Time (ps)"\n'
                 f'@ s0 legend "Atom Collection {resname} {resname}, index ({coord})"\n')
         np.savetxt(f, np.column_stack([time, lam]), fmt="%10.4f")
+
+
+#: Reference pKa of each state of phbuilder's CHARMM36 group types, as in the
+#: bundled MD.mdp (the histidine: HSP, HSE, HSD).
+REFERENCE_PKA = {"ASPT": (3.65,), "GLUT": (4.25,), "HSPT": (6.0, 6.53, 6.92), "HIPT": (6.0, 6.53, 6.92),
+                 "LYST": (10.4,), "ARGT": (13.8,)}
+
+
+def mdp_text(rows: Sequence[Row], ph: float = 6.0, temperature: float = 300.0,
+             barrier: Callable[[int, Row], float] = lambda i, row: 7.5, buffer: bool = True) -> str:
+    """
+    The λ-dynamics part of an mdp file for ``rows``, as phbuilder writes it: one
+    group type per residue name (plus BUF), one atom set per row in table order,
+    the buffer last. ``barrier(i, row)`` gives the barrier of row i (0-based).
+    """
+    types = list(dict.fromkeys(row[0] for row in rows)) + (["BUF"] if buffer else [])
+    lines = ["lambda-dynamics = yes", f"lambda-dynamics-simulation-ph = {ph}", f"ref-t = {temperature}",
+             f"lambda-dynamics-number-lambda-group-types = {len(types)}",
+             f"lambda-dynamics-number-atom-collections = {len(rows) + int(buffer)}"]
+    for n, name in enumerate(types, 1):
+        k = 1 if name == "BUF" else next(row[3] for row in rows if row[0] == name)
+        lines += [f"lambda-dynamics-group-type{n}-name = {name}", f"lambda-dynamics-group-type{n}-n-states = {k}"]
+        pka = (0.0,) if name == "BUF" else REFERENCE_PKA[name]
+        lines += [f"lambda-dynamics-group-type{n}-state-{s}-reference-pka = {p}" for s, p in enumerate(pka, 1)]
+    for n, row in enumerate(rows, 1):
+        initial = " ".join(["1.0"] + ["0.0"] * (row[3] - 1)) if row[3] > 1 else "1.0"
+        lines += [f"lambda-dynamics-atom-set{n}-name = {row[0]}",
+                  f"lambda-dynamics-atom-set{n}-initial-lambda = {initial}",
+                  f"lambda-dynamics-atom-set{n}-barrier = {barrier(n - 1, row)}"]
+    if buffer:
+        n = len(rows) + 1
+        lines += [f"lambda-dynamics-atom-set{n}-name = BUF", f"lambda-dynamics-atom-set{n}-initial-lambda = 0.5",
+                  f"lambda-dynamics-atom-set{n}-barrier = 0.0", f"lambda-dynamics-atom-set{n}-buffer-residue = yes"]
+    return "\n".join(lines) + "\n"

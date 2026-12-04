@@ -34,6 +34,7 @@ they appear.
 | NPZ | NumPy's archive of arrays (`.npz` files). |
 | XVG | The text format of the plot files that GROMACS writes (`.xvg`, the format of the Grace plotting program), from which the λ values are read. |
 | ns, ps | Nanoseconds, picoseconds. |
+| pKa | The pH at which a site is half protonated (−log<sub>10</sub> of its acid dissociation constant); a group type's reference pKa is that of its model compound, a short peptide in water. |
 | F01, C03, … | Identifiers (IDs) of the findings of the code review of December 2026 (see [Known bugs](#known-bugs)). |
 | Spec | Specification: a test that asserts the correct behaviour, written to pin a known bug (see [Known bugs](#known-bugs)). |
 | JCTC, LiveCoMS | The journals J. Chem. Theory Comput. (Journal of Chemical Theory and Computation) and Living Journal of Computational Molecular Science. |
@@ -165,6 +166,11 @@ right fraction is already known.
 - `basic_rows()` is the standard test protein: ASP, GLU, a 3-state His, LYS
   and ARG, that is, acids, bases and a multistate site.
 - `table_rows()` returns the table rows in memory.
+- `mdp_text(rows, ph=6.0, temperature=300.0, barrier=..., buffer=True)` returns the
+  λ-dynamics part of an mdp file (the GROMACS run parameters) for those rows, as
+  phbuilder writes it: one group type per residue name with the reference pKa
+  of `REFERENCE_PKA`, one atom set per row in table order with its barrier
+  (`barrier(i, row)`), and the charge buffer last.
 
 ### [`reference.py`](reference.py): the independent reference implementation
 
@@ -324,7 +330,8 @@ would, but inside the test process, so the figures can be inspected afterwards:
 | [`test_findings_multichain.py`](test_findings_multichain.py) | 12 | **Regression tests** for the multi-chain bugs F09–F16, F20, F32 and C01, all fixed. |
 | [`test_findings_histidine_stats.py`](test_findings_histidine_stats.py) | 5 | **Regression tests** for the histidine and statistics bugs F17–F19 and F25, all fixed. |
 | [`test_findings_cli_plots.py`](test_findings_cli_plots.py) | 15 | **Regression tests** for the command-line and plot bugs F01, F28–F31, F34–F38, C03 and C04, all fixed. |
-| [`test_docs_terms.py`](test_docs_terms.py) | 83 | **The documents**: every Markdown document explains its abbreviations at their first use and writes out Latin abbreviations: see below. |
+| [`test_audit_barrier.py`](test_audit_barrier.py) | 15 | **The λ double-well barrier estimate** (`cph-barrier`), at function level: see below. |
+| [`test_docs_terms.py`](test_docs_terms.py) | 85 | **The documents**: every Markdown document explains its abbreviations at their first use and writes out Latin abbreviations: see below. |
 
 **`test_harness.py`** checks that:
 - the reference implementation reproduces the synthetic truth exactly
@@ -440,6 +447,20 @@ would, but inside the test process, so the figures can be inspected afterwards:
   half difference, unassigned share (and its limit) and stay; one replica or
   no sampling leaving the checks undefined; `residue_stats` attaching the
   sampling.
+
+**`test_audit_barrier.py`** checks, through `constant_ph_utils.mdp`:
+- the bundled `MD.mdp`: pH 6, 300 K, 77 titratable atom sets at 7.5 kJ/mol
+  (kilojoules per mole) and the buffer last at 0; a histidine's three
+  coordinates, reference pKa per state and initial λ; every site of
+  `lambdareference.dat` matched to the atom set with its λ coordinates;
+- synthetic mdp files (`synth.mdp_text`): coordinates numbered as GROMACS
+  numbers them, a barrier per site, keys matched without regard to case or to
+  `-` and `_`, comments, the first `ref-t`, and GROMACS's defaults (no barrier
+  means 7.5, a buffer has 0, no number of states means 1);
+- every error: λ-dynamics off, a missing pH, `ref-t` or reference pKa, an
+  unknown group type, a wrong number of initial λ, a key given twice, two
+  group types with one name, a value that is not a number; and sites that do
+  not match the atom sets.
 
 **`test_audit_cli.py`** checks that:
 - all outputs are written, the bar charts with their y axis labelled

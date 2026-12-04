@@ -26,6 +26,7 @@ from constant_ph_utils.plotting import PlotOptions, plot_protonation_fraction
 | NPZ | NumPy's archive of arrays (`.npz`); NumPy is the Python array library. |
 | NaN | "Not a number", an undefined value. |
 | ps, ns | Picoseconds, nanoseconds. |
+| pKa | The pH at which a site is half protonated (−log<sub>10</sub> of its acid dissociation constant); a group type's reference pKa is that of its model compound, a short peptide in water. |
 | n | In an (n, 2) array, the number of frames; in χ²<sub>0.95</sub>(n − 1), the number of replicas with a defined fraction (`n_replicas`). A replica is an independent simulation of the same system. |
 | x̄ | The average of the replicas' protonated fractions (`avg`). |
 | s, s² | The standard deviation of the replicas' fractions (n − 1 in the denominator), and its square, their variance. |
@@ -43,6 +44,7 @@ from constant_ph_utils.plotting import PlotOptions, plot_protonation_fraction
 |---|---|
 | `constant_ph_utils.inputs` | Reading the XVG files and `lambdareference.dat`. |
 | `constant_ph_utils.residues` | Titratable sites, and the residues reported in the results: a site, or the same residue of several chains pooled. |
+| `constant_ph_utils.mdp` | The λ-dynamics settings of a GROMACS mdp file: pH, temperature, reference pKa, and the barrier of every site. |
 | `constant_ph_utils.protonation` | The protonation state of each frame, by equations 18–19 of Aho et al. (2022) (see the [reference manual](reference-manual/protonation-states.md)), and the protonated fraction of a site. |
 | `constant_ph_utils.sampling` | How each site is sampled inside one replica: changes of state, dwell times, autocorrelation time. |
 | `constant_ph_utils.stats` | Statistics over replicas, the chain-difference test, convergence. |
@@ -162,6 +164,28 @@ names the module it is defined in.
 The constant `HISTIDINE_GROUPS = ("HSPT", "HIPT")` holds the group names of
 the three-state histidines written by phbuilder, the tool that sets up the
 simulations: for the force fields CHARMM36 and Amber ff14SB.
+
+### `mdp`: the λ-dynamics settings of a run
+
+An mdp file holds the run parameters of GROMACS (`MD.mdp`, or `mdout.mdp`, the
+complete copy that grompp writes). Its λ-dynamics part gives the simulation
+pH, the group types (phbuilder's `ASPT`, `GLUT`, `HSPT`, …, with the reference
+pKa of each state) and one atom set per titratable site, with its barrier and
+initial λ. GROMACS numbers the λ coordinates by walking the atom sets in
+order, three for a histidine and one for any other site, so each site of
+`lambdareference.dat` belongs to one atom set.
+
+| Function | Description |
+|---|---|
+| `read_lambda_dynamics_settings(path)` | A `LambdaDynamicsSettings`: `ph`, `temperature` (the first `ref-t`, in K, as the constant-pH code uses it) and `atom_sets`, one `AtomSet` per atom set in mdp order, the charge buffer included. Raises `ValueError` if λ-dynamics is off, or if the pH, `ref-t`, a group type's name or a titratable state's reference pKa is missing, an atom set names an unknown group type, or its number of initial λ differs from its number of states. |
+| `site_atom_sets(settings, sites)` | The `AtomSet` of each site, in the order of `sites`. Raises `ValueError` when a site has no atom set with its λ coordinates, the two name different group types, or the numbers of titratable atom sets and sites differ. |
+| `read_mdp(path)` | Every `key = value` of an mdp file, keyed as GROMACS matches them: lower case, without `-` and `_`. Text after `;` is a comment. Raises `ValueError` for a key given twice. |
+
+An `AtomSet` has `number` (the n of `lambda-dynamics-atom-set<n>-…`),
+`group_type`, `barrier` (kJ/mol, kilojoules per mole), `initial_lambda`,
+`is_buffer`, `lambda_coords` (the coordinate ids of its states) and
+`reference_pka` (one per state). As in GROMACS, an atom set without a barrier
+has `DEFAULT_BARRIER = 7.5`, and a buffer has barrier 0 whatever is written.
 
 ### `protonation`: protonation states
 
