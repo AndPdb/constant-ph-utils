@@ -19,7 +19,7 @@ None yet.
 
 ### Major release
 
-0.4.0 has not been released yet.
+0.4.0 was released on December 4th, 2026 (tag `v0.4.0`).
 
 - [Highlights](0.4/major/highlights.md)
 - [New and improved features](0.4/major/features.md)
