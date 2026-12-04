@@ -2,7 +2,7 @@
 
 `cph-analysis` analyses all replicas of one system, that is, its independent
 simulations, in a single run. Each replica is a folder of XVG files (the text
-format of the plot files that GROMACS, the molecular-dynamics program, writes),
+format of the plot files that GROMACS writes),
 one per λ coordinate: λ moves between 0 (the protonated state) and 1 (the
 deprotonated state) of a titratable residue, and a histidine has one λ per
 state. From the repository folder, on the bundled reference system:
