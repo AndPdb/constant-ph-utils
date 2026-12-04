@@ -395,7 +395,7 @@ SLOW_MODES_LIMIT = {3: -math.log(0.05), 4: 7.8147 / 3, 5: 9.4877 / 4}
 def residue_checks(values: Dict[str, Dict[str, float]], samp: Dict[str, Dict[str, dict]],
                    max_unassigned: float = 0.3) -> dict:
     """
-    The sampling checks of one residue (the GroupStats properties of the same
+    The sampling checks of one residue (the ResidueStats properties of the same
     names), from ``values[replica][chain]`` and ``samp[replica][chain]`` (the
     dicts of ``sampling``): per chain, the residue taking the worst chain.
     """

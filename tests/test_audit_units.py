@@ -4,9 +4,9 @@ Audit of the scientific core at function level, on in-memory data.
 Only functions that are part of the stable API are used here:
 calculate_fractions (eq 18), calculate_histidine_fractions (eq 19),
 XVGData and read_lambda_reference (file loading, phbuilder 1.5 tables),
-replica_labels (output names, also the default of plot_protonation_fraction), build_groups / chain_offsets (which residues of a
+replica_labels (output names, also the default of plot_protonation_fraction), build_residues / chain_offsets (which residues of a
 homomer are pooled), the replica statistics (t_quantile, fraction_stats,
-group_convergence), _display_resname (labels) and the package layout
+residue_convergence), _display_resname (labels) and the package layout
 (dependencies between modules).
 """
 
@@ -220,7 +220,7 @@ def test_path_characters_in_table_names_are_rejected(tmp_path, column, value):
 def test_npz_writers_keep_files_in_their_folder(tmp_path):
     """
     The NPZ writers refuse a residue name or chain that would put a file
-    outside their folder, before writing anything: sites and residue groups
+    outside their folder, before writing anything: sites and residues
     built by a script, not read from lambdareference.dat, are checked too.
     """
     fx = make_fixture(tmp_path / "data", basic_rows("A"))
@@ -231,10 +231,10 @@ def test_npz_writers_keep_files_in_their_folder(tmp_path):
     bad_site = dataclasses.replace(sites[0], chain="../..")
     with pytest.raises(ValueError, match="out of their folder"):
         cph.save_running_avg_npz(replicas[0], [*sites, bad_site], str(folder))
-    groups = cph.build_groups([*sites, dataclasses.replace(sites[0], resname="../../ASPT")])
-    stats = {g: cph.group_stats(g, replicas) for g in groups}
+    residues = cph.build_residues([*sites, dataclasses.replace(sites[0], resname="../../ASPT")])
+    stats = {g: cph.residue_stats(g, replicas) for g in residues}
     with pytest.raises(ValueError, match="out of their folder"):
-        cph.save_fraction_npz(groups, stats, str(folder))
+        cph.save_fraction_npz(residues, stats, str(folder))
     assert not folder.exists() and not list(tmp_path.rglob("*.npz"))
 
 
@@ -260,10 +260,10 @@ def test_replica_given_twice_is_rejected(tmp_path, monkeypatch):
 def _one_residue(chains):
     """One Asp present in every chain (pooled when there are several), three replicas."""
     sites = tuple(cph.Site(k, ch, 10, "ASPT", (k + 1,)) for k, ch in enumerate(chains))
-    group = cph.ResidueGroup("ASPT", 10, sites)
+    residue = cph.Residue("ASPT", 10, sites)
     values = np.array([[0.2 + 0.1 * k for k in range(len(chains))],
                        [0.4] * len(chains), [0.6] * len(chains)])
-    return [group], {group: cph.fraction_stats(values)}
+    return [residue], {residue: cph.fraction_stats(values)}
 
 
 @pytest.mark.parametrize("labels, chains, culprit", [
@@ -282,17 +282,17 @@ def test_names_that_would_overwrite_a_column_are_rejected(labels, chains, culpri
     that equals another column would overwrite it, so the table is refused with
     the offending name instead of being written with a column silently lost.
     """
-    groups, stats = _one_residue(chains)
+    residues, stats = _one_residue(chains)
     with pytest.raises(ValueError, match=f"{culprit}.*column|column.*{culprit}"):
-        cph.fraction_tables(groups, stats, labels)
+        cph.fraction_tables(residues, stats, labels)
     with pytest.raises(ValueError, match=culprit):
         cph.check_output_names(labels, chains if len(chains) > 1 else ())
 
 
 def test_ordinary_names_keep_every_column():
     """Folders MD1-MD3 and chains A, B: one column per replica and per chain statistic."""
-    groups, stats = _one_residue(("A", "B"))
-    wide, _ = cph.fraction_tables(groups, stats, ["MD1", "MD2", "MD3"])
+    residues, stats = _one_residue(("A", "B"))
+    wide, _ = cph.fraction_tables(residues, stats, ["MD1", "MD2", "MD3"])
     row = wide.iloc[0]
     assert list(row[["MD1", "MD2", "MD3"]]) == pytest.approx([0.25, 0.4, 0.6])
     assert (row["n_replicas"], row["A_avg"], row["B_avg"]) == (3, pytest.approx(0.4), pytest.approx(13 / 30))
@@ -308,7 +308,7 @@ def test_plot_functions_only_draw(tmp_path, monkeypatch):
     coords = [c for s in sites for c in s.lambda_coords]
     replicas = [cph.XVGData(str(fx.replica_dirs[r]), lambda_coords=coords, num_threads=2)
                 for r in fx.replicas]
-    groups = cph.build_groups(sites, ["A", "B"])
+    residues = cph.build_residues(sites, ["A", "B"])
     before = sorted(tmp_path.rglob("*"))
     workdir = tmp_path / "cwd"
     workdir.mkdir()
@@ -318,10 +318,10 @@ def test_plot_functions_only_draw(tmp_path, monkeypatch):
     figures = [plotting.plot_lambda_hist(replicas[0], sites, opts),
                plotting.plot_protonation_running_avg(replicas[0], sites, opts)]
     for per_chain in (False, True):
-        figures.append(plotting.plot_protonation_convergence(replicas, groups, opts,
+        figures.append(plotting.plot_protonation_convergence(replicas, residues, opts,
                                                              per_chain=per_chain))
-        figures += plotting.plot_protonation_fraction(replicas, groups, per_chain=per_chain)
-        figures.append(plotting.single_residue_convergence(groups[0], replicas,
+        figures += plotting.plot_protonation_fraction(replicas, residues, per_chain=per_chain)
+        figures.append(plotting.single_residue_convergence(residues[0], replicas,
                                                            per_chain=per_chain))
     for fig in figures:
         plt.close(fig)
@@ -341,7 +341,7 @@ def test_residue_labels(resname, one, three):
     assert style._display_resname(resname, single_letter=False) == three
 
 
-# ------------------------------------------------------ residue groups -----
+# ------------------------------------------------------------ residues -----
 
 def _sites(*chains):
     """Sites from (chain, [(resname, resid), ...]) pairs, in table order."""
@@ -358,13 +358,13 @@ def _sites(*chains):
 PROTEIN = [("ASPT", 10), ("GLUT", 20), ("HSPT", 30), ("LYST", 40)]
 
 
-def _members(groups):
-    return [(g.resname, g.resid, g.chains) for g in groups]
+def _members(residues):
+    return [(g.resname, g.resid, g.chains) for g in residues]
 
 
 def test_without_chains_every_site_is_a_group():
     sites = _sites(("A", PROTEIN), ("B", PROTEIN))
-    assert _members(cph.build_groups(sites)) == \
+    assert _members(cph.build_residues(sites)) == \
         [(rn, ri, (ch,)) for ch in "AB" for rn, ri in PROTEIN]
 
 
@@ -374,31 +374,31 @@ def test_chains_are_paired_by_residue_identity_with_offsets():
                    ("B", [(rn, ri + 1000) for rn, ri in PROTEIN if rn != "GLUT"]),
                    ("C", PROTEIN + [("ASPT", 99)]))
     assert cph.chain_offsets(sites, ["A", "B", "C"]) == {"A": 0, "B": 1000, "C": 0}
-    groups = cph.build_groups(sites, ["A", "B", "C"])
-    assert _members(groups) == [("ASPT", 10, ("A", "B", "C")), ("GLUT", 20, ("A", "C")),
+    residues = cph.build_residues(sites, ["A", "B", "C"])
+    assert _members(residues) == [("ASPT", 10, ("A", "B", "C")), ("GLUT", 20, ("A", "C")),
                                 ("HSPT", 30, ("A", "B", "C")), ("LYST", 40, ("A", "B", "C")),
                                 ("ASPT", 99, ("C",))]
-    his = groups[2]
+    his = residues[2]
     assert his.multistate and [s.resid for s in his.sites] == [30, 1030, 30]
 
 
 def test_reference_chain_is_the_first_listed():
     sites = _sites(("A", PROTEIN), ("B", [(rn, ri + 1000) for rn, ri in PROTEIN]))
-    groups = cph.build_groups(sites, ["B", "A"])
-    assert _members(groups) == [(rn, ri + 1000, ("B", "A")) for rn, ri in PROTEIN]
+    residues = cph.build_residues(sites, ["B", "A"])
+    assert _members(residues) == [(rn, ri + 1000, ("B", "A")) for rn, ri in PROTEIN]
 
 
 def test_chains_not_listed_stay_on_their_own(capsys):
     sites = _sites(("A", PROTEIN), ("B", PROTEIN), ("C", [("GLUT", 20)]))
-    groups = cph.build_groups(sites, ["A", "B"])
-    assert _members(groups)[-1] == ("GLUT", 20, ("C",))
-    assert len(groups) == len(PROTEIN) + 1
+    residues = cph.build_residues(sites, ["A", "B"])
+    assert _members(residues)[-1] == ("GLUT", 20, ("C",))
+    assert len(residues) == len(PROTEIN) + 1
     assert "chain C" in capsys.readouterr().out
 
 
 def test_partial_residues_are_reported(capsys):
     sites = _sites(("A", PROTEIN), ("B", PROTEIN[:3]))
-    cph.build_groups(sites, ["A", "B"])
+    cph.build_residues(sites, ["A", "B"])
     out = capsys.readouterr().out
     assert "LYST 40" in out and "chain A" in out
 
@@ -413,13 +413,13 @@ def test_ambiguous_offsets_are_rejected():
     # B = {GLU 25}: offsets +5 and -5 pair it equally well, and 0 pairs nothing
     sites = _sites(("A", [("GLUT", 20), ("GLUT", 30)]), ("B", [("GLUT", 25)]))
     with pytest.raises(ValueError, match="cannot tell"):
-        cph.build_groups(sites, ["A", "B"])
+        cph.build_residues(sites, ["A", "B"])
 
 
 def test_chains_that_are_not_copies_are_rejected():
     sites = _sites(("A", PROTEIN), ("B", [("ARGT", 1), ("ARGT", 2), ("GLUT", 20)]))
     with pytest.raises(ValueError, match="copies"):
-        cph.build_groups(sites, ["A", "B"])
+        cph.build_residues(sites, ["A", "B"])
 
 
 @pytest.mark.parametrize("chains, message", [
@@ -427,7 +427,7 @@ def test_chains_that_are_not_copies_are_rejected():
 def test_invalid_chain_lists_are_rejected(chains, message):
     sites = _sites(("A", PROTEIN), ("B", PROTEIN))
     with pytest.raises(ValueError, match=message):
-        cph.build_groups(sites, chains)
+        cph.build_residues(sites, chains)
 
 
 # ---------------------------------------------------- replica statistics ---
@@ -461,7 +461,7 @@ def test_convergence_spread_is_checked():
         plotting.PlotOptions(convergence_spread="band")
     site = cph.Site(0, "A", 10, "ASPT", (1,))
     with pytest.raises(ValueError, match="convergence_spread"):
-        plotting.single_residue_convergence(cph.ResidueGroup("ASPT", 10, (site,)), [],
+        plotting.single_residue_convergence(cph.Residue("ASPT", 10, (site,)), [],
                                             convergence_spread="sd")
 
 
@@ -497,20 +497,20 @@ def test_stricter_cutoffs_count_only_frames_near_the_end_states():
 
 def test_cutoff_shift_is_the_change_of_log_odds():
     """
-    group_stats gives the average with 0.1/0.9 and the shift of log10 odds,
+    residue_stats gives the average with 0.1/0.9 and the shift of log10 odds,
     the apparent pKa change at this pH: three replicas 2/3, 1/3 and 2/3
     protonated with 0.2/0.8 (average 5/9, odds 1.25) are 1/2, 0 and 1/2 with
     0.1/0.9 (average 1/3, odds 1/2): a shift of log10(0.5) - log10(1.25).
-    Undefined at 0 or 1, or without group_stats.
+    Undefined at 0 or 1, or without residue_stats.
     """
     site = cph.Site(0, "A", 10, "ASPT", (1,))
-    group = cph.ResidueGroup("ASPT", 10, (site,))
+    residue = cph.Residue("ASPT", 10, (site,))
     reps = [{1: np.column_stack([np.arange(3.0), lam])}
             for lam in ([0.05, 0.15, 0.95], [0.85, 0.95, 0.12], [0.05, 0.15, 0.95])]
-    s = cph.group_stats(group, reps)
+    s = cph.residue_stats(residue, reps)
     assert (s.avg, s.avg_cutoffs_01_09) == (pytest.approx(5 / 9), pytest.approx((0.5 + 0 + 0.5) / 3))
     assert s.cutoff_shift == pytest.approx(math.log10(0.5) - math.log10(1.25), rel=1e-12)
-    stuck = cph.group_stats(group, [{1: np.column_stack([np.arange(3.0), [0.05] * 3])}] * 3)
+    stuck = cph.residue_stats(residue, [{1: np.column_stack([np.arange(3.0), [0.05] * 3])}] * 3)
     assert stuck.avg_cutoffs_01_09 == 1.0 and math.isnan(stuck.cutoff_shift)
     plain = cph.fraction_stats([0.2, 0.4, 0.6])
     assert math.isnan(plain.avg_cutoffs_01_09) and math.isnan(plain.cutoff_shift)
@@ -554,11 +554,24 @@ def test_interval_clipped_to_fraction_range(values, clipped):
     assert s.ci95_clipped is clipped
 
 
+#: Names of 0.3 renamed in 0.4: "group" also names phbuilder's titratable
+#: groups (GLUT, HSPT), so the residues reported are Residue, ResidueStats, ...
+#: (GroupSampling and group_sampling, new in 0.4, were never released and
+#: became ResidueSampling and residue_sampling without an alias.)
+RESIDUE_NAMES = {"residues.ResidueGroup": ("ResidueGroup", "Residue"),
+                 "residues.build_groups": ("build_groups", "build_residues"),
+                 "protonation.group_fractions": ("group_fractions", "residue_fractions"),
+                 "stats.GroupStats": ("GroupStats", "ResidueStats"),
+                 "stats.group_stats": ("group_stats", "residue_stats"),
+                 "stats.group_convergence": ("group_convergence", "residue_convergence")}
+
+
 @pytest.mark.parametrize("old, new", [
     ("PROT_BELOW", "PROTONATED_BELOW"), ("DEPROT_ABOVE", "DEPROTONATED_ABOVE"),
     ("site_timeseries", "site_running_avg"), ("mean_se", "avg_se"),
     ("sample_frames", "sampled_frames"), ("timeseries_table", "running_avg_table"),
     ("save_timeseries_npz", "save_running_avg_npz"), ("lambda_ids", "site_ids"),
+    *RESIDUE_NAMES.values(),
 ])
 def test_package_names_before_0_4_still_work_but_warn(old, new):
     """The 0.3 names of the package still give the same object until 0.5, warning (FutureWarning) at the caller's line."""
@@ -574,12 +587,95 @@ def test_plotting_name_before_0_4_still_works_but_warns():
 
 @pytest.mark.parametrize("old, new", [("df", "dof"), ("mean", "avg"), ("n", "n_replicas"),
                                       ("chain_mean", "chain_avg"), ("chain_n", "chain_n_replicas")])
-def test_group_stats_names_before_0_4_still_work_but_warn(old, new):
-    """GroupStats attributes renamed in 0.4 ('df' reads like a DataFrame, mean -> avg, n -> n_replicas)."""
+def test_residue_stats_names_before_0_4_still_work_but_warn(old, new):
+    """ResidueStats attributes renamed in 0.4 ('df' reads like a DataFrame, mean -> avg, n -> n_replicas)."""
     s = cph.fraction_stats([0.2, 0.4, 0.6])
-    with pytest.warns(FutureWarning, match=rf"GroupStats\.{old} is deprecated.*GroupStats\.{new}") as caught:
+    with pytest.warns(FutureWarning, match=rf"ResidueStats\.{old} is deprecated.*ResidueStats\.{new}") as caught:
         value = getattr(s, old)
     assert value == getattr(s, new) and caught[0].filename == __file__
+
+
+@pytest.mark.parametrize("where", list(RESIDUE_NAMES))
+def test_module_residue_names_before_0_4_still_work_but_warn(where):
+    """Each module's old name (ResidueGroup, GroupStats, ...) is its new one, with a FutureWarning."""
+    import importlib
+    module = importlib.import_module(f"constant_ph_utils.{where.split('.')[0]}")
+    old, new = RESIDUE_NAMES[where]
+    with pytest.warns(FutureWarning, match=rf"{old} is deprecated.*use {new}") as caught:
+        value = getattr(module, old)
+    assert value is getattr(module, new) and caught[0].filename == __file__
+
+
+@pytest.fixture(scope="module")
+def three_replicas(tmp_path_factory):
+    """The first residue of a synthetic chain and its three replicas, MD1-MD3."""
+    fx = make_fixture(tmp_path_factory.mktemp("renamed") / "data", basic_rows("A"))
+    sites = cph.build_sites(cph.read_lambda_reference(str(fx.table)))
+    replicas = [cph.XVGData(str(fx.replica_dirs[r]), lambda_coords=[c for s in sites for c in s.lambda_coords],
+                            num_threads=1) for r in fx.replicas]
+    return cph.build_residues(sites)[0], replicas, list(fx.replicas)
+
+
+def _same(a, b):
+    """Results of two calls are equal: arrays (NaN included), tables, dataclasses, tuples."""
+    if isinstance(a, (tuple, list)):
+        return len(a) == len(b) and all(_same(x, y) for x, y in zip(a, b))
+    if isinstance(a, np.ndarray):
+        return np.array_equal(a, b, equal_nan=True)
+    if hasattr(a, "equals"):                                  # pandas
+        return a.equals(b)
+    if dataclasses.is_dataclass(a):
+        return all(_same(getattr(a, f.name), getattr(b, f.name)) for f in dataclasses.fields(a))
+    return a == b or (a != a and b != b)                      # NaN equals NaN here
+
+
+#: Functions whose residue parameter is renamed in 0.4: (function, old keyword, other arguments).
+RENAMED_PARAMETERS = [
+    ("residue_fractions", "group", lambda res, reps, labels, tmp: dict(replicas=reps)),
+    ("residue_stats", "group", lambda res, reps, labels, tmp: dict(replicas=reps)),
+    ("residue_convergence", "group", lambda res, reps, labels, tmp: dict(replicas=reps)),
+    ("convergence_curves", "group", lambda res, reps, labels, tmp: dict(replicas=reps)),
+    ("convergence_table", "groups", lambda res, reps, labels, tmp: dict(replicas=reps, labels=labels)),
+    ("fraction_tables", "groups",
+     lambda res, reps, labels, tmp: dict(stats={res: cph.residue_stats(res, reps)}, labels=labels)),
+    ("save_fraction_npz", "groups",
+     lambda res, reps, labels, tmp: dict(stats={res: cph.residue_stats(res, reps)}, folder=str(tmp))),
+]
+
+
+@pytest.mark.parametrize("name, old, other", RENAMED_PARAMETERS, ids=[c[0] for c in RENAMED_PARAMETERS])
+def test_parameters_renamed_in_0_4_still_accept_the_old_keyword(three_replicas, tmp_path, name, old, other):
+    """
+    group= / groups= still work until 0.5 with a FutureWarning at the caller's
+    line, and give what residue= / residues= give; the signature shows the new name.
+    """
+    import inspect
+    import warnings
+    residue, replicas, labels = three_replicas
+    func = getattr(cph, name)
+    new = {"group": "residue", "groups": "residues"}[old]
+    value = residue if old == "group" else [residue]
+    assert new in inspect.signature(func).parameters and old not in inspect.signature(func).parameters
+    with warnings.catch_warnings():
+        warnings.simplefilter("error")                        # the new keyword never warns
+        expected = func(**{new: value}, **other(residue, replicas, labels, tmp_path / "new"))
+    with pytest.warns(FutureWarning, match=rf"{name}\({old}=\.\.\.\).*{name}\({new}=\.\.\.\)") as caught:
+        got = func(**{old: value}, **other(residue, replicas, labels, tmp_path / "old"))
+    assert caught[0].filename == __file__ and _same(got, expected)
+    with pytest.raises(TypeError, match=f"both '{old}' and '{new}'"):
+        func(**{old: value, new: value}, **other(residue, replicas, labels, tmp_path / "both"))
+
+
+@pytest.mark.parametrize("name, old", [("plot_protonation_fraction", "groups"),
+                                       ("plot_protonation_convergence", "groups"),
+                                       ("single_residue_convergence", "group")])
+def test_plot_parameters_renamed_in_0_4_still_accept_the_old_keyword(three_replicas, name, old):
+    """The plotting functions take residue= / residues=; group= / groups= warn until 0.5."""
+    residue, replicas, _ = three_replicas
+    value = residue if old == "group" else [residue]
+    with pytest.warns(FutureWarning, match=rf"{name}\({old}=\.\.\.\)"):
+        getattr(plotting, name)(replicas=replicas, **{old: value})
+    plt.close("all")
 
 
 def test_lambda_coords_names_before_0_4_still_work_but_warn(tmp_path):
@@ -644,9 +740,9 @@ def test_one_replica_bars_claim_no_interval(error_bars, per_chain):
     caption says why instead of naming a 95 % interval or ± SE.
     """
     sites = tuple(cph.Site(k, ch, 10, "ASPT", (k + 1,)) for k, ch in enumerate("AB"))
-    group = cph.ResidueGroup("ASPT", 10, sites)
-    stats = {group: cph.fraction_stats([[0.3, 0.5]])}
-    figures = plotting.plot_protonation_fraction([None], [group], stats=stats,
+    residue = cph.Residue("ASPT", 10, sites)
+    stats = {residue: cph.fraction_stats([[0.3, 0.5]])}
+    figures = plotting.plot_protonation_fraction([None], [residue], stats=stats,
                                                  per_chain=per_chain, error_bars=error_bars)
     for fig in figures:
         caption = " ".join(t.get_text() for t in fig.texts).replace("\n", " ")
@@ -657,21 +753,21 @@ def test_one_replica_bars_claim_no_interval(error_bars, per_chain):
 
 
 def test_bar_charts_reject_unknown_error_bars():
-    groups, stats = _one_residue(("A",))
+    residues, stats = _one_residue(("A",))
     with pytest.raises(ValueError, match="error_bars must be one of 'ci95', 'se'"):
-        plotting.plot_protonation_fraction([], groups, stats=stats, error_bars="sd")
+        plotting.plot_protonation_fraction([], residues, stats=stats, error_bars="sd")
 
 
 def test_fraction_npz_holds_the_clipped_interval(tmp_path):
     """save_fraction_npz writes the clipped interval and the flag as plain numbers (no pickle)."""
-    groups, stats = _one_residue(("A",))
-    cph.save_fraction_npz(groups, stats, str(tmp_path))
+    residues, stats = _one_residue(("A",))
+    cph.save_fraction_npz(residues, stats, str(tmp_path))
     data = np.load(tmp_path / "ASPT_10_protonation_fraction.npz", allow_pickle=False)
-    s = stats[groups[0]]
+    s = stats[residues[0]]
     assert float(data["ci95_low"]) == 0.0 and float(data["ci95_high"]) == pytest.approx(s.ci95[1])
     assert float(data["ci95_clipped"]) == 1.0 and float(data["res_proton_avg"]) == pytest.approx(0.4)
     one = cph.fraction_stats([[0.3], [float("nan")], [float("nan")]])
-    cph.save_fraction_npz(groups, {groups[0]: one}, str(tmp_path / "one"))
+    cph.save_fraction_npz(residues, {residues[0]: one}, str(tmp_path / "one"))
     data = np.load(tmp_path / "one" / "ASPT_10_protonation_fraction.npz", allow_pickle=False)
     assert all(math.isnan(float(data[k])) for k in ("ci95_low", "ci95_high", "ci95_clipped"))
 
@@ -729,14 +825,14 @@ def test_convergence_on_elapsed_time():
     align on the time elapsed since each start, up to the end of the shortest.
     """
     site = cph.Site(0, "A", 10, "ASPT", (1,))
-    group = cph.ResidueGroup("ASPT", 10, (site,))
+    residue = cph.Residue("ASPT", 10, (site,))
     lam1 = np.array([0.0, 1.0, 0.0, 0.0, 1.0, 1.0, 0.0])          # 1 ps, t = 0..6 (shortest)
     lam2 = np.array([1.0, 0.0, 0.0, 1.0, 0.0])                    # 2 ps, t = 100..108
     lam3 = np.array([0.0, 0.0, 1.0, 1.0, 1.0, 0.0, 1.0, 0.0, 0.0])  # 1 ps, t = 20..28
     reps = [{1: np.column_stack([np.arange(7.0), lam1])},
             {1: np.column_stack([100.0 + 2.0 * np.arange(5), lam2])},
             {1: np.column_stack([20.0 + np.arange(9), lam3])}]
-    time, mean, se, n = cph.group_convergence(group, reps)
+    time, mean, se, n = cph.residue_convergence(residue, reps)
     np.testing.assert_array_equal(time, np.arange(7.0))          # elapsed time of the shortest
     at2 = [0, 0, 1, 1, 2, 2, 3]                                   # last MD2 frame at or before t
     columns = np.vstack([_running(lam1), _running(lam2)[at2], _running(lam3)[:7]])
@@ -755,14 +851,14 @@ def test_convergence_curves_keep_each_replica():
     average to avg. Per chain, each curve has its chain's values.
     """
     site = cph.Site(0, "A", 10, "ASPT", (1,))
-    group = cph.ResidueGroup("ASPT", 10, (site,))
+    residue = cph.Residue("ASPT", 10, (site,))
     lam1 = np.array([0.0, 1.0, 0.0, 0.0, 1.0, 1.0, 0.0])
     lam2 = np.array([1.0, 0.0, 0.0, 1.0, 0.0])
     lam3 = np.array([0.0, 0.0, 1.0, 1.0, 1.0, 0.0, 1.0, 0.0, 0.0])
     reps = [{1: np.column_stack([np.arange(7.0), lam1])},
             {1: np.column_stack([100.0 + 2.0 * np.arange(5), lam2])},
             {1: np.column_stack([20.0 + np.arange(9), lam3])}]
-    (curve,) = cph.convergence_curves(group, reps, max_points=3)
+    (curve,) = cph.convergence_curves(residue, reps, max_points=3)
     chain, time, avg, se, n = curve
     assert isinstance(curve, cph.ConvergenceCurve) and chain is None and curve.n_replicas is n
     assert list(curve.points) == list(cph.sampled_frames(7, 3)) == [0, 2, 4, 6]
@@ -770,7 +866,7 @@ def test_convergence_curves_keep_each_replica():
     np.testing.assert_allclose(curve.replica_values, expected[:, curve.points], rtol=1e-12)
     np.testing.assert_allclose(np.mean(curve.replica_values, axis=0), avg[curve.points], rtol=1e-12)
 
-    dimer = cph.ResidueGroup("ASPT", 10, (site, cph.Site(1, "B", 10, "ASPT", (2,))))
+    dimer = cph.Residue("ASPT", 10, (site, cph.Site(1, "B", 10, "ASPT", (2,))))
     reps = [{1: r[1], 2: np.column_stack([r[1][:, 0], 1.0 - r[1][:, 1]])} for r in reps]
     a, b = cph.convergence_curves(dimer, reps, per_chain=True, max_points=3)
     assert (a.chain, b.chain) == ("A", "B")
@@ -783,18 +879,18 @@ def test_convergence_table_has_a_column_per_replica():
     like a column, or curves computed for other points, are refused.
     """
     site = cph.Site(0, "A", 10, "ASPT", (1,))
-    group = cph.ResidueGroup("ASPT", 10, (site,))
+    residue = cph.Residue("ASPT", 10, (site,))
     rng = np.random.default_rng(3)
     reps = [{1: np.column_stack([np.arange(50.0), rng.choice([0.05, 0.95], 50)])} for _ in range(3)]
-    table = cph.convergence_table(reps, [group], max_points=10, labels=["MD1", "MD2", "MD3"])
+    table = cph.convergence_table(reps, [residue], max_points=10, labels=["MD1", "MD2", "MD3"])
     assert list(table.columns[-4:]) == ["n_replicas", "MD1", "MD2", "MD3"]
     np.testing.assert_allclose(table[["MD1", "MD2", "MD3"]].mean(axis=1), table["proton_avg"], rtol=1e-12)
     with pytest.raises(ValueError, match="'time_ps'"):
-        cph.convergence_table(reps, [group], labels=["time_ps", "MD2", "MD3"])
-    curves = {group: cph.convergence_curves(group, reps, max_points=10)}
+        cph.convergence_table(reps, [residue], labels=["time_ps", "MD2", "MD3"])
+    curves = {residue: cph.convergence_curves(residue, reps, max_points=10)}
     with pytest.raises(ValueError, match="other points"):
-        cph.convergence_table(reps, [group], max_points=20, curves=curves, labels=["MD1", "MD2", "MD3"])
-    assert "MD1" not in cph.convergence_table(reps, [group], max_points=20, curves=curves).columns
+        cph.convergence_table(reps, [residue], max_points=20, curves=curves, labels=["MD1", "MD2", "MD3"])
+    assert "MD1" not in cph.convergence_table(reps, [residue], max_points=20, curves=curves).columns
 
 
 def test_convergence_counts_from_the_start_of_each_replica(tmp_path):
@@ -806,7 +902,7 @@ def test_convergence_counts_from_the_start_of_each_replica(tmp_path):
     rows of the XVG files.
     """
     site = cph.Site(0, "A", 10, "ASPT", (1,))
-    group = cph.ResidueGroup("ASPT", 10, (site,))
+    residue = cph.Residue("ASPT", 10, (site,))
     lam = {"MD1": [1, 0, 1, 0, 1, 1, 0, 0, 1, 0],                 # 1 ps from t = 0: shortest
            "MD2": [0, 0, 1, 0, 1, 1],                             # 2 ps from t = 100
            "MD3": [1, 1, 1, 0, 0, 1, 0, 1, 0, 0, 1, 1]}           # 1 ps from t = 20
@@ -819,7 +915,7 @@ def test_convergence_counts_from_the_start_of_each_replica(tmp_path):
         replicas.append(cph.XVGData(str(tmp_path / rep), lambda_coords=[1], num_threads=1,
                                     begin_ps=3.0))
     assert [r.begin_row for r in replicas] == [3, 2, 3]      # MD2 keeps t = 104 ps on
-    t, mean, se, n = cph.group_convergence(group, replicas)
+    t, mean, se, n = cph.residue_convergence(residue, replicas)
     np.testing.assert_array_equal(t, np.arange(3.0, 10.0))       # elapsed 3..9 ps of MD1
     run = {rep: _running(np.array(lam[rep][row:], float))
            for rep, row in zip(lam, (3, 2, 3))}
@@ -832,7 +928,7 @@ def test_convergence_counts_from_the_start_of_each_replica(tmp_path):
         assert (mean[k], n[k]) == (pytest.approx(m, rel=1e-12), len(values)), k
         assert se[k] == pytest.approx(s, rel=1e-12), k
 
-    table = cph.convergence_table(replicas, [group])
+    table = cph.convergence_table(replicas, [residue])
     assert list(table["frame"]) == list(range(3, 10))             # MD1's rows
     assert list(table["time_ps"]) == list(np.arange(3.0, 10.0))
     md2_table = cph.running_avg_table(replicas[1], [site])
@@ -843,7 +939,7 @@ def test_convergence_counts_from_the_start_of_each_replica(tmp_path):
 # ---------------------------------------------------------- package layout ---
 
 #: Each module may import only modules of a lower rank: dependencies point one way.
-MODULE_RANK = {"inputs": 0, "residues": 1, "protonation": 2, "sampling": 3, "stats": 4,
+MODULE_RANK = {"_deprecation": -1, "inputs": 0, "residues": 1, "protonation": 2, "sampling": 3, "stats": 4,
                "export": 5, "plotting.style": 6, "plotting.replica": 7,
                "plotting.convergence": 7, "plotting.bars": 7, "plotting": 8, "cli": 9}
 
@@ -868,8 +964,8 @@ def _package_imports(path, package_dir):
 def test_modules_depend_only_on_earlier_ones():
     """
     inputs -> residues -> protonation -> sampling -> stats -> export -> plotting -> cli:
-    a module imports only modules before it, and the analysis modules never
-    import matplotlib.
+    a module imports only modules before it (the private _deprecation helper
+    comes first), and the analysis modules never import matplotlib.
     """
     from pathlib import Path
     package_dir = Path(cph.__file__).parent

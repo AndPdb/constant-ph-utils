@@ -15,14 +15,15 @@ from typing import Optional, Sequence, Tuple
 
 import numpy as np
 
+from ._deprecation import renamed_parameters
 from .inputs import XVGData
-from .protonation import STRICT_CUTOFFS, group_fractions, site_running_avg
-from .residues import ResidueGroup
-from .sampling import GroupSampling, group_sampling
+from .protonation import STRICT_CUTOFFS, residue_fractions, site_running_avg
+from .residues import Residue
+from .sampling import ResidueSampling, residue_sampling
 
 __all__ = ["avg_se", "t_cdf", "t_quantile", "CHAIN_DIFF_MIN", "FEW_SAMPLES", "UNASSIGNED_MAX",
-           "SLOW_MODES_LEVEL", "GroupStats", "fraction_stats", "group_stats",
-           "group_convergence", "ConvergenceCurve", "convergence_curves", "sampled_frames"]
+           "SLOW_MODES_LEVEL", "ResidueStats", "fraction_stats", "residue_stats",
+           "residue_convergence", "ConvergenceCurve", "convergence_curves", "sampled_frames"]
 
 
 def avg_se(values) -> Tuple[float, float, int]:
@@ -120,9 +121,9 @@ def _any_flag(flags) -> Optional[bool]:
 
 
 @dataclass(frozen=True, eq=False)
-class GroupStats:
+class ResidueStats:
     """
-    Protonated fraction of a residue group over replicas.
+    Protonated fraction of a residue over replicas.
 
     Replicas are the independent samples: the chains of a replica are averaged
     first (they share one trajectory, so they are not independent), and the
@@ -145,13 +146,13 @@ class GroupStats:
         warn; they are removed in 0.5.
         chain_flag: for each chain, whether chain_diff is both significant (paired
             t test over replicas, 95 %) and larger than the practical threshold.
-        sampling: how each site of the group is sampled in each replica
-            (sampling.GroupSampling), or None; group_stats attaches it. The
+        sampling: how each site of the residue is sampled in each replica
+            (sampling.ResidueSampling), or None; residue_stats attaches it. The
             sampling checks below need it, and are None or NaN without it.
         max_unassigned: the unassigned share above which high_unassigned is set.
         avg_cutoffs_01_09: the average with the stricter cutoffs 0.1 and 0.9
             (protonation.STRICT_CUTOFFS), the same estimator otherwise;
-            group_stats computes it, NaN otherwise. Property cutoff_shift.
+            residue_stats computes it, NaN otherwise. Property cutoff_shift.
 
     Sampling checks (properties). Each is computed for each chain on its own,
     and the residue takes the worst chain. Checks that compare replicas are
@@ -169,7 +170,7 @@ class GroupStats:
     chain_n_replicas: Tuple[int, ...]
     chain_diff: Tuple[float, ...]
     chain_flag: Tuple[bool, ...]
-    sampling: Optional[GroupSampling] = None
+    sampling: Optional[ResidueSampling] = None
     max_unassigned: float = UNASSIGNED_MAX
     avg_cutoffs_01_09: float = float("nan")
 
@@ -180,8 +181,8 @@ class GroupStats:
 
     # Names before 0.4, removed in 0.5: each use warns (FutureWarning) at the caller's line.
     def _renamed(self, old: str, new: str):
-        warnings.warn(f"GroupStats.{old} is deprecated and will be removed in 0.5; "
-                      f"use GroupStats.{new}.", FutureWarning, stacklevel=3)
+        warnings.warn(f"ResidueStats.{old} is deprecated and will be removed in 0.5; "
+                      f"use ResidueStats.{new}.", FutureWarning, stacklevel=3)
         return getattr(self, new)
 
     df = property(lambda self: self._renamed("df", "dof"),
@@ -484,8 +485,8 @@ class GroupStats:
 
 
 def fraction_stats(values, min_difference: float = CHAIN_DIFF_MIN,
-                   sampling: Optional[GroupSampling] = None,
-                   max_unassigned: float = UNASSIGNED_MAX) -> GroupStats:
+                   sampling: Optional[ResidueSampling] = None,
+                   max_unassigned: float = UNASSIGNED_MAX) -> ResidueStats:
     """
     Statistics of one residue from its fractions per replica and chain.
 
@@ -493,12 +494,12 @@ def fraction_stats(values, min_difference: float = CHAIN_DIFF_MIN,
         values: (replicas, chains) array of protonated fractions (NaN where
             undefined); a 1-D array is one chain.
         min_difference: practical threshold of the chain-difference flag.
-        sampling: the GroupSampling of the same replicas and chains, for the
+        sampling: the ResidueSampling of the same replicas and chains, for the
             sampling checks; None leaves them undefined.
         max_unassigned: threshold of high_unassigned.
 
     Returns:
-        GroupStats. The chain-difference test pairs the chains within each
+        ResidueStats. The chain-difference test pairs the chains within each
         replica: d_r = x_rc - (mean of the other chains in replica r), and a
         chain is flagged when |mean d| > t(0.975, m - 1) * SE(d) over the m
         replicas where d is defined, and |mean d| > min_difference.
@@ -539,26 +540,27 @@ def fraction_stats(values, min_difference: float = CHAIN_DIFF_MIN,
         diffs.append(mean_d)
         flags.append(bool(flag))
 
-    return GroupStats(values=v, replica_values=replica_values, avg=mean, se=se, n_replicas=n,
-                      chain_avg=tuple(m for m, _, _ in per_chain),
-                      chain_se=tuple(s for _, s, _ in per_chain),
-                      chain_n_replicas=tuple(k for _, _, k in per_chain),
-                      chain_diff=tuple(diffs), chain_flag=tuple(flags),
-                      sampling=sampling, max_unassigned=max_unassigned)
+    return ResidueStats(values=v, replica_values=replica_values, avg=mean, se=se, n_replicas=n,
+                        chain_avg=tuple(m for m, _, _ in per_chain),
+                        chain_se=tuple(s for _, s, _ in per_chain),
+                        chain_n_replicas=tuple(k for _, _, k in per_chain),
+                        chain_diff=tuple(diffs), chain_flag=tuple(flags),
+                        sampling=sampling, max_unassigned=max_unassigned)
 
 
-def group_stats(group: ResidueGroup, replicas: Sequence[XVGData],
-                min_difference: float = CHAIN_DIFF_MIN,
-                max_unassigned: float = UNASSIGNED_MAX) -> GroupStats:
+@renamed_parameters(group="residue")
+def residue_stats(residue: Residue, replicas: Sequence[XVGData],
+                  min_difference: float = CHAIN_DIFF_MIN,
+                  max_unassigned: float = UNASSIGNED_MAX) -> ResidueStats:
     """
-    Statistics of a residue group over replicas (see fraction_stats), with its
-    sampling in each replica (sampling.group_sampling) for the sampling checks,
+    Statistics of a residue over replicas (see fraction_stats), with its
+    sampling in each replica (sampling.residue_sampling) for the sampling checks,
     and its average with the stricter cutoffs (avg_cutoffs_01_09).
     """
-    stats = fraction_stats(group_fractions(group, replicas), min_difference,
-                           sampling=group_sampling(group, replicas),
+    stats = fraction_stats(residue_fractions(residue, replicas), min_difference,
+                           sampling=residue_sampling(residue, replicas),
                            max_unassigned=max_unassigned)
-    strict = fraction_stats(group_fractions(group, replicas, *STRICT_CUTOFFS))
+    strict = fraction_stats(residue_fractions(residue, replicas, *STRICT_CUTOFFS))
     return replace(stats, avg_cutoffs_01_09=float(strict.avg))
 
 
@@ -585,9 +587,10 @@ def sampled_frames(n: int, max_points: int) -> np.ndarray:
     return idx if idx[-1] == n - 1 else np.append(idx, n - 1)
 
 
-def group_convergence(group: ResidueGroup, replicas: Sequence[XVGData]):
+@renamed_parameters(group="residue")
+def residue_convergence(residue: Residue, replicas: Sequence[XVGData]):
     """
-    Running protonated fraction of a group over replicas, against the time
+    Running protonated fraction of a residue over replicas, against the time
     elapsed since the start of each replica, up to the end of the shortest.
 
     Each replica's running fraction is averaged over its chains; the replicas
@@ -605,14 +608,14 @@ def group_convergence(group: ResidueGroup, replicas: Sequence[XVGData]):
         ConvergenceCurve.replica_values (convergence_curves) gives each
         replica's values.
     """
-    return _convergence(group, replicas)[:4]
+    return _convergence(residue, replicas)[:4]
 
 
-def _convergence(group: ResidueGroup, replicas: Sequence[XVGData]):
-    """group_convergence, plus the (replicas, times) running fractions it averages."""
+def _convergence(residue: Residue, replicas: Sequence[XVGData]):
+    """residue_convergence, plus the (replicas, times) running fractions it averages."""
     per_replica = []
     for rep in replicas:
-        series = [site_running_avg(site, rep) for site in group.sites]
+        series = [site_running_avg(site, rep) for site in residue.sites]
         time = series[0][0]
         with warnings.catch_warnings():
             warnings.simplefilter("ignore", RuntimeWarning)  # before any assigned frame
@@ -644,8 +647,8 @@ class ConvergenceCurve(_CurveFields):
     replica's own running fraction at the points drawn and exported.
 
     Attributes:
-        chain: the chain of a per-chain curve, None for the group's.
-        time, avg, se, n_replicas: group_convergence, at every time.
+        chain: the chain of a per-chain curve, None for the residue's.
+        time, avg, se, n_replicas: residue_convergence, at every time.
         points: the indices into time drawn and exported
             (sampled_frames(len(time), max_points)).
         replica_values: (replicas, len(points)) running fraction of each
@@ -661,16 +664,17 @@ class ConvergenceCurve(_CurveFields):
         return curve
 
 
-def convergence_curves(group: ResidueGroup, replicas: Sequence[XVGData], per_chain: bool = False,
+@renamed_parameters(group="residue")
+def convergence_curves(residue: Residue, replicas: Sequence[XVGData], per_chain: bool = False,
                        max_points: int = 2000):
     """
-    The group's running fraction over replicas, [ConvergenceCurve(None, ...)],
+    The residue's running fraction over replicas, [ConvergenceCurve(None, ...)],
     or each chain's on its own, [ConvergenceCurve(chain, ...), ...]
-    (group_convergence), with each replica's values at the max_points to
+    (residue_convergence), with each replica's values at the max_points to
     2 max_points points drawn and exported.
     """
-    parts = ([(None, group)] if not per_chain else
-             [(site.chain, ResidueGroup(group.resname, group.resid, (site,))) for site in group.sites])
+    parts = ([(None, residue)] if not per_chain else
+             [(site.chain, Residue(residue.resname, residue.resid, (site,))) for site in residue.sites])
     curves = []
     for chain, part in parts:
         time, avg, se, n, rows = _convergence(part, replicas)
@@ -681,7 +685,8 @@ def convergence_curves(group: ResidueGroup, replicas: Sequence[XVGData], per_cha
 
 
 # Names before 0.4: still importable until 0.5, with a FutureWarning on use.
-_RENAMED = {"mean_se": "avg_se"}
+_RENAMED = {"mean_se": "avg_se", "GroupStats": "ResidueStats", "group_stats": "residue_stats",
+            "group_convergence": "residue_convergence"}
 
 
 def __getattr__(name):

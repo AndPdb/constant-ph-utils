@@ -3,7 +3,7 @@ How each site is sampled inside one replica (constant_ph_utils.sampling), at
 function level: hand-worked cases of every count, the autocorrelation time
 against series whose τ is known exactly, and every field against the
 independent reference (tests/reference.py) on synthetic replicas with memory.
-Then the sampling checks of a residue over replicas (GroupStats), on
+Then the sampling checks of a residue over replicas (ResidueStats), on
 hand-built cases and against hand-computed thresholds.
 """
 
@@ -262,28 +262,28 @@ def _as_table(rows):
     return pd.DataFrame([dict(r, coordinateFile=f"cphmd-coord-{r['coord']}.xvg") for r in rows])
 
 
-def test_group_sampling_is_replicas_by_chains():
+def test_residue_sampling_is_replicas_by_chains():
     """
-    group_sampling holds one ReplicaSampling per replica and chain; array()
+    residue_sampling holds one ReplicaSampling per replica and chain; array()
     gives a field as (replicas, chains) floats, None as NaN and flags as 1/0.
     """
     data = generate(basic_rows("A") + basic_rows("B"), n_frames=1500, markov_tau=10.0, seed=22)
     sites = cph.build_sites(_as_table(table_rows(data.rows)))
-    group = next(g for g in cph.build_groups(sites, ["A", "B"]) if g.resid == 10)
+    residue = next(g for g in cph.build_residues(sites, ["A", "B"]) if g.resid == 10)
     replicas = [{c: np.column_stack([data.time[r], lam]) for c, lam in data.lam[r].items()}
                 for r in data.replicas]
-    gs = cph.group_sampling(group, replicas)
+    gs = cph.residue_sampling(residue, replicas)
     assert gs.chains == ("A", "B") and len(gs.per_replica) == 3
     transitions = gs.array("transitions")
     assert transitions.shape == (3, 2)
-    assert transitions[1, 1] == cph.replica_sampling(group.sites[1], replicas[1]).transitions
+    assert transitions[1, 1] == cph.replica_sampling(residue.sites[1], replicas[1]).transitions
     assert np.isnan(gs.array("tautomer_transitions")).all()            # Asp: None
     assert set(np.unique(gs.array("tau_reliable"))) <= {0.0, 1.0}
     with pytest.raises(ValueError, match="no field 'tau'"):
         gs.array("tau")
 
 
-# ------------------------------------- sampling checks of a residue (GroupStats) ---
+# ----------------------------------- sampling checks of a residue (ResidueStats) ---
 
 def replica(**fields):
     """A ReplicaSampling of a site that changes state often, with ``fields`` replaced."""
@@ -298,7 +298,7 @@ def replica(**fields):
 
 def stats_of(values, rows, chains=("A",), **kw):
     """fraction_stats of ``values`` with sampling[r][c] = replica(**rows[r][c])."""
-    sampling = cph.GroupSampling(chains=tuple(chains),
+    sampling = cph.ResidueSampling(chains=tuple(chains),
                                  per_replica=tuple(tuple(replica(**c) for c in r) for r in rows))
     return cph.fraction_stats(values, sampling=sampling, **kw)
 
@@ -429,15 +429,15 @@ def test_checks_with_one_replica_or_without_sampling():
         stats_of([0.2, 0.4, 0.6], [[dict()]])
 
 
-def test_group_stats_attaches_the_sampling():
-    """group_stats computes the sampling of each replica; n_eff_tau_total sums it."""
+def test_residue_stats_attaches_the_sampling():
+    """residue_stats computes the sampling of each replica; n_eff_tau_total sums it."""
     data = generate(basic_rows(), n_frames=2000, markov_tau=10.0, seed=23)
     sites = cph.build_sites(_as_table(table_rows(data.rows)))
     replicas = [{c: np.column_stack([data.time[r], lam]) for c, lam in data.lam[r].items()}
                 for r in data.replicas]
-    group = cph.build_groups(sites)[1]
-    s = cph.group_stats(group, replicas)
-    expected = [cph.replica_sampling(group.sites[0], rep) for rep in replicas]
+    residue = cph.build_residues(sites)[1]
+    s = cph.residue_stats(residue, replicas)
+    expected = [cph.replica_sampling(residue.sites[0], rep) for rep in replicas]
     assert [x.transitions for x in expected] == list(s.sampling.array("transitions")[:, 0])
     assert s.n_eff_tau_total == pytest.approx(sum(x.n_eff_tau for x in expected), rel=1e-12)
     assert s.never_left is False and s.ci95_estimable is True

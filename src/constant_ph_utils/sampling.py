@@ -40,11 +40,11 @@ import numpy as np
 
 from .inputs import XVGData
 from .protonation import DEPROTONATED_ABOVE, _site_lambda_coords, site_frame_counts
-from .residues import ResidueGroup
+from .residues import Residue
 
 __all__ = ["SOKAL_WINDOW", "RELIABLE_SPAN_TAU", "SLOW_TAIL_RATIO", "THINNED_SPACING_PS",
            "site_states", "integrated_autocorrelation_time", "ReplicaSampling",
-           "replica_sampling", "GroupSampling", "group_sampling"]
+           "replica_sampling", "ResidueSampling", "residue_sampling"]
 
 #: c of Sokal's automatic window: the smallest lag M with M >= c * τ(M). The
 #: window is Sokal's (1997); the value 5 is a project choice.
@@ -314,10 +314,10 @@ def _as_float(value) -> float:
 
 
 @dataclass(frozen=True)
-class GroupSampling:
+class ResidueSampling:
     """
-    The sampling of a residue group: one ReplicaSampling per replica and
-    chain, ``per_replica[r][c]``, the chains in group order.
+    The sampling of a residue: one ReplicaSampling per replica and
+    chain, ``per_replica[r][c]``, the chains in the residue's order.
     """
 
     chains: Tuple[str, ...]
@@ -334,8 +334,8 @@ class GroupSampling:
         return np.array(values, dtype=float).reshape(len(self.per_replica), len(self.chains))
 
 
-def group_sampling(group: ResidueGroup, replicas: Sequence[XVGData]) -> GroupSampling:
-    """The sampling of a group in each replica and chain (as group_fractions)."""
-    return GroupSampling(chains=group.chains,
-                         per_replica=tuple(tuple(replica_sampling(site, rep) for site in group.sites)
-                                           for rep in replicas))
+def residue_sampling(residue: Residue, replicas: Sequence[XVGData]) -> ResidueSampling:
+    """The sampling of a residue in each replica and chain (as residue_fractions)."""
+    return ResidueSampling(chains=residue.chains,
+                           per_replica=tuple(tuple(replica_sampling(site, rep) for site in residue.sites)
+                                             for rep in replicas))

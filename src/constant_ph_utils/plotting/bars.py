@@ -13,10 +13,11 @@ import matplotlib.pyplot as plt
 import numpy as np
 from matplotlib.gridspec import GridSpec
 
+from .._deprecation import renamed_parameters
 from ..inputs import XVGData
-from ..residues import ResidueGroup
-from ..stats import group_stats
-from .style import CHAIN_COLORS, _chain_colors, _chains_of, _group_name, _stats_note
+from ..residues import Residue
+from ..stats import residue_stats
+from .style import CHAIN_COLORS, _chain_colors, _chains_of, _residue_name, _stats_note
 
 __all__ = ["ERROR_BARS", "plot_protonation_fraction"]
 
@@ -58,12 +59,13 @@ def _value_labels(ax, x, heights, above, labels, padding, text_kw):
                     textcoords="offset points", ha="center", va="bottom", **text_kw)
 
 
-def plot_protonation_fraction(replicas: List[XVGData], groups: Sequence[ResidueGroup],
+@renamed_parameters(groups="residues")
+def plot_protonation_fraction(replicas: List[XVGData], residues: Sequence[Residue],
                               stats=None, single_letter=False, max_bars_per_subplot=25,
                               show_replicas=True, per_chain: bool = False,
                               error_bars: str = "ci95"):
     """
-    Protonated fraction of each residue group: the average over replicas
+    Protonated fraction of each residue: the average over replicas
     (fraction_stats: chains averaged within each replica, replicas weighted
     equally) with its 95 % interval, and one dot per replica. Residues of the
     same type share an axis; the figures are publication-sized pages, and a
@@ -71,21 +73,21 @@ def plot_protonation_fraction(replicas: List[XVGData], groups: Sequence[ResidueG
 
     The error bars show, with error_bars 'ci95' (the default), the 95 %
     interval of the tables: Student's t over the replicas, clipped to [0, 1]
-    (GroupStats.ci95_bounded); none where it is undefined (one replica) or not
+    (ResidueStats.ci95_bounded); none where it is undefined (one replica) or not
     estimable (the residue never changed state). With 'se', ± 1 standard
     error, the bars of 0.3: with three replicas a 58 % interval. With a single
     replica there is no error bar in either case, and the caption says so.
 
     Args:
-        replicas: one XVGData per replica, holding every site of the groups.
-        groups: the residues to show (build_groups).
-        stats: {group: GroupStats}; computed if omitted.
+        replicas: one XVGData per replica, holding every site of the residues.
+        residues: the residues to show (build_residues).
+        stats: {residue: ResidueStats}; computed if omitted.
         single_letter: one-letter residue codes in the labels.
         max_bars_per_subplot: bar slots per axis (a residue is never split).
         show_replicas: draw one dot per replica on each bar.
         per_chain: one bar per chain of each residue, side by side in the
             chains' colours (each chain's average over replicas and its
-            interval, GroupStats.chain_ci95_bounded, or ± SE; dots: its
+            interval, ResidueStats.chain_ci95_bounded, or ± SE; dots: its
             replicas), instead of one bar for the average over the chains.
         error_bars: 'ci95' or 'se', as above (ERROR_BARS).
 
@@ -95,13 +97,13 @@ def plot_protonation_fraction(replicas: List[XVGData], groups: Sequence[ResidueG
     """
     _check_error_bars(error_bars)
     if stats is None:
-        stats = {g: group_stats(g, replicas) for g in groups}
-    all_chains = _chains_of(groups)
-    by_type = OrderedDict()             # residue type -> its groups, in table order
-    for group in groups:
-        by_type.setdefault(group.resname, []).append(group)
+        stats = {g: residue_stats(g, replicas) for g in residues}
+    all_chains = _chains_of(residues)
+    by_type = OrderedDict()             # residue type -> its residues, in table order
+    for residue in residues:
+        by_type.setdefault(residue.resname, []).append(residue)
 
-    colors = _chain_colors(groups)
+    colors = _chain_colors(residues)
     bar_color = CHAIN_COLORS[0]
 
     # Collect per-type data first so we can size the figure: for each residue,
@@ -110,8 +112,8 @@ def plot_protonation_fraction(replicas: List[XVGData], groups: Sequence[ResidueG
     group_data = OrderedDict()  # {resname: [(label, [bar, ...]), ...]}
     for resname, members in by_type.items():
         entries = []
-        for group in members:
-            s = stats[group]
+        for residue in members:
+            s = stats[residue]
             if per_chain:
                 bars_ = [(s.chain_avg[k],
                           _bar_errors(s.chain_avg[k], s.chain_se[k], s.chain_ci95_bounded[k],
@@ -119,12 +121,12 @@ def plot_protonation_fraction(replicas: List[XVGData], groups: Sequence[ResidueG
                           s.values[:, k], colors[ch],
                           _not_estimable(s.chain_n_replicas[k], s.chain_ci95_bounded[k],
                                          error_bars))
-                         for k, ch in enumerate(group.chains)]
+                         for k, ch in enumerate(residue.chains)]
             else:
                 bars_ = [(s.avg, _bar_errors(s.avg, s.se, s.ci95_bounded, error_bars),
                           s.replica_values, bar_color,
                           _not_estimable(s.n_replicas, s.ci95_bounded, error_bars))]
-            entries.append((_group_name(group, single_letter, all_chains), bars_))
+            entries.append((_residue_name(residue, single_letter, all_chains), bars_))
 
         group_data[resname] = entries
 
@@ -141,8 +143,8 @@ def plot_protonation_fraction(replicas: List[XVGData], groups: Sequence[ResidueG
             cursor += (len(bars_) - 1) * bar_width + 1.0
         return xs, ticks, cursor
 
-    # --- Layout: bin-pack groups into rows so small groups share a line ---
-    # Split large groups into chunks so no subplot has more than
+    # --- Layout: bin-pack residue types into rows so small types share a line ---
+    # Split large types into chunks so no subplot has more than
     # max_bars_per_subplot slots (a residue is never split)
     groups_list = []
 
@@ -235,7 +237,7 @@ def plot_protonation_fraction(replicas: List[XVGData], groups: Sequence[ResidueG
         outer_gs = GridSpec(n_fig_rows, 1, figure=fig, hspace=0.55,
                             top=1.0 - 0.02, bottom=0.08)
         # caption above the page (kept by bbox_inches='tight' when saving)
-        note = "replicas weighted equally" if per_chain else _stats_note(groups)
+        note = "replicas weighted equally" if per_chain else _stats_note(residues)
         single = len(replicas) < 2
         if single:                      # no standard error, so no interval of any kind
             what = (("each chain's protonated fraction" if per_chain else "protonated fraction")
@@ -266,16 +268,16 @@ def plot_protonation_fraction(replicas: List[XVGData], groups: Sequence[ResidueG
                        loc="lower right", bbox_to_anchor=(1.0, 1.0), ncol=len(colors),
                        fontsize=7, frameon=False)
 
-        for row_idx, row_groups in enumerate(fig_rows):
+        for row_idx, row_residues in enumerate(fig_rows):
             # Width ratios proportional to bar count → equal physical bar width
-            width_ratios = [positions(g[1])[2] + 1 for g in row_groups]
+            width_ratios = [positions(g[1])[2] + 1 for g in row_residues]
             # Make the gap between subplots match the gap between bars within a subplot
             avg_data_range = np.mean(width_ratios)
             wspace = (1.0 - bar_width) / avg_data_range
             inner_gs = outer_gs[row_idx].subgridspec(
-                1, len(row_groups), width_ratios=width_ratios, wspace=wspace)
+                1, len(row_residues), width_ratios=width_ratios, wspace=wspace)
 
-            for col_idx, (resname, entries) in enumerate(row_groups):
+            for col_idx, (resname, entries) in enumerate(row_residues):
                 ax = fig.add_subplot(inner_gs[0, col_idx])
                 x, ticks, n_slots = positions(entries)
                 bar_list = [b for _, bars_ in entries for b in bars_]

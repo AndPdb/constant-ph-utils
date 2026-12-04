@@ -12,12 +12,13 @@ from typing import List, Optional, Sequence
 import matplotlib.pyplot as plt
 import numpy as np
 
+from .._deprecation import renamed_parameters
 from ..export import replica_labels
 from ..inputs import XVGData
-from ..residues import ResidueGroup
-from ..stats import convergence_curves, group_stats, sampled_frames
+from ..residues import Residue
+from ..stats import convergence_curves, residue_stats, sampled_frames
 from .style import (MAX_REPLICA_LINES, SUBTITLE_TOP, PlotOptions, _chain_colors, _chain_legend,
-                    _chains_of, _check_spread, _finish, _grid, _group_name, _panel_title,
+                    _chains_of, _check_spread, _finish, _grid, _residue_name, _panel_title,
                     _replica_colors, _stats_note, _time_axis)
 
 __all__ = ["plot_protonation_convergence", "single_residue_convergence"]
@@ -40,11 +41,11 @@ def _shows_lines(curves, spread: str) -> bool:
     return spread == "replicas" and len(curves[0].replica_values) > 1 and lines <= MAX_REPLICA_LINES
 
 
-def _draw_convergence(ax, group, curves, stats, max_points, colors=None, label="running average",
+def _draw_convergence(ax, residue, curves, stats, max_points, colors=None, label="running average",
                       spread: str = "replicas", names: Optional[Sequence[str]] = None):
     """
-    The convergence of one group in one panel, against elapsed time (ns), and
-    the average over the full runs as a dashed line; one curve for the group,
+    The convergence of one residue in one panel, against elapsed time (ns), and
+    the average over the full runs as a dashed line; one curve for the residue,
     or one per chain in its colour.
 
     spread 'se': the average over replicas and its ± SE band (as in 0.3).
@@ -93,19 +94,19 @@ def _draw_convergence(ax, group, curves, stats, max_points, colors=None, label="
         if chain is None:
             full, line_color, full_label = stats.avg, "0.3", "average over full runs"
         else:
-            full, line_color = stats.chain_avg[group.chains.index(chain)], color
+            full, line_color = stats.chain_avg[residue.chains.index(chain)], color
             full_label = None
         if np.isfinite(full):
             ax.axhline(full, color=line_color, linestyle="--", linewidth=0.8, label=full_label)
     _time_axis(ax)
 
 
-def _subtitle(groups, curves, spread: str, per_chain: bool, n_replicas: int) -> str:
+def _subtitle(residues, curves, spread: str, per_chain: bool, n_replicas: int) -> str:
     """What the convergence grid shows."""
     if spread == "se":
         return ("Shaded: average ± SE over replicas for each chain (replicas weighted equally). "
                 "Dashed: each chain's average over the full runs." if per_chain else
-                f"Shaded: average ± SE over replicas ({_stats_note(groups)}). "
+                f"Shaded: average ± SE over replicas ({_stats_note(residues)}). "
                 "Dashed: average over the full runs.")
     if n_replicas < 2:
         return ("Line: the running fraction of each chain. Dashed: its value over the full run."
@@ -118,31 +119,32 @@ def _subtitle(groups, curves, spread: str, per_chain: bool, n_replicas: int) -> 
         return (f"{spread_text}; thick lines: each chain's average over replicas (replicas "
                 f"weighted equally). Dashed: each chain's average over the full runs.")
     spread_text = "Thin lines: each replica" if lines else "Shaded: range of the replicas"
-    return (f"{spread_text}; thick line: their average ({_stats_note(groups)}). "
+    return (f"{spread_text}; thick line: their average ({_stats_note(residues)}). "
             "Dashed: average over the full runs.")
 
 
-def plot_protonation_convergence(replicas: List[XVGData], groups: Sequence[ResidueGroup],
+@renamed_parameters(groups="residues")
+def plot_protonation_convergence(replicas: List[XVGData], residues: Sequence[Residue],
                                  opts: PlotOptions = PlotOptions(), stats=None,
                                  per_chain: bool = False, curves=None):
     """
     Running protonated fraction of each residue over replicas: one panel per
-    residue group, against the time elapsed since the start of each replica,
+    residue, against the time elapsed since the start of each replica,
     up to the end of the shortest one, with the average over the full runs as
     a dashed line. With opts.convergence_spread 'replicas' (the default), each
     replica's running fraction is a thin line under their average
-    (group_convergence), with a legend of the replicas; above
+    (residue_convergence), with a legend of the replicas; above
     MAX_REPLICA_LINES lines in a panel, their range is shaded instead. With
     'se', the average ± SE band of 0.3.
 
     Args:
-        replicas: one XVGData per replica, holding every site of the groups.
-        groups: the residues to show (build_groups).
+        replicas: one XVGData per replica, holding every site of the residues.
+        residues: the residues to show (build_residues).
         opts: grid layout and titles.
-        stats: {group: GroupStats} for the dashed line; computed if omitted.
+        stats: {residue: ResidueStats} for the dashed line; computed if omitted.
         per_chain: one curve per chain of each residue, in the chain's colour,
             instead of the average over the chains.
-        curves: {group: stats.convergence_curves(group, replicas, per_chain,
+        curves: {residue: stats.convergence_curves(residue, replicas, per_chain,
             opts.max_points)}; computed if omitted. Pass them to
             export.convergence_table too, to export the plotted points without
             computing them twice.
@@ -151,22 +153,22 @@ def plot_protonation_convergence(replicas: List[XVGData], groups: Sequence[Resid
         The Figure.
     """
     if stats is None:
-        stats = {g: group_stats(g, replicas) for g in groups}
+        stats = {g: residue_stats(g, replicas) for g in residues}
     if curves is None:
-        curves = {g: convergence_curves(g, replicas, per_chain, opts.max_points) for g in groups}
+        curves = {g: convergence_curves(g, replicas, per_chain, opts.max_points) for g in residues}
     spread = opts.convergence_spread
     names = _replica_names(replicas)
     dirs = ", ".join(dict.fromkeys(str(getattr(x, "analysis_dir", "")) for x in replicas))
-    fig, axes = _grid(len(groups), opts,
+    fig, axes = _grid(len(residues), opts,
                       dirs if opts.quality == "Debug" else "Protonation convergence",
-                      subtitle=_subtitle(groups, curves, spread, per_chain, len(replicas)))
-    all_chains = _chains_of(groups)
-    colors = _chain_colors(groups)
-    for ax, group in zip(axes, groups):
-        ax.set_title(_group_name(group, opts.single_letter, all_chains)
+                      subtitle=_subtitle(residues, curves, spread, per_chain, len(replicas)))
+    all_chains = _chains_of(residues)
+    colors = _chain_colors(residues)
+    for ax, residue in zip(axes, residues):
+        ax.set_title(_residue_name(residue, opts.single_letter, all_chains)
                      if opts.quality == "Publication"
-                     else _panel_title(group.sites[0], opts, False))
-        _draw_convergence(ax, group, curves[group], stats[group], opts.max_points, colors,
+                     else _panel_title(residue.sites[0], opts, False))
+        _draw_convergence(ax, residue, curves[residue], stats[residue], opts.max_points, colors,
                           spread=spread, names=names)
         ax.set_ylim(-0.1, 1.1)
     if per_chain:
@@ -176,7 +178,8 @@ def plot_protonation_convergence(replicas: List[XVGData], groups: Sequence[Resid
     return _finish(fig, axes, opts.cols, "Time (ns)", top=SUBTITLE_TOP)
 
 
-def single_residue_convergence(group: ResidueGroup, replicas: List[XVGData],
+@renamed_parameters(group="residue")
+def single_residue_convergence(residue: Residue, replicas: List[XVGData],
                                single_letter=True, all_chains=None, stats=None,
                                max_points=2000, per_chain: bool = False,
                                convergence_spread: str = "replicas"):
@@ -189,12 +192,12 @@ def single_residue_convergence(group: ResidueGroup, replicas: List[XVGData],
     line. Single-site residues and histidines alike.
 
     Args:
-        group: the residue (a ResidueGroup).
-        replicas: one XVGData per replica, holding the group's sites.
+        residue: the Residue to show (build_residues).
+        replicas: one XVGData per replica, holding the residue's sites.
         single_letter: one-letter residue code in the title and legend.
         all_chains: the chains of the whole analysis; the label names the
             residue's chains when they differ.
-        stats: the group's GroupStats for the dashed line; computed if omitted.
+        stats: the residue's ResidueStats for the dashed line; computed if omitted.
         max_points: about this many points are drawn (always including the last frame).
         per_chain: one curve per chain, in the chain's colour.
         convergence_spread: 'replicas' or 'se', as PlotOptions.convergence_spread.
@@ -203,12 +206,12 @@ def single_residue_convergence(group: ResidueGroup, replicas: List[XVGData],
         The Figure.
     """
     _check_spread(convergence_spread)
-    name = _group_name(group, single_letter, all_chains)
+    name = _residue_name(residue, single_letter, all_chains)
     if stats is None:
-        stats = group_stats(group, replicas)
+        stats = residue_stats(residue, replicas)
     fig, ax = plt.subplots()
-    _draw_convergence(ax, group, convergence_curves(group, replicas, per_chain, max_points), stats,
-                      max_points, _chain_colors([group]), label=name,
+    _draw_convergence(ax, residue, convergence_curves(residue, replicas, per_chain, max_points), stats,
+                      max_points, _chain_colors([residue]), label=name,
                       spread=convergence_spread, names=_replica_names(replicas))
     if per_chain:
         ax.plot([], [], color="0.3", linestyle="--", linewidth=0.8,

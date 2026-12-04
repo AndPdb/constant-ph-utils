@@ -14,7 +14,7 @@ from typing import Dict, List, Optional, Sequence, Tuple
 
 import pandas as pd
 
-__all__ = ["HISTIDINE_GROUPS", "Site", "build_sites", "site_ids", "ResidueGroup", "chain_offsets", "build_groups"]
+__all__ = ["HISTIDINE_GROUPS", "Site", "build_sites", "site_ids", "Residue", "chain_offsets", "build_residues"]
 
 
 #: Multistate (three-coordinate) histidine group names written by phbuilder:
@@ -67,13 +67,13 @@ def build_sites(ref: pd.DataFrame) -> List[Site]:
             residue appears twice (e.g. several chains written with an empty
             chain identifier).
     """
-    groups = []          # [(chain, resid, resname), [coords]]
+    residues = []          # [(chain, resid, resname), [coords]]
     for row in ref.itertuples(index=False):
         key = (row.chain, int(row.resid), row.resname)
         if row.state == 1:
-            groups.append((key, [int(row.coord)]))
-        elif groups and groups[-1][0] == key and row.state == len(groups[-1][1]) + 1:
-            groups[-1][1].append(int(row.coord))
+            residues.append((key, [int(row.coord)]))
+        elif residues and residues[-1][0] == key and row.state == len(residues[-1][1]) + 1:
+            residues[-1][1].append(int(row.coord))
         else:
             raise ValueError(
                 f"lambdareference.dat row {row.coord}: {row.resname} {row.resid} "
@@ -82,7 +82,7 @@ def build_sites(ref: pd.DataFrame) -> List[Site]:
                 f"residue must be consecutive rows numbered 1..k.")
 
     sites, seen = [], {}
-    for index, ((chain, resid, resname), coords) in enumerate(groups):
+    for index, ((chain, resid, resname), coords) in enumerate(residues):
         if len(coords) > 1 and resname not in HISTIDINE_GROUPS:
             raise ValueError(
                 f"{resname} {resid} (chain {chain!r}) has {len(coords)} states; "
@@ -105,7 +105,7 @@ def site_ids(sites: List[Site]) -> Dict[int, int]:
 
 
 @dataclass(frozen=True)
-class ResidueGroup:
+class Residue:
     """
     One residue as reported in the results: the equivalent sites of the chains
     pooled together (with --chains), or a single site.
@@ -171,23 +171,23 @@ def chain_offsets(sites: List[Site], chains: Sequence[str]) -> Dict[str, int]:
     return offsets
 
 
-def build_groups(sites: List[Site], chains: Optional[Sequence[str]] = None) -> List[ResidueGroup]:
+def build_residues(sites: List[Site], chains: Optional[Sequence[str]] = None) -> List[Residue]:
     """
     The residues reported in the results, in the order of the table.
 
-    Without ``chains``, every site is its own group. With ``chains`` (at least
+    Without ``chains``, every site is its own residue. With ``chains`` (at least
     two chains of the table), the sites of those chains are paired by residue
     identity: the same group name and the same residue number once each
     chain's numbering offset (chain_offsets) is removed. A residue missing from
     some of the chains is grouped over the chains that have it, with a warning.
-    Sites of chains not listed stay groups of their own.
+    Sites of chains not listed stay residues of their own.
 
     Raises:
         ValueError: for fewer than two chains, a chain listed twice or not in
             the table, or chains that cannot be paired (see chain_offsets).
     """
     if chains is None:
-        return [ResidueGroup(s.resname, s.resid, (s,)) for s in sites]
+        return [Residue(s.resname, s.resid, (s,)) for s in sites]
 
     chains = [str(c) for c in chains]
     present = list(dict.fromkeys(s.chain for s in sites))
@@ -207,7 +207,7 @@ def build_groups(sites: List[Site], chains: Optional[Sequence[str]] = None) -> L
 
     offsets = chain_offsets(sites, chains)
     rank = {c: i for i, c in enumerate(chains)}
-    members, order = {}, []          # pooled groups by key; keys and lone sites in table order
+    members, order = {}, []          # pooled residues by key; keys and lone sites in table order
     for site in sites:
         if site.chain in rank:
             key = (site.resname, site.resid - offsets[site.chain])
@@ -218,15 +218,15 @@ def build_groups(sites: List[Site], chains: Optional[Sequence[str]] = None) -> L
         else:
             order.append(site)
 
-    groups = []
+    residues = []
     for item in order:
         if isinstance(item, Site):
-            groups.append(ResidueGroup(item.resname, item.resid, (item,)))
+            residues.append(Residue(item.resname, item.resid, (item,)))
         else:
             group_sites = tuple(sorted(members[item], key=lambda s: rank[s.chain]))
-            groups.append(ResidueGroup(item[0], item[1], group_sites))
+            residues.append(Residue(item[0], item[1], group_sites))
 
-    partial = [g for g in groups if set(g.chains) < set(chains)]
+    partial = [g for g in residues if set(g.chains) < set(chains)]
     if partial:
         shown = ", ".join(f"{g.resname} {g.resid} (chain {'+'.join(g.chains)})"
                           for g in partial[:10])
@@ -239,11 +239,11 @@ def build_groups(sites: List[Site], chains: Optional[Sequence[str]] = None) -> L
     if unlisted:
         print(f"Note: chain {', '.join(unlisted)} is not in --chains; its residues "
               f"are analysed on their own.", flush=True)
-    return groups
+    return residues
 
 
 #: Names before 0.4, kept until 0.5 (each use warns).
-_RENAMED = {"lambda_ids": "site_ids"}
+_RENAMED = {"lambda_ids": "site_ids", "ResidueGroup": "Residue", "build_groups": "build_residues"}
 
 
 def __getattr__(name):

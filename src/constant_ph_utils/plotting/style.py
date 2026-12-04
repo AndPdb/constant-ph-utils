@@ -12,7 +12,7 @@ from typing import Dict, Optional, Sequence
 import matplotlib.pyplot as plt
 from matplotlib.ticker import MaxNLocator
 
-from ..residues import ResidueGroup, Site
+from ..residues import Residue, Site
 
 __all__ = ["ONE_LETTER", "RESIDUE_OF_GROUP", "PlotOptions", "PANEL_INCHES", "CHAIN_COLORS",
            "MAX_REPLICA_LINES"]
@@ -44,25 +44,25 @@ def _display_resname(resname, single_letter=False):
     return name
 
 
-def _chain_label(group: ResidueGroup) -> str:
-    """The chains of a group as written in outputs: 'A', or 'A+B' when pooled."""
-    return "+".join(group.chains)
+def _chain_label(residue: Residue) -> str:
+    """The chains of a residue as written in outputs: 'A', or 'A+B' when pooled."""
+    return "+".join(residue.chains)
 
 
-def _chains_of(groups: Sequence[ResidueGroup]) -> set:
-    return {ch for g in groups for ch in g.chains}
+def _chains_of(residues: Sequence[Residue]) -> set:
+    return {ch for g in residues for ch in g.chains}
 
 
-def _group_name(group: ResidueGroup, single_letter: bool, all_chains=None) -> str:
+def _residue_name(residue: Residue, single_letter: bool, all_chains=None) -> str:
     """
-    Label of a residue group: 'Glu20' or 'E20', prefixed by its chains
+    Label of a residue: 'Glu20' or 'E20', prefixed by its chains
     ('A:E20', 'B:E70') when they are not all the chains of the results
     (``all_chains``): several chains analysed separately, or a residue missing
     from some of the chains pooled with --chains.
     """
-    name = f"{_display_resname(group.resname, single_letter)}{group.resid}"
-    if all_chains is not None and set(group.chains) != set(all_chains) and any(group.chains):
-        name = f"{_chain_label(group)}:{name}"
+    name = f"{_display_resname(residue.resname, single_letter)}{residue.resid}"
+    if all_chains is not None and set(residue.chains) != set(all_chains) and any(residue.chains):
+        name = f"{_chain_label(residue)}:{name}"
     return name
 
 
@@ -162,9 +162,9 @@ def _finish(fig, axes, cols: int, xlabel: Optional[str] = None, top: float = TIT
     return fig
 
 
-def _stats_note(groups: Sequence[ResidueGroup]) -> str:
+def _stats_note(residues: Sequence[Residue]) -> str:
     """How the replica statistics are made, for figure captions."""
-    pooled = any(len(g.sites) > 1 for g in groups)
+    pooled = any(len(g.sites) > 1 for g in residues)
     return ("replicas weighted equally" +
             ("; chains averaged within each replica" if pooled else ""))
 
@@ -207,9 +207,9 @@ CHAIN_COLORS = ("#4472C4", "#ED7D31", "#70AD47", "#7030A0", "#FFC000", "#A5A5A5"
                 "#264478", "#9E480E")
 
 
-def _chain_colors(groups: Sequence[ResidueGroup]) -> Dict[str, str]:
-    """One colour per chain, in the order the chains first appear in the groups."""
-    chains = list(dict.fromkeys(ch for g in groups for ch in g.chains))
+def _chain_colors(residues: Sequence[Residue]) -> Dict[str, str]:
+    """One colour per chain, in the order the chains first appear in the residues."""
+    chains = list(dict.fromkeys(ch for g in residues for ch in g.chains))
     return {ch: CHAIN_COLORS[k % len(CHAIN_COLORS)] for k, ch in enumerate(chains)}
 
 
