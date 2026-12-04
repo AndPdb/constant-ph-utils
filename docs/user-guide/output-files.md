@@ -34,9 +34,7 @@ A name must not equal a column of `protonation_fractions.csv` (`chain`,
 `ci95_clipped`, `chains_differ`, a [sampling check](#sampling-checks), or `X_avg`, `X_se`, `X_diff` of a pooled
 chain X), or of the convergence tables (`site_chain`, `frame`, `time_ps`): its
 column would overwrite that one. With `--csv-output`, a
-Publication run stops before loading and asks you to rename the folder. For
-the same reason a chain called `proton` cannot be pooled with `--chains`.
-
+Publication run stops before loading and asks you to rename the folder.
 Below, `{MD}` is a replica's name and `{prefix}` joins the names of all
 replicas, for example `MD1-MD2-MD3`.
 
@@ -90,8 +88,7 @@ The running average of the protonated fraction of each residue in one replica:
 the fraction of the assigned frames (protonated or deprotonated) from the first
 frame up to each time, against the simulated time of the XVG files in
 nanoseconds (ns). With `--begin`, the curves start at the first frame kept. A
-histidine has one panel. The last point of each curve is the replica's
-protonated fraction.
+histidine has one panel.
 
 ### Convergence
 
