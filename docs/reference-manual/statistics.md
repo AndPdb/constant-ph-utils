@@ -41,7 +41,6 @@ computes it, what it can and cannot tell you, and why.
 | τ<sub>relax</sub> | The relaxation time of a two-state process |
 | n<sub>changes</sub> | The number of changes of state of a two-state process |
 | n<sub>c</sub> | The number of changes of conformation |
-| n<sub>λ</sub> | The number of changes of protonation state in a replica |
 | SE<sub>slow</sub> | The standard error that a slow change of conformation adds |
 | T<sub>obs</sub> | The time over which a two-state process is observed |
 | T<sub>total</sub> | The total time analysed, over replicas and chains (exit rate) |
@@ -167,18 +166,20 @@ have the binomial standard error √(x(1 − x) / N): 0.007 for x = 0.6 and
 error over its three replicas of 0.188, 27 times more. The frames are not independent: a residue that is protonated now
 is very likely still protonated 100 ps (picoseconds) later.
 
-**Errors from inside one replica are lower bounds.** Each replica's memory
-time τ, the integrated autocorrelation time of the site's protonation state
-(see
-[Sampling inside one replica](protonation-states.md#sampling-inside-one-replica)),
-turns its N frames into about N / (2τ) independent samples, and so predicts how
-much its fraction should scatter. The replicas scatter more than that: in the
-bundled system, for the seven residues whose average lies between 0.1 and 0.9,
-the variance of the replica fractions is 1.1 to 4.2 times what their τ
-predicts (median 1.6; the `variance_ratio` column). The usual cause is a
-process slower than τ that each replica samples only a few times, such as a
-change of conformation that makes the residue easier or harder to protonate
-(Shi, Wallace & Shen, 2012, give the theory of such coupled equilibria).
+**Errors from inside one replica are lower bounds.** A replica can predict
+its own error from its memory time τ, the integrated autocorrelation time of
+the site's protonation state, which turns its N frames into about N / (2τ)
+independent samples, or from how often the site changed state (Donnini et al.,
+2011, SI §1.4). Both predict too little: for the seven residues of the bundled
+system whose average lies between 0.1 and 0.9, the replica fractions vary a
+median 1.6 times more, in variance, than τ predicts (the `variance_ratio`
+column) and 13 times more than the changes of state predict. The tool
+therefore reports τ as a diagnostic and the changes of state as counts (see
+[Sampling inside one replica](protonation-states.md#sampling-inside-one-replica)).
+The usual cause is a process slower than τ that each replica samples only a
+few times, such as a change of conformation that makes the residue easier or
+harder to protonate (Shi, Wallace & Shen, 2012, give the theory of such
+coupled equilibria).
 
 Picture a residue that is protonated 75 % of the time in conformation A and
 25 % in conformation B. λ, the coordinate of λ-dynamics that moves between
@@ -200,16 +201,6 @@ with n<sub>c</sub> the number of changes of conformation: 0.125 for
 w = 0.5 and four changes per replica, however often λ flips. Only the spread
 between replicas shows this term, and only if the replicas visit both
 conformations.
-
-**Counts of changes of state are an even poorer guide.** The same two-state
-result, applied to λ itself, gives 2x(1 − x) / √n<sub>λ</sub> from the n<sub>λ</sub>
-changes of state of a replica; Donnini et al. (2011, SI §1.4) derive a
-Bayesian error from the same counts. In the bundled system, written every
-100 ps, the replicas of the same seven residues scatter 4 to 43 times more in
-variance than these counts predict (median 13), and the counts themselves depend on how often λ
-was written (see
-[Sampling inside one replica](protonation-states.md#sampling-inside-one-replica)).
-The tool therefore reports changes of state as counts only.
 
 **Replicas are weighted equally**, whatever their length: each counts once,
 and SE = s / √n is the standard error that matches these weights. The analysis
@@ -461,13 +452,11 @@ in the tool, with the simulated pH as an input, is left to a later version.
 
 - **An error from the changes of state inside one replica**, such as the
   transition counts of Donnini et al. (2011, SI §1.4): far too small on real
-  trajectories (median 13 times in variance in the bundled system), and
-  dependent on how often λ was written (see
-  [Why replicas, and not frames](#why-replicas-and-not-frames)). The counts
-  are reported, as counts.
-- **An error from τ inside one replica** as the uncertainty: a lower bound
-  (median 1.6 times too small in variance in the bundled system), and fragile
-  when a replica spans fewer than about 50 τ. τ is reported as a diagnostic,
+  trajectories (see
+  [Why replicas, and not frames](#why-replicas-and-not-frames)), and
+  dependent on how often λ was written. The counts are reported, as counts.
+- **An error from τ inside one replica** as the uncertainty: a lower bound,
+  and fragile when a replica spans fewer than about 50 τ. τ is reported as a diagnostic,
   and feeds the `slow_modes` check.
 - **A bootstrap over three to five replicas**: its 95 % interval is the range
   of the replica values, which covers the true mean about three times in four

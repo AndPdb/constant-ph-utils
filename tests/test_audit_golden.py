@@ -206,12 +206,13 @@ def test_cutoff_sensitivity_matches_the_reference(golden, oracle):
 def test_uncertainty_numbers_quoted_in_statistics_md(oracle, oracle_sampling):
     """
     The bundled numbers of the uncertainty recipe (statistics.md, "Why
-    replicas, and not frames" and "What the tool does not offer";
-    protonation-states.md, "What the cutoffs count"), recomputed by the
-    reference implementation: the seven residues whose average lies between
-    0.1 and 0.9; how much more their replicas scatter than tau (1.1 to 4.2,
-    median 1.6) and than the counts of changes of state (4 to 43, median 13)
-    predict, in variance; Glu473 pooled over frames (0.647, not 0.613); and
+    replicas, and not frames"; protonation-states.md, "What the cutoffs
+    count"), recomputed by the reference implementation: the seven residues
+    whose average lies between 0.1 and 0.9; how much more their replicas
+    scatter than tau and than the counts of changes of state predict, in
+    variance (the docs quote the medians, 1.6 and 13; the ranges, 1.1 to 4.2
+    and 4 to 43, are checked too); Glu473 pooled over frames (0.647, not
+    0.613); and
     the unassigned share of the acids titrating near pH 6 (12-21 %).
     """
     titrating = {key: site for key, site in oracle.items() if 0.1 < site["mean"] < 0.9}
