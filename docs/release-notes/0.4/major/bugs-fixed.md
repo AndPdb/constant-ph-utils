@@ -23,12 +23,13 @@ whose names did not collide are unaffected.
 
 ## Grids of one row no longer squash their panels
 
-The λ histograms, running averages and convergence plots are grids of 3 × 2
-inch panels. In 0.3 the title, and the caption of the convergence grid, took
-their room from the panels, and matplotlib made room for the title a second
-time: a grid of one row (five residues or fewer with the default five
-columns) drew panels a few tenths of an inch high, hard to read. The title is
-now added on top of the panels, so every grid figure is 0.4 inch taller (0.65
-inch with a caption), and a one-row grid keeps panels of full height. Only the
-layout changes.
+The λ histograms (λ is the coordinate of λ-dynamics, which moves between 0, the
+protonated state, and 1, the deprotonated state), running averages and
+convergence plots are grids of 3 × 2 inch panels. In 0.3 the title, and the
+caption of the convergence grid, took their room from the panels, and
+matplotlib, the plotting library, made room for the title a second time: a grid
+of one row (five residues or fewer with the default five columns) drew panels a
+few tenths of an inch high, hard to read. The title is now added on top of the
+panels, so every grid figure is 0.4 inch taller (0.65 inch with a caption), and
+a one-row grid keeps panels of full height. Only the layout changes.
 

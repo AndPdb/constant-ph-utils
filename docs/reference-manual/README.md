@@ -1,16 +1,22 @@
 # Reference manual
 
 How constant-ph-utils turns λ trajectories into protonated fractions and their
-uncertainties.
+uncertainties. λ is the coordinate of λ-dynamics, the method of the
+constant-pH simulations analysed here, which moves between 0 (the protonated
+state) and 1 (the deprotonated state) for a single-site residue; a histidine
+has one λ per state. pH is the acidity of the solution (−log<sub>10</sub> of
+the proton activity), and the pKa of a site is the pH at which it is half
+protonated.
 
 | Page | Contents |
 |---|---|
 | [Protonation states](protonation-states.md) | How each frame is classified, for single-site residues and histidines; which histidine tautomer is which; what the cutoffs count and how sensitive the fractions are to them; the protonated fraction of a replica and its running fraction; how a site is sampled inside one replica. |
-| [Statistics over replicas](statistics.md) | How to compute the uncertainty of a constant-pH run, in short; mean, standard error, degrees of freedom and 95 % interval over replicas; why replicas and not frames; how many replicas; chains of a homomer; the chain-difference test; the sampling checks; the convergence curves; discarding the start of each replica; the errors that replicas cannot show; from a fraction to a pKa; what the tool does not offer. |
+| [Statistics over replicas](statistics.md) | How to compute the uncertainty of a constant-pH run, in short; mean, standard error, degrees of freedom and 95 % confidence interval over replicas; why replicas and not frames; how many replicas; chains of a homomer; the chain-difference test; the sampling checks; the convergence curves; discarding the start of each replica; the errors that replicas cannot show; from a fraction to a pKa; what the tool does not offer. |
 
 ## References
 
-The analysis follows the constant-pH implementation papers of GROMACS:
+The analysis follows the constant-pH implementation papers of the
+molecular-dynamics program GROMACS:
 
 1. N. Aho, P. Buslaev, A. Jansen, P. Bauer, G. Groenhof and B. Hess,
    "Scalable Constant pH Molecular Dynamics in GROMACS",
@@ -21,8 +27,9 @@ The analysis follows the constant-pH implementation papers of GROMACS:
    *J. Chem. Theory Comput.* **18**, 6134–6147 (2022),
    [doi:10.1021/acs.jctc.2c00517](https://doi.org/10.1021/acs.jctc.2c00517).
 
-Student's t distribution, for the 95 % intervals and the chain-difference
-test, and the χ² quantile of the `slow_modes` check are computed by SciPy:
+Student's t distribution, for the 95 % confidence intervals and the
+chain-difference test, and the quantile of the chi-squared (χ²) distribution
+for the `slow_modes` check are computed by the SciPy library:
 
 3. P. Virtanen, R. Gommers, T. E. Oliphant et al.,
    "SciPy 1.0: fundamental algorithms for scientific computing in Python",
@@ -78,7 +85,8 @@ and draws on the λ-dynamics literature for what it can and cannot show:
     *J. Chem. Inf. Model.* **58**, 1372–1383 (2018),
     [doi:10.1021/acs.jcim.8b00227](https://doi.org/10.1021/acs.jcim.8b00227).
 
-The statistical inefficiency 2τ is that of Chodera (2016), reference 4.
+The statistical inefficiency 2τ, with τ the integrated autocorrelation time of
+a site's protonation state, is that of Chodera (2016), reference 4.
 
 The sampling checks of each residue over replicas follow:
 
@@ -115,8 +123,8 @@ The sensitivity of the fractions to the cutoffs is discussed in:
     *J. Chem. Theory Comput.* **22**, 8966–8975 (2026),
     [doi:10.1021/acs.jctc.6c00953](https://doi.org/10.1021/acs.jctc.6c00953).
 
-The coverage factor of the 95 % intervals, and the convergence plots that show
-each replica, follow:
+The coverage factor of the 95 % confidence intervals, and the convergence
+plots that show each replica, follow:
 
 18. A. Grossfield, P. N. Patrone, D. R. Roe, A. J. Schultz, D. W. Siderius and
     D. M. Zuckerman,
@@ -154,7 +162,7 @@ draws on:
 The equal weights of the replicas follow reference 23 and the `get_s.py`
 script in the Supporting Information of Buslaev et al. (2022), reference 2.
 The double-well and pH potentials of λ-dynamics (Supporting Information of
-Aho et al., 2022, eqs S1 and S7, Table S1) set what the cutoffs count.
+Aho et al., 2022, equations S1 and S7, Table S1) set what the cutoffs count.
 
 The histidine tautomers are paired with their reference pKa values after:
 
@@ -165,7 +173,8 @@ The histidine tautomers are paired with their reference pKa values after:
     *Biochim. Biophys. Acta* **742**, 576–585 (1983),
     [doi:10.1016/0167-4838(83)90276-5](https://doi.org/10.1016/0167-4838(83)90276-5).
 
-and the inverted pairing of phbuilder 1.5's Amber parameters is reported as
+and the inverted pairing in the Amber force-field parameters of phbuilder 1.5,
+the program that prepares constant-pH simulations for GROMACS, is reported as
 [phbuilder issue #51](https://gitlab.com/gromacs-constantph/phbuilder/-/work_items/51).
 
 The [test suite](../../tests/README.md) checks every number the tool writes

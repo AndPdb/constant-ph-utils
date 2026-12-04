@@ -6,28 +6,35 @@
 
 ## 95 % intervals are clipped to [0, 1]
 
-`ci95_low` and `ci95_high` in `protonation_fractions.csv` are now clipped to
+`ci95_low` and `ci95_high`, the ends of the 95 % confidence interval in
+`protonation_fractions.csv`, are now clipped to
 [0, 1], the range of a fraction, and a new column `ci95_clipped` says where
 clipping changed them. The true fraction lies in [0, 1], so the clipped
 interval keeps its 95 % coverage; only impossible values are removed. With
 three replicas many intervals reached outside [0, 1]: 30 of the 77 residues of
-the bundled system, for example Glu473's [−0.20, 1.42], now [0, 1]. The raw
-interval can be rebuilt as `proton_avg` ± t(0.975, n − 1) · `proton_se`. The NPZ
-files of `--npz-output` gain `ci95_low`, `ci95_high` and `ci95_clipped`, and
-the `Statistics:` line of the run says that intervals are clipped. Every
-other number is unchanged.
+the bundled system, for example glutamate Glu473's [−0.20, 1.42], now [0, 1].
+The raw interval can be rebuilt as
+`proton_avg` ± t(0.975, n − 1) · `proton_se`, where n is the number of replicas
+with a defined fraction (`n_replicas`) and t(0.975, n − 1) the 97.5th
+percentile of Student's t distribution with n − 1 degrees of freedom. The NPZ
+files (`.npz`, the archives of arrays of the numerical library
+NumPy) of `--npz-output` gain `ci95_low`, `ci95_high` and `ci95_clipped`, and
+the `Statistics:` line of the run says that intervals are clipped. Every other
+number is unchanged.
 
 ## The degrees-of-freedom column is now `dof`
 
 The column `df` of `protonation_fractions.csv` is renamed `dof`, so that it is
-not mistaken for a pandas DataFrame (`df` by convention) in scripts that read
-the table. Its values are unchanged: the degrees of freedom of the standard
-error, n − 1. Scripts that read `df` must read `dof`.
+not mistaken for a pandas DataFrame (a table of the pandas data library, `df`
+by convention) in scripts that read the table. Its values are unchanged: the
+degrees of freedom of the standard error, n − 1. Scripts that read `df` must
+read `dof`.
 
 ## Clearer names in the output files
 
 Names that could be misread are renamed. Scripts that read the outputs must use
-the new names; the values are unchanged.
+the new names; the values are unchanged. In the file names, `{MD}` is a
+replica's name and `{prefix}` joins the names of all replicas.
 
 | Before 0.4 | From 0.4 | Why |
 |---|---|---|
@@ -40,7 +47,7 @@ the new names; the values are unchanged.
 | `{MD}_protonation_timeseries.csv`, `{MD}_timeseries.png` | `{MD}_protonation_running_avg.csv`, `{MD}_running_avg.png` | they show the running average of the protonated fraction, not a series of states |
 | NPZ keys `res_prot_avg`, `res_prot_se`, `n` | `res_proton_avg`, `res_proton_se`, `n_replicas` | as above |
 | NPZ folder `npz_protfrac/` | `npz_proton_fraction/` | as above |
-| `{prefix}_protonfraction….png` (bar charts) | `{prefix}_protonation_fraction….png` | the words of the CSV and NPZ files |
+| `{prefix}_protonfraction….png` (bar charts) | `{prefix}_protonation_fraction….png` | the words of the CSV (comma-separated values) and NPZ files |
 
 The progress line "Plotting protonation time series" now reads "Plotting
 protonation running averages". The help of `--run-type` and `--plot-type`
@@ -49,26 +56,28 @@ explains that the two options are independent, although both take `Debug` or
 
 ## Figures and messages use the words of the tables
 
-The y axis of the bar charts and of the `Res_{N}.png` plots now reads
-"Protonated fraction" (it read "Protonation Fraction" and "Protonation
-fraction"), the quantity of the `proton_*` columns. The captions, legends and
-run messages say "average" where they said "mean", as the `proton_avg`
-column does: "average ± SE over replicas", "average over full runs", "running
+The y axis of the bar charts and of the `Res_{N}.png` plots (one for each
+residue number N of `--res-ids`) now reads "Protonated fraction" (it read
+"Protonation Fraction" and "Protonation fraction"), the quantity of the
+`proton_*` columns. The captions, legends and run messages say "average"
+where they said "mean", as the `proton_avg` column does: "average ± SE over
+replicas" (SE: the standard error), "average over full runs", "running
 average". With a single replica the `Statistics:` line says "over the 1
 replica", not "1 replicas". The numbers are unchanged; only the text of the
 bar-chart, convergence and `Res_{N}` figures differs from 0.3.
 
 ## `--begin` discards the start of each replica
 
-The new option `--begin T` discards the first T ns of every replica (see
-[New and improved features](features.md)). The run prints how many frames of
-each replica were discarded, and warns when more than half of a replica is.
-Times and frame numbers in the outputs stay those of the XVG files: the
-`frame` column of the running-average CSV files is the row of the XVG files,
-and that of the convergence tables the row of the shortest replica, both
-counted from 0 before discarding; the convergence curves and their `time_ps`
-start at T, the time elapsed since the start of the replicas. The note on
-replicas of different lengths gives the lengths analysed.
+The new option `--begin T` discards the first T ns (nanoseconds) of every
+replica (see [New and improved features](features.md)). The run prints how many
+frames of each replica were discarded, and warns when more than half of a
+replica is. Times and frame numbers in the outputs stay those of the XVG files
+(XVG is the text format of the plot files that the molecular-dynamics program
+GROMACS writes): the `frame` column of the running-average CSV files is the row
+of the XVG files, and that of the convergence tables the row of the shortest
+replica, both counted from 0 before discarding; the convergence curves and
+their `time_ps` start at T, the time elapsed since the start of the replicas.
+The note on replicas of different lengths gives the lengths analysed.
 
 The convergence curves now count the elapsed time from each replica's first
 frame read, and leave a replica out at the times before its first frame. Without
@@ -77,12 +86,13 @@ frame read, and leave a replica out at the times before its first frame. Without
 ## No interval for a residue that never changed state
 
 When no replica of a residue changed state, its fraction is 0 or 1 in each
-replica and the standard error is often 0: this means that no change was
-seen, not that the fraction is known precisely. The 95 % interval of such a
-residue is now left empty in `protonation_fractions.csv` (`ci95_low`,
-`ci95_high` and `ci95_clipped`) and NaN in the NPZ files, instead of the
-point [x̄, x̄]; its average and standard error are unchanged. This is the case
-for 38 of the 77 residues of the bundled system. See
+replica and the standard error is often 0: this means that no change was seen,
+not that the fraction is known precisely. The 95 % interval of such a residue
+is now left empty in `protonation_fractions.csv` (`ci95_low`, `ci95_high` and
+`ci95_clipped`) and NaN ("not a number", an undefined value) in the NPZ files,
+instead of the point [x̄, x̄], where x̄ is the average protonated fraction over
+replicas; its average and standard error are unchanged. This is the case for 38
+of the 77 residues of the bundled system. See
 [Statistics](../../../reference-manual/statistics.md#mean-standard-error-and-95--interval).
 
 ## Sampling columns and messages

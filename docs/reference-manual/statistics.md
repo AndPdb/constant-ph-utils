@@ -2,23 +2,83 @@
 
 Frames of one trajectory are correlated, so they are not independent samples
 of a residue's protonation. Independent replicas are: the uncertainty of a
-protonated fraction is the standard error of its average over replicas, as
-reported by Aho et al. (2022) and Aho (2026) (see the
+protonated fraction is the standard error (SE) of its average over replicas,
+as reported by Aho et al. (2022) and Aho (2026) (see the
 [references](README.md#references)). This page explains how constant-ph-utils
 computes it, what it can and cannot tell you, and why.
+
+## Symbols and abbreviations
+
+| Symbol or abbreviation | Meaning |
+|---|---|
+| *r*, *c* | The index of a replica and of a chain; a replica is an independent simulation of the same system |
+| x<sub>r</sub> | The protonated fraction of a residue in replica *r* |
+| x<sub>rc</sub> | The protonated fraction of a residue in replica *r* and chain *c* (with `--chains`) |
+| x | A protonated fraction in general |
+| f<sub>r</sub> | A replica's fraction, the same as x<sub>r</sub> |
+| *n* | The number of replicas with a defined fraction |
+| Σ<sub>r</sub> | The sum over replicas |
+| x̄ | The average of the x<sub>r</sub> over replicas |
+| s, s² | The standard deviation of the x<sub>r</sub> (n − 1 in the denominator), and its square, the variance |
+| SE | Standard error of the average over replicas, s / √n |
+| SD | Standard deviation |
+| 95 % interval | 95 % confidence interval: an interval built so that it contains the true average 95 % of the time |
+| t(0.975, n − 1), t | The 97.5th percentile of Student's t distribution with n − 1 degrees of freedom, so that x̄ ± t · SE is a 95 % interval |
+| *k* | A coverage factor, the number of standard errors on each side of an interval |
+| χ²<sub>0.95</sub>(n − 1) | The 95th percentile of the chi-squared (χ²) distribution with n − 1 degrees of freedom |
+| ρ | The true value of `variance_ratio` (the variance of the replica fractions divided by the variance that their τ predicts) |
+| d<sub>r</sub>, d̄ | The difference of a chain from the mean of the other chains in replica *r*, and its average over replicas |
+| *c*′ | Any chain other than *c* |
+| *m* | The number of replicas where d<sub>r</sub> is defined |
+| s<sub>d</sub>, SE(d) | The standard deviation of the d<sub>r</sub>, and the standard error of d̄, s<sub>d</sub> / √m |
+| X | In column names such as `{X}_avg`: the name of a chain |
+| λ (lambda) | The λ coordinate of λ-dynamics, which moves between 0 (the protonated state) and 1 (the deprotonated state) for a single-site residue; a histidine has one λ per state |
+| N | A number of frames |
+| τ | The integrated autocorrelation time ("memory time") of a site's protonation state in one replica |
+| N<sub>eff,r</sub> | The effective number of independent samples of replica *r*, N / (2τ) |
+| w | The share of time spent in conformation A (for a two-state process, in one of its two states) |
+| f<sub>A</sub>, f<sub>B</sub> | The protonated fraction in conformations A and B |
+| τ<sub>relax</sub> | The relaxation time of a two-state process |
+| n<sub>changes</sub> | The number of changes of state of a two-state process |
+| n<sub>c</sub> | The number of changes of conformation |
+| n<sub>λ</sub> | The number of changes of protonation state in a replica |
+| SE<sub>slow</sub> | The standard error that a slow change of conformation adds |
+| T<sub>obs</sub> | The time over which a two-state process is observed |
+| T<sub>total</sub> | The total time analysed, over replicas and chains (exit rate) |
+| T | In `--begin T`: the time (in ns) discarded at the start of each replica |
+| *t*<sub>init</sub> | The time that a site needs to leave the starting configuration (Zuckerman, 2011) |
+| pH | The acidity of the solution (−log<sub>10</sub> of the proton activity) |
+| pKa | The pH at which a site is half protonated (−log<sub>10</sub> of its acid dissociation constant) |
+| pK | The unit of pKa values; one pK is a factor of 10 in the acid dissociation constant |
+| Asp, Glu | Aspartate, glutamate; Glu473 is the glutamate with residue number 473 |
+| MD1, MD2, MD3 | The three replicas of the bundled system, named after their folders |
+| ns, ps | Nanoseconds, picoseconds |
+| CSV | Comma-separated values (a text table) |
+| XVG | The text format of the plot files that GROMACS writes (`.xvg`, the format of the Grace plotting program) |
+| GROMACS | The molecular-dynamics program that runs the constant-pH simulations |
+| SciPy | A library of scientific functions for Python |
+| CHARMM36, Amber, OPLS-AA/M | Force fields, the parameter sets of a simulation |
+| phbuilder | The program that prepares constant-pH simulations for GROMACS (1.5 is its version) |
+| NIST/SEMATECH e-Handbook | The e-Handbook of Statistical Methods of the US National Institute of Standards and Technology (NIST) and SEMATECH, a consortium of semiconductor manufacturers |
+| SI | Supporting Information (of a paper) |
+| §, eq, Table | Section, equation and table of the cited paper |
+| et al. | And co-authors |
 
 ## In short
 
 1. **Run independent replicas** at the pH of interest: at least three, more
-   when a conclusion rests on a residue near its pKa (see
+   when a conclusion rests on a residue near its pKa, the pH at which it is
+   half protonated (see
    [How many replicas](#how-many-replicas)). Prepare each one as a
    simulation of its own, so that the replicas are independent samples.
 2. **Look at the running fractions** of each replica (the convergence plots)
    and discard a start that drifts with `--begin` (see
    [Discarding the start](#discarding-the-start)).
 3. **Take each replica's fraction and average the replicas, weighted
-   equally**: the standard error is s / √n over the n replicas.
-4. **Report the 95 % interval from Student's t**, clipped to [0, 1], not
+   equally**: the standard error is s / √n, with s the standard deviation of
+   the fractions of the n replicas.
+4. **Report the 95 % confidence interval from Student's t distribution**,
+   clipped to [0, 1], not
    ± 1 standard error: with three replicas, ± 1 SE covers the true value only
    58 % of the time.
 5. **Read the sampling checks** before trusting an interval: a residue that
@@ -35,12 +95,14 @@ For each residue, let x<sub>r</sub> be its protonated fraction in replica *r*
 (see [Protonation states](protonation-states.md)). Replicas where x<sub>r</sub>
 is undefined are left out, and *n* is the number of replicas left. Then
 
-- mean: x̄ = (1/n) Σ<sub>r</sub> x<sub>r</sub>;
+- mean: x̄ = (1/n) Σ<sub>r</sub> x<sub>r</sub>, with Σ<sub>r</sub> the sum
+  over replicas;
 - standard error: SE = s / √n, with s the standard deviation of the
   x<sub>r</sub> computed with n − 1 in the denominator;
 - degrees of freedom: n − 1;
-- 95 % confidence interval: x̄ ± t(0.975, n − 1) · SE, with t the quantile of
-  Student's t distribution, computed by SciPy (Virtanen et al., 2020).
+- 95 % confidence interval: x̄ ± t(0.975, n − 1) · SE, with t(0.975, n − 1)
+  the 97.5th percentile of Student's t distribution with n − 1 degrees of
+  freedom, computed by the SciPy library (Virtanen et al., 2020).
 
 With few replicas, t is much larger than the 1.96 of the normal
 distribution:
@@ -49,8 +111,9 @@ distribution:
 |---|---|---|---|---|---|---|
 | t(0.975, n − 1) | 12.71 | 4.30 | 3.18 | 2.78 | 2.26 | 2.05 |
 
-This is the coverage factor that Grossfield et al. (2019, §7.2 and §7.5)
-prescribe for a 95 % interval; their Table 1 starts at n = 6 (k = 2.57), and
+This is the coverage factor *k*, the number of standard errors on each side of
+the interval, that Grossfield et al. (2019, §7.2 and §7.5) prescribe for a
+95 % interval; their Table 1 starts at n = 6 (k = 2.57), and
 the same rule gives 4.30 at n = 3. The usual error bars cover the true average
 much less often than their look suggests. For replica values drawn from a
 normal distribution, the chance that each interval contains the true average
@@ -66,18 +129,19 @@ is:
 (the probability that Student's t with n − 1 degrees of freedom lies within
 ± k, with k = 1, √n, 1.96 and t(0.975, n − 1)). The bar charts therefore
 draw the 95 % interval (`--fraction-error-bars ci95`, the default);
-`--fraction-error-bars se` draws ± 1 SE, the bars of 0.3.
+`--fraction-error-bars se` draws ± 1 SE, the bars of version 0.3.
 
 **The interval is clipped to [0, 1]**, the range of a fraction. With few
 replicas x̄ ± t · SE often reaches below 0 or above 1: with three replicas
-0.948, 0.296 and 0.594 (Glu473 of the bundled system) it is [−0.20, 1.42].
+0.948, 0.296 and 0.594 (Glu473, a glutamate of the bundled system) it is
+[−0.20, 1.42].
 Values outside [0, 1] are impossible, and cutting them off cannot exclude the
 true fraction, which lies in [0, 1]: if it is inside the raw interval, it is
 inside the clipped one. So the clipped interval keeps the 95 % coverage and
 only drops impossible values. A clipped [0, 1] says plainly that the replicas
 do not pin the fraction down. The tables flag every clipped interval
 (`ci95_clipped`), and the raw one can be rebuilt as `proton_avg` ±
-t(0.975, n − 1) · `proton_se`.
+t(0.975, n − 1) · `proton_se` (the columns of x̄ and SE).
 
 **The interval is not estimable for a residue that never changed state** in
 any replica. Its fraction is then 0 or 1 in each replica, and three replicas
@@ -103,11 +167,12 @@ If the frames of a replica were independent, a fraction x from N frames would
 have the binomial standard error √(x(1 − x) / N): 0.007 for x = 0.6 and
 5000 frames. Glu473 (x̄ = 0.61, about 5000 frames per replica) has a standard
 error over its three replicas of 0.188, 27 times more. The frames are not independent: a residue that is protonated now
-is very likely still protonated 100 ps later.
+is very likely still protonated 100 ps (picoseconds) later.
 
 **Errors from inside one replica are lower bounds.** Each replica's memory
-time τ (see
-[Sampling inside one replica](protonation-states.md#sampling-inside-one-replica))
+time τ, the integrated autocorrelation time of the site's protonation state
+(see
+[Sampling inside one replica](protonation-states.md#sampling-inside-one-replica)),
 turns its N frames into about N / (2τ) independent samples, and so predicts how
 much its fraction should scatter. The replicas scatter more than that: in the
 bundled system, for the seven residues whose average lies between 0.1 and 0.9,
@@ -118,15 +183,18 @@ change of conformation that makes the residue easier or harder to protonate
 (Shi, Wallace & Shen, 2012, give the theory of such coupled equilibria).
 
 Picture a residue that is protonated 75 % of the time in conformation A and
-25 % in conformation B. λ flips quickly in both, so τ is short and each
-replica looks well sampled. But the fraction is x = w f<sub>A</sub> +
-(1 − w) f<sub>B</sub>, with w the share of time spent in A, and w is set by
-the rare changes of conformation. An ideal two-state process that changes
-state n times gives a fraction with a standard error of about
-2w(1 − w) / √n (with relaxation time τ<sub>r</sub>, its variance is
-2τ<sub>r</sub>w(1 − w) / T over a time T, in which it changes state about
-n = 2T w(1 − w) / τ<sub>r</sub> times). Applied to the conformations, this
-adds
+25 % in conformation B. λ, the coordinate of λ-dynamics that moves between
+0 (protonated) and 1 (deprotonated), flips quickly in both, so τ is short and
+each replica looks well sampled. But the fraction is x = w f<sub>A</sub> +
+(1 − w) f<sub>B</sub>, with f<sub>A</sub> and f<sub>B</sub> the fractions in
+A and B and w the share of time spent in A; w is set by the rare changes of
+conformation. An ideal two-state process that spends a share w of its time
+in one state and changes state n<sub>changes</sub> times gives w a standard
+error of about 2w(1 − w) / √n<sub>changes</sub> (with relaxation time
+τ<sub>relax</sub>, its variance is 2τ<sub>relax</sub>w(1 − w) / T<sub>obs</sub> over a time
+T<sub>obs</sub>, in which it changes state about
+n<sub>changes</sub> = 2T<sub>obs</sub> w(1 − w) / τ<sub>relax</sub> times). Applied to the
+conformations, this adds
 
   SE<sub>slow</sub> ≈ |f<sub>A</sub> − f<sub>B</sub>| · 2w(1 − w) / √n<sub>c</sub>,
 
@@ -147,11 +215,13 @@ The tool therefore reports changes of state as counts only.
 
 **Replicas are weighted equally**, whatever their length: each counts once,
 and SE = s / √n is the standard error that matches these weights. The analysis
-scripts of the GROMACS constant-pH tutorial (`analyze_titration.py`) and of
+scripts of the constant-pH tutorial of the molecular-dynamics program GROMACS
+(`analyze_titration.py`) and of
 Buslaev et al. (2022, `get_s.py` in their Supporting Information) also average
 the fractions of the replicas. Pooling the frames of all replicas instead
 would weight each replica by its length: for Glu473 it gives 0.647 instead of
-0.613, because the longest replica, MD1, is mostly protonated. When the
+0.613, because the longest replica, MD1 (named after its folder), is mostly
+protonated. When the
 replicas differ in length the run prints a note; check in the convergence
 plots that the shorter replicas have converged.
 
@@ -187,17 +257,19 @@ bias; if they are correlated, counting each chain as a sample would give a
 standard error that is too small.
 
 Each chain's own mean and standard error over replicas are computed in the
-same way from x<sub>rc</sub>, and reported as `{X}_avg` and `{X}_se`; the
+same way from x<sub>rc</sub>, and reported as `{X}_avg` and `{X}_se` for
+chain X; the
 per-chain bar charts draw each chain's own 95 % interval.
 
 ### Chain-difference test
 
 A chain *c* is compared with the mean of the other chains in each replica:
 
-  d<sub>r</sub> = x<sub>rc</sub> − mean<sub>c′ ≠ c</sub> x<sub>rc′</sub>.
+  d<sub>r</sub> = x<sub>rc</sub> − mean<sub>c′ ≠ c</sub> x<sub>rc′</sub>,
 
-Over the *m* replicas where d<sub>r</sub> is defined, with mean d̄ and standard
-error SE(d) = s<sub>d</sub> / √m, chain *c* is flagged when both
+with *c*′ running over the other chains. Over the *m* replicas where
+d<sub>r</sub> is defined, with mean d̄, standard deviation s<sub>d</sub> and
+standard error SE(d) = s<sub>d</sub> / √m, chain *c* is flagged when both
 
 - |d̄| > t(0.975, m − 1) · SE(d), a paired t test at 95 %, and
 - |d̄| > 0.1, so that differences too small to matter are not flagged.
@@ -233,10 +305,11 @@ problems.
 | `high_unassigned` | More than 30 % of a replica's frames unassigned (`--unassigned-max`) | The site spends much time between its states. |
 
 **Exit rate.** For a residue that never changed state, the data still bound
-how often it could leave its state: with no exit in a total time T analysed
-(over replicas and chains), the rate is below −ln(0.05) / T ≈ 3 / T at 95 %,
-the "rule of three" (Hanley & Lippman-Hand, 1983). For the bundled system, T
-is 1480 ns: fewer than one exit per 490 ns.
+how often it could leave its state: with no exit in a total time
+T<sub>total</sub> analysed (over replicas and chains), the rate is below
+−ln(0.05) / T<sub>total</sub> ≈ 3 / T<sub>total</sub> at 95 %, the "rule of
+three" (Hanley & Lippman-Hand, 1983). For the bundled system, T<sub>total</sub>
+is 1480 ns (nanoseconds): fewer than one exit per 490 ns.
 
 **Effective samples over replicas.** A fraction is the average of a 0/1
 state, so N independent frames would give it a variance x̄(1 − x̄) / N.
@@ -256,8 +329,9 @@ not a verdict. It is undefined when the replicas agree exactly.
 
 **Slow modes.** Each replica's τ predicts how much its fraction should
 scatter: f<sub>r</sub>(1 − f<sub>r</sub>) / N<sub>eff,r</sub>, with
-N<sub>eff,r</sub> from τ. `variance_ratio` divides the observed variance s²
-of the replica fractions by the average of these predictions: about 1 when
+f<sub>r</sub> the fraction of replica *r* (x<sub>r</sub> above) and
+N<sub>eff,r</sub> = N / (2τ) its number of independent samples from τ.
+`variance_ratio` divides the observed variance s² of the replica fractions by the average of these predictions: about 1 when
 the replicas agree as well as their τ says, larger when something slower
 than τ separates them, such as a conformational change that each replica
 samples differently (see [Why replicas, and not frames](#why-replicas-and-not-frames)).
@@ -296,16 +370,18 @@ the simulations stopped earlier:
 
 1. each replica's running protonated fraction (with `--chains`, the mean of
    its chains' running fractions) is taken against the time elapsed since the
-   replica's first frame; with `--begin T` the running fraction starts at the
-   first frame kept, and the time still counts from the replica's first
-   frame, so the curves start at T;
+   replica's first frame; with `--begin T`, which drops the first T ns of
+   each replica (see [Discarding the start](#discarding-the-start)), the
+   running fraction starts at the first frame kept, and the time still
+   counts from the replica's first frame, so the curves start at T;
 2. the curves are compared at the elapsed times of the shortest replica: each
    replica contributes its value at its last frame at or before each time
    (none before its first frame kept), so replicas written at different
    spacing are aligned;
 3. at each time, the mean and standard error are computed over the replicas
-   whose running fraction is defined, *n* of them (the `n_replicas` column of the CSV
-   file), with the standard error undefined where n < 2.
+   whose running fraction is defined, *n* of them (the `n_replicas` column of
+   the CSV, comma-separated values, file), with the standard error undefined
+   where n < 2.
 
 The convergence plots draw each replica's running fraction under the average,
 and the convergence table gives it, one column per replica: with three
@@ -314,7 +390,7 @@ and the replicas themselves show which one, if any, stands apart. Grossfield
 et al. (2019) advise that "especially for a small number of independent
 measurements (n < 10), authors should consider plotting all of the points
 instead of an average with error bars". `--convergence-spread se` draws the
-band of 0.3 instead.
+band of version 0.3 instead.
 
 The dashed line is the average over the full runs, the value of the bar chart.
 When the replicas have the same length, the curve ends on it; otherwise the
@@ -338,7 +414,8 @@ with that start and 1 without it.
 The usual remedy is to discard an initial part of each trajectory (Chodera,
 2016). `--begin T` drops the frames of the first T ns of every replica,
 counted from its first frame, and every figure, table and statistic uses the
-rest. Times and frame numbers stay those of the XVG files. Discarding has a
+rest. Times and frame numbers stay those of the XVG files, the text files that
+GROMACS writes. Discarding has a
 cost: a longer T removes more of the drift but leaves fewer frames, so the
 fractions get noisier, and when a run is too short to reach equilibrium no
 choice of T removes the bias completely (Chodera, 2016).

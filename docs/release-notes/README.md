@@ -2,12 +2,13 @@
 
 These release notes record the changes made in every major and patch release
 of constant-ph-utils. Major releases change functionality, outputs or the
-Python API; patch releases only fix issues found in the corresponding major
-release. While the version starts with 0, every 0.N release is a major release
-(0.2, 0.3, …) and its patch releases are 0.N.1, 0.N.2, …
+Python application programming interface (API); patch releases only fix issues
+found in the corresponding major release. While the version starts with 0,
+every 0.N release is a major release (0.2, 0.3, …) and its patch releases are
+0.N.1, 0.N.2, …
 
 Entries that cite a finding (F28, C03, …) refer to the code review of December
-2026. The test that pins each finding carries its ID: see
+2026. The test that pins each finding carries its identifier (ID): see
 [tests/README.md](../../tests/README.md#known-bugs).
 
 ## constant-ph-utils 0.4 series
@@ -104,10 +105,10 @@ the order of the table.
 - **Compare with the previous release.** A bug introduced and fixed between two
   releases gets no entry. When a later commit changes the same behaviour again,
   edit the existing entry instead of adding a second one.
-- **Patch releases** get one page each, `0.N/0.N.M.md`: the release date, then
-  the fixes grouped under "Fixes where results could be incorrect", "Fixes for
-  the command line and the plots", "Fixes that affect portability" and
-  "Miscellaneous".
+- **Patch releases** get one page each, `0.N/0.N.M.md`, where M is the patch
+  number: the release date, then the fixes grouped under "Fixes where results
+  could be incorrect", "Fixes for the command line and the plots", "Fixes that
+  affect portability" and "Miscellaneous".
 - **At release time**, replace the "has not been released yet" sentence of
   `highlights.md` with the release date, and add the same date as
   `date-released` in `CITATION.cff`. The version number (`__version__` in

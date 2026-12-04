@@ -6,10 +6,13 @@
 
 ## Panel titles name the chain and the histidine state
 
-With `--plot-type Publication`, a residue is prefixed by its chain (`A:E20`)
-when a figure holds residues of several chains, and the λ histograms of a
-histidine are titled by state (`H30 state 1`, `state 2`, `state 3`; state 1 is
-the doubly protonated form). With `--plot-type Debug`, the single time-series
+With `--plot-type Publication`, a residue is prefixed by its chain (`A:E20`,
+the glutamate E20 of chain A) when a figure holds residues of several chains,
+and the λ histograms of a histidine are titled by state (`H30 state 1`,
+`state 2`, `state 3`; state 1 is the doubly protonated form). λ is the
+coordinate of λ-dynamics, which moves between 0 (the protonated state) and 1
+(the deprotonated state) for a single-site residue; a histidine has one λ per
+state. With `--plot-type Debug`, the single time-series
 or convergence panel of a histidine is titled with its coordinate range
 (`coord_11-13-lambda_11`).
 
@@ -18,12 +21,13 @@ or convergence panel of a histidine is titled with its coordinate range
 In the fraction bar charts and the convergence plots, a residue is labelled
 with its chains (`A:E20`, `B:E20`) when the results hold residues of several
 chains that are not pooled, or (`B:E70`) when a residue is missing from some
-of the chains pooled with `--chains`. The NPZ files of such residues get the
+of the chains pooled with `--chains`. The NPZ files (`.npz`, the
+archives of arrays of the numerical library numpy) of such residues get the
 same prefix, so that none overwrites another. With `--chains`, chains of the
 table that are not listed also get their own λ-histogram and time-series
 figures.
 
-Finding C01
+Finding C01 of the code review of December 2026
 
 ## `--res-ids` is checked before the data is loaded
 
@@ -45,12 +49,13 @@ Finding F27
 
 With `--chains`, the dots on the bars showed every replica and chain; they now
 show one value per replica, the values the error bar is computed from. Each
-chain's values are in the CSV files.
+chain's values are in the CSV (comma-separated values) files.
 
 ## Labelled time axes
 
-Time-series and convergence panels carry a "Time (ns)" label under the lowest
-panel of each column, and their ticks are chosen from the data.
+Time-series and convergence panels carry a "Time (ns)" label, time in
+nanoseconds, under the lowest panel of each column, and their ticks are chosen
+from the data.
 
 ## Grids have as many rows as their panels need
 

@@ -1,8 +1,15 @@
 # Output files
 
 A run writes its figures to `--dir-plot`, the numbers behind them to
-`--csv-output` if given, and each residue's statistics to NPZ files with
-`--npz-output`. Every folder is created if missing.
+`--csv-output` if given, as CSV files (comma-separated values, a text table),
+and each residue's statistics to NPZ files (NumPy's archives of
+arrays) with `--npz-output`. Every folder is created if missing.
+
+The results come from the λ coordinates of each replica (an independent
+simulation of the same system), read from its XVG files, the text format of the
+plot files that GROMACS, the molecular-dynamics program, writes. λ moves
+between 0 (the protonated state) and 1 (the deprotonated state) of a titratable
+residue; a histidine has one λ per state.
 
 ## Replica names
 
@@ -31,7 +38,7 @@ Publication run stops before loading and asks you to rename the folder. For
 the same reason a chain called `proton` cannot be pooled with `--chains`.
 
 Below, `{MD}` is a replica's name and `{prefix}` joins the names of all
-replicas, e.g. `MD1-MD2-MD3`.
+replicas, for example `MD1-MD2-MD3`.
 
 ## Figures
 
@@ -54,8 +61,10 @@ figure holds every chain.
 With `--plot-type Publication`, and always in the fraction charts and the
 single-residue plots, residues are labelled by one-letter code and number
 (`E75`; `Glu75` with `--no-single-letter`). Residues are named by amino acid,
-not by the form in their group name: CHARMM's `HSPT` and Amber's `HIPT` are
-`H` (`His`), and Amber's `ASHT` and `GLHT` are `D` (`Asp`) and `E` (`Glu`). A chain prefix is added where the chain is not
+not by the form in their group name: phbuilder's histidine groups `HSPT` (in the
+CHARMM force field) and `HIPT` (in the Amber force field) are `H` (`His`,
+histidine), and Amber's `ASHT` and `GLHT` are `D` (`Asp`, aspartate) and `E`
+(`Glu`, glutamate). A chain prefix is added where the chain is not
 obvious:
 
 - `A:E20`, when a figure holds residues of several chains that are not pooled;
@@ -64,8 +73,8 @@ obvious:
   not listed in `--chains`.
 
 With `--plot-type Debug`, the panels of the grids are titled with the
-coordinate and site numbers, e.g. `coord_14-lambda_12` (coordinate 14 is the
-12th site; the histidine before it has three coordinates), or
+coordinate and site numbers, for example `coord_14-lambda_12` (coordinate 14 is
+the 12th site; the histidine before it has three coordinates), or
 `coord_11-13-lambda_11` for that histidine's running average.
 
 ### λ histograms
@@ -79,17 +88,19 @@ its frames near 0 (protonated) and 1 (deprotonated); frames between 0.2 and
 ### Running average of the protonated fraction
 
 The running average of the protonated fraction of each residue in one replica:
-the fraction of the assigned frames (protonated or deprotonated) from the first frame up to
-each time, against the simulated time of the XVG files in ns. With `--begin`,
-the curves start at the first frame kept. A histidine has
-one panel. The last point of each curve is the replica's protonated fraction.
+the fraction of the assigned frames (protonated or deprotonated) from the first
+frame up to each time, against the simulated time of the XVG files in
+nanoseconds (ns). With `--begin`, the curves start at the first frame kept. A
+histidine has one panel. The last point of each curve is the replica's
+protonated fraction.
 
 ### Convergence
 
 One panel per residue, against the time elapsed since the start of each
-replica, up to the end of the shortest (with `--begin T` the curves start at
-T): each replica's running protonated fraction as a thin line, in the colours
-of the legend, and their average as a thick dark line. The dashed line is the
+replica, up to the end of the shortest (with `--begin T`, where T is the time
+discarded at the start of each replica, the curves start at T): each replica's
+running protonated fraction as a thin line, in the colours of the legend, and
+their average as a thick dark line. The dashed line is the
 average over the full runs, the value of the bar chart: a converged curve
 levels off and meets it, and the replicas meet each other. The subtitle states
 how the statistics are made. When a panel would hold more than 20 replica
@@ -97,9 +108,9 @@ lines, the range of the replicas is shaded instead; with one replica, its line
 is the average.
 
 With `--convergence-spread se`, each panel shows the average and its standard
-error as a band instead, as in 0.3. With three replicas that band covers the
-true value only about 58 % of the time, and it hides which replica stands
-apart.
+error (SE) as a band instead, as in version 0.3. With three replicas that band
+covers the true value only about 58 % of the time, and it hides which replica
+stands apart.
 
 With `--chain-plots separate` or `both`, each panel has one thick curve per
 chain, in the chain's colour, over that chain's replicas as thin lines in the
@@ -110,11 +121,12 @@ same colour, each chain with its own dashed full-run average.
 Publication-ready bar charts of the protonated fraction of every residue:
 
 - each bar is the average over replicas, with its value written above it;
-- its error bar is the 95 % interval of `protonation_fractions.csv`
-  (`ci95_low` to `ci95_high`: Student's t, clipped to [0, 1]); a residue that
-  never changed state in any replica has no error bar, as its interval is not
-  estimable, and the caption says so. With `--fraction-error-bars se`, the
-  error bars are ± 1 standard error, as in 0.3: with three replicas that
+- its error bar is the 95 % confidence interval of `protonation_fractions.csv`
+  (`ci95_low` to `ci95_high`: Student's t distribution, clipped to [0, 1]); a
+  residue that never changed state in any replica has no error bar, as its
+  interval is not estimable, and the caption says so. With
+  `--fraction-error-bars se`, the error bars are ± 1 standard error, as in
+  version 0.3: with three replicas that
   covers the true value only 58 % of the time (see
   [Statistics](../reference-manual/statistics.md#mean-standard-error-and-95--interval));
 - each dot is one replica's value (hidden with `--no-replica-dots`); a replica
@@ -122,8 +134,8 @@ Publication-ready bar charts of the protonated fraction of every residue:
 - residues of one type share an axis, in the order of `lambdareference.dat`;
   an axis holds at most 25 residues (fewer with per-chain bars), and a type
   with more continues on the next axis;
-- pages are 180 mm wide and at most 170 mm tall; a residue type with more rows
-  than a page continues on the next page;
+- pages are 180 millimetres (mm) wide and at most 170 mm tall; a residue type
+  with more rows than a page continues on the next page;
 - a caption above each page states how the statistics are made.
 
 With `--chain-plots separate` or `both`, the chains of each residue are drawn
@@ -135,7 +147,7 @@ bar.
 ### Convergence of one residue
 
 `Res_{N}.png` is the convergence panel of residue `N` as its own figure,
-titled with the residue and the number of replicas, e.g.
+titled with the residue and the number of replicas, for example
 `Convergence E75 (n = 3 replicas)`, with the replicas named in its legend.
 
 ## CSV files
@@ -168,7 +180,7 @@ the per-chain values whatever `--chain-plots` is.
 |---|---|
 | `chain`, `resname`, `resid` | The residue |
 | `frame` | Row of the frame in the XVG files of the replica, from 0 (also with `--begin`) |
-| `time_ps` | Simulated time of the frame (ps), as in the XVG files |
+| `time_ps` | Simulated time of the frame in picoseconds (ps), as in the XVG files |
 | `proton_running_avg` | Running average of the protonated fraction up to this frame; empty before the first assigned frame |
 
 ### `protonation_convergence.csv`
@@ -181,7 +193,7 @@ the per-chain values whatever `--chain-plots` is.
 | `proton_avg` | Average over replicas of the running protonated fraction |
 | `proton_se` | Its standard error; empty where fewer than two replicas are defined |
 | `n_replicas` | Number of replicas defined at this time |
-| one column per replica, e.g. `MD1` | That replica's running protonated fraction at this time (with `--chains`, the average of its chains), whose average over replicas is `proton_avg`; empty before its first frame or first assigned frame |
+| one column per replica, for example `MD1` | That replica's running protonated fraction at this time (with `--chains`, the average of its chains), whose average over replicas is `proton_avg`; empty before its first frame or first assigned frame |
 
 ### `protonation_convergence_chains.csv`
 
@@ -194,12 +206,12 @@ The columns of `protonation_convergence.csv`, plus `site_chain` after
 |---|---|
 | `chain`, `resname`, `resid` | The residue |
 | `proton_avg` | Average protonated fraction over replicas |
-| `proton_se` | Standard error of the average, std / √n with n − 1 in the std (n = `n_replicas`); empty for n < 2 |
+| `proton_se` | Standard error of the average, s / √n, where s is the standard deviation of the replica fractions with n − 1 in its denominator and n = `n_replicas`; empty for n < 2 |
 | `n_replicas` | Number of replicas with a defined fraction |
-| `dof` | Degrees of freedom of the standard error, n − 1 (called `df` before 0.4) |
-| `ci95_low`, `ci95_high` | 95 % confidence interval, average ± t(0.975, n − 1) · SE, clipped to [0, 1] (see [Statistics](../reference-manual/statistics.md#mean-standard-error-and-95--interval)); empty for n < 2, and when no replica of the residue changed state: the interval is then not estimable (see [Statistics](../reference-manual/statistics.md#sampling-checks)) |
+| `dof` | Degrees of freedom of the standard error, n − 1 (called `df` before version 0.4) |
+| `ci95_low`, `ci95_high` | 95 % confidence interval, average ± t(0.975, n − 1) · SE, clipped to [0, 1], where t(0.975, n − 1) is the 97.5th percentile of Student's t distribution with n − 1 degrees of freedom (see [Statistics](../reference-manual/statistics.md#mean-standard-error-and-95--interval)); empty for n < 2, and when no replica of the residue changed state: the interval is then not estimable (see [Statistics](../reference-manual/statistics.md#sampling-checks)) |
 | `ci95_clipped` | `True` when clipping changed the interval (the raw one is `proton_avg` ± t · `proton_se`); empty where the interval is |
-| one column per replica, e.g. `MD1` | That replica's protonated fraction (with `--chains`, the average of its chains); empty if undefined |
+| one column per replica, for example `MD1` | That replica's protonated fraction (with `--chains`, the average of its chains); empty if undefined |
 | `{X}_avg`, `{X}_se` | With `--chains`, for each chain `X`: its own average and standard error over replicas |
 | `{X}_diff` | With `--chains`: the average over replicas of chain `X` minus the average of the other chains |
 | `chains_differ` | With `--chains`: the chains flagged as different (`A`, or `A+B`), empty if none; see [Chain differences](multi-chain.md#chain-differences) |
@@ -217,16 +229,16 @@ Flags are `True` or `False`, and empty, like numbers, where they do not apply.
 
 | Column | Contents |
 |---|---|
-| `n_eff_replicas` | Independent samples the scatter of the replicas corresponds to, x̄(1 − x̄) / SE²; empty when the replicas agree exactly |
+| `n_eff_replicas` | Effective number of independent samples that the scatter of the replicas corresponds to, x̄(1 − x̄) / SE², where x̄ is the average over replicas (`proton_avg`); empty when the replicas agree exactly |
 | `few_samples` | `n_eff_replicas` is 20 or less |
-| `n_eff_tau_total` | Independent samples the replicas' autocorrelation times imply, summed over replicas; empty unless every replica has one |
+| `n_eff_tau_total` | Effective number of independent samples that the replicas' autocorrelation times τ imply (τ is the integrated autocorrelation time of the protonation state, its "memory time"; see `tau_ns`), summed over replicas; empty unless every replica has one |
 | `variance_ratio` | Variance of the replica fractions over the variance their autocorrelation times predict; empty unless every replica has one |
-| `slow_modes` | `variance_ratio` above χ²<sub>0.95</sub>(n − 1) / (n − 1) (3.00 for three replicas): the replicas differ more than their own sampling explains |
+| `slow_modes` | `variance_ratio` above χ²<sub>0.95</sub>(n − 1) / (n − 1) (3.00 for three replicas), where χ²<sub>0.95</sub>(n − 1) is the 95th percentile of the chi-squared distribution with n − 1 degrees of freedom: the replicas differ more than their own sampling explains |
 | `never_left` | No replica changed state: the interval is then empty |
 | `some_never_left` | Some replicas (or chains), not all, never changed state |
 | `once_only` | Exactly one change of state in every replica: use `--begin` |
 | `disagree_without_exchange` | No replica changed state, and they did not all start in the same state |
-| `exit_rate_max_per_ns` | With `never_left`: 3 / (total time analysed), the largest rate of leaving the state that the data allow at 95 % |
+| `exit_rate_max_per_ns` | With `never_left`: 3 / (total time analysed), the largest rate of leaving the state, per ns, that the data allow at 95 % |
 | `unassigned_share_max`, `high_unassigned` | Largest share of unassigned frames in a replica, and whether it exceeds `--unassigned-max` (0.3) |
 | `half_diff_max` | Largest difference between the fractions of the first and second halves of a replica |
 | `longest_dwell_share_max` | Largest share of a replica spent in one stay |
@@ -237,7 +249,7 @@ The last two columns say how much the cutoffs matter (see
 | Column | Contents |
 |---|---|
 | `proton_avg_cutoffs_01_09` | `proton_avg` computed in the same way, but with frames counted as protonated below 0.1 and deprotonated above 0.9 (a histidine state "on" above 0.9) |
-| `cutoff_shift` | The change of log<sub>10</sub>(f / (1 − f)) from `proton_avg` to `proton_avg_cutoffs_01_09`: the shift of the apparent pKa at this pH, in pK units; empty when either is 0 or 1 |
+| `cutoff_shift` | The change of log<sub>10</sub>(f / (1 − f)), where f is the protonated fraction, from `proton_avg` to `proton_avg_cutoffs_01_09`: the shift of the apparent pKa (the pH at which the residue is half protonated) at this pH (the acidity of the simulated solution), in pK units (units of log<sub>10</sub>); empty when either is 0 or 1 |
 
 ### `protonation_fractions_long.csv`
 
@@ -250,7 +262,7 @@ Every fraction the statistics are made from, for your own analyses:
 | `site_chain` | The chain of the site this value comes from |
 | `proton_fraction` | The protonated fraction of the residue in this replica and chain; empty if undefined |
 | `n_frames`, `n_assigned`, `unassigned_share` | Frames analysed, frames in a state, and the share of the others |
-| `dt_ps`, `window_ns` | Output interval, and the time the frames cover |
+| `dt_ps`, `window_ns` | Output interval between frames (ps), and the time the frames cover (ns) |
 | `start_state` | State of the first assigned frame: 1 protonated, 0 deprotonated |
 | `transitions` | Changes of protonation state between consecutive assigned frames (a histidine: state 1 against states 2 and 3) |
 | `transitions_100ps` | The same over the frames at every 100 ps; empty when λ was written less often |
@@ -258,8 +270,8 @@ Every fraction the statistics are made from, for your own analyses:
 | `time_protonated_ns`, `time_deprotonated_ns` | Time in each state, the last state kept through unassigned frames |
 | `longest_dwell_share` | The longest stay in one state, as a share of the frames |
 | `proton_first_half`, `proton_second_half` | Protonated fraction of each half of the frames |
-| `tau_ns` | Autocorrelation time of the state (Geyer's estimator), a lower bound of its memory; empty when the state never changes |
-| `n_eff_tau` | Independent samples it implies, assigned frames / (2τ) |
+| `tau_ns` | Integrated autocorrelation time τ of the state, in ns (Geyer's estimator), a lower bound of its memory; empty when the state never changes |
+| `n_eff_tau` | Effective number of independent samples it implies, assigned frames / (2τ) |
 | `tau_reliable` | `False` when the frames span fewer than 50 τ or the autocorrelation has a slow tail; empty without τ |
 
 See [Sampling inside one replica](../reference-manual/protonation-states.md#sampling-inside-one-replica).
@@ -273,8 +285,8 @@ chain prefix of the [residue labels](#residue-labels) when there is one
 
 | Key | Contents |
 |---|---|
-| `res_proton_avg`, `res_proton_se`, `n_replicas` | Average, standard error and number of replicas, as in `protonation_fractions.csv` |
-| `ci95_low`, `ci95_high`, `ci95_clipped` | The 95 % interval clipped to [0, 1], and 1.0 when clipping changed it (0.0 otherwise); all NaN for n < 2 or when the interval is not estimable |
+| `res_proton_avg`, `res_proton_se`, `n_replicas` | Average, standard error and number of replicas of the residue, as in `protonation_fractions.csv` |
+| `ci95_low`, `ci95_high`, `ci95_clipped` | The 95 % interval clipped to [0, 1], and 1.0 when clipping changed it (0.0 otherwise); all NaN ("not a number", an undefined value) for n < 2 or when the interval is not estimable |
 | `replica_values` | Each replica's fraction (the average of its chains) |
 | `values` | The fraction of each replica (rows) and chain (columns) |
 | `chains` | The chains of the columns of `values` |

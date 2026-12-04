@@ -7,20 +7,24 @@
 
 ## Trajectories are no longer cut at 2 million frames
 
-The XVG reader stopped at `--xvg-rows` rows (2,000,000 by default) without any
-warning, and the README advised lowering the value to save memory. Doing so cut
-every trajectory and biased the protonation fractions, by up to 0.4 on the
-example data then bundled. Every frame is now read by default; `--xvg-rows` is
-only a cap for quick tests, and prints a warning when it cuts a trajectory.
+The XVG reader (XVG is the text format of the plot files that the
+molecular-dynamics program GROMACS writes) stopped at `--xvg-rows` rows
+(2,000,000 by default) without any warning, and the README advised lowering
+the value to save memory. Doing so cut every trajectory and biased the
+protonation fractions, by up to 0.4 on the example data then bundled. Every
+frame is now read by default; `--xvg-rows` is only a cap for quick tests, and
+prints a warning when it cuts a trajectory.
 
-Finding F04
+Finding F04 of the code review of December 2026
 
 ## Replicas without any assigned frame are left out of the statistics
 
 A replica in which a residue is never protonated nor deprotonated (every frame
-between λ = 0.2 and 0.8) has no defined fraction. Such a replica counted as 0
-for single-site residues, and made the mean undefined for histidines. It is now
-reported as undefined and left out of the mean and the standard error.
+between λ = 0.2 and 0.8, where λ is the coordinate of λ-dynamics, 0 in the
+protonated state and 1 in the deprotonated state) has no defined fraction.
+Such a replica counted as 0 for single-site residues, and made the mean
+undefined for histidines. It is now reported as undefined and left out of the
+mean and the standard error.
 
 Finding F25
 
@@ -39,10 +43,12 @@ Finding F23
 
 ## Amber histidines are analysed as one residue
 
-The three states of an Amber histidine (`HIPT`) were analysed as three
-separate single-site residues: the fraction plots and the CSV showed three
-wrong values instead of its protonated fraction. `HIPT` is now handled like
-CHARMM's `HSPT`.
+The three states of a histidine of the Amber force field (`HIPT`, the name
+that phbuilder, the tool that sets up the simulations, gives it) were analysed
+as three separate single-site residues: the fraction plots and the CSV
+(comma-separated values) files showed three wrong values instead of its
+protonated fraction. `HIPT` is now handled like `HSPT`, the histidine of the
+CHARMM force field.
 
 Finding F17
 
@@ -75,15 +81,15 @@ Findings F20, C01
 ## Convergence of replicas written at different spacing
 
 The convergence plots averaged the replicas frame by frame, so replicas written
-every 1 ps and every 2 ps were combined at different times. Replicas are now
-aligned on the time elapsed since their start.
+every 1 ps and every 2 ps (picoseconds) were combined at different times.
+Replicas are now aligned on the time elapsed since their start.
 
 ## Time axes show simulated time
 
-Time-series and convergence axes assumed one frame per ps: a 12 ns run written
-every 2 ps was labelled as 6 ns. The axes now use the time column of each
-replica's XVG files, in ns; convergence ends at the end of the shortest
-replica.
+Time-series and convergence axes assumed one frame per ps: a 12 ns run
+(ns: nanoseconds) written every 2 ps was labelled as 6 ns. The axes now use
+the time column of each replica's XVG files, in ns; convergence ends at the
+end of the shortest replica.
 
 Finding F28
 
@@ -142,24 +148,25 @@ Findings F12, F32
 
 ## Bar charts with many residues of one type stay readable
 
-When the rows of one residue type did not fit on a 170 mm page, all of them
-were squeezed onto it. The rows now keep their height and continue on the next
-page.
+When the rows of one residue type did not fit on a 170 mm (millimetre) page,
+all of them were squeezed onto it. The rows now keep their height and
+continue on the next page.
 
 Finding C04
 
 ## A single replica gives a clear warning
 
 In Publication mode with one replica, the standard errors are undefined: the
-run drew no error bars and printed numpy warnings about degrees of freedom. It
-now says that the standard errors need several replicas, without numpy
-warnings.
+run drew no error bars and printed numpy warnings (numpy is the numerical
+library) about degrees of freedom. It now says that the standard errors need
+several replicas, without numpy warnings.
 
 Finding F37
 
 ## NPZ files are written in the output folder
 
-`--npz-output` wrote `npz_protfrac/` into the working directory. It is now
+`--npz-output` wrote `npz_protfrac/`, its folder of NPZ files (`.npz`, the
+archives of arrays of numpy), into the working directory. It is now
 written inside `--dir-plot`.
 
 Finding F36
@@ -200,18 +207,20 @@ the run stops with a message naming the problem.
 
 ## Clear errors for unusable XVG files
 
-A missing `cphmd-coord-N.xvg` file was skipped silently and surfaced later as
-a KeyError, blank lines crashed the reader, and malformed lines raised errors
-that did not name the file. Missing files are now all listed in one error,
-with a hint about `gmx cphmd -numplot 1`; blank lines are skipped; and parse
-errors name the file.
+A missing `cphmd-coord-N.xvg` file (N is the number of the coordinate) was
+skipped silently and surfaced later as a KeyError, blank lines crashed the
+reader, and malformed lines raised errors that did not name the file. Missing
+files are now all listed in one error, with a hint about
+`gmx cphmd -numplot 1`; blank lines are skipped; and parse errors name the
+file.
 
 Findings F03, F05
 
 ## lambdareference.dat with trailing blank lines or numeric chain IDs
 
 The table reader crashed on trailing blank lines, and on tables whose chain
-column is numeric (e.g. `1`). Both now work.
+column, the chain identifier (ID), is numeric (for example `1`). Both now
+work.
 
 Findings F06, F07
 
