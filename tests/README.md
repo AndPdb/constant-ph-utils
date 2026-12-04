@@ -316,8 +316,8 @@ would, but inside the test process, so the figures can be inspected afterwards:
 | File | Tests | What it checks |
 |---|---|---|
 | [`test_harness.py`](test_harness.py) | 22 | **The tooling itself**, before anything is judged against it: see below. |
-| [`test_audit_units.py`](test_audit_units.py) | 119 | **The science at function level**, on in-memory data: see below. |
-| [`test_audit_sampling.py`](test_audit_sampling.py) | 25 | **Sampling inside one replica** (`constant_ph_utils.sampling`) and the sampling checks of each residue (`GroupStats`), at function level: see below. |
+| [`test_audit_units.py`](test_audit_units.py) | 141 | **The science at function level**, on in-memory data: see below. |
+| [`test_audit_sampling.py`](test_audit_sampling.py) | 25 | **Sampling inside one replica** (`constant_ph_utils.sampling`) and the sampling checks of each residue (`ResidueStats`), at function level: see below. |
 | [`test_audit_cli.py`](test_audit_cli.py) | 49 | **End to end on synthetic systems**: see below. |
 | [`test_audit_golden.py`](test_audit_golden.py) (`slow`) | 10 | **The reference system** `reference_data/GTR1I_IF_cph6/` (the plant transporter GTR1/NPF2.10 at pH 6: 85 λ coordinates, 77 sites, three replicas of about 564, 404 and 512 ns, a frame every 100 ps; see [`reference_data/README.md`](reference_data/README.md)): see below. |
 | [`test_findings_loading.py`](test_findings_loading.py) | 8 | **Regression tests** (tests that keep a fixed bug from coming back) for the input-reading bugs F02–F07 and F53, all fixed (they started as `known_bug` specs: see [Known bugs](#known-bugs)). |
@@ -349,7 +349,7 @@ would, but inside the test process, so the figures can be inspected afterwards:
 - the stricter cutoffs 0.1/0.9: frames at 0.15 or 0.85 counted only with
   0.2/0.8, a histidine state "on" above 0.9, invalid pairs refused; the
   average with them and the shift of log10 odds on a hand case, undefined at
-  0 or 1 or without `group_stats`;
+  0 or 1 or without `residue_stats`;
 - intermediate frames excluded and excursions beyond [0, 1] counted;
 - `calculate_fractions` and `calculate_histidine_fractions` bit-identical to the truth and the reference;
 - state 1 being the protonated histidine state;
@@ -371,7 +371,10 @@ would, but inside the test process, so the figures can be inspected afterwards:
 - the plotting functions only draw: none writes a file;
 - the replica statistics: Student's t (and `t_cdf` still correct but
   warning that it is deprecated; every name renamed in version 0.4 still working
-  with a warning, and unknown names still raising),
+  with a warning, from the package and from its module, and unknown names
+  still raising; the keywords `group=` and `groups=` still accepted with a
+  warning and giving what `residue=` and `residues=` give, both together
+  refused),
   the 95 % interval clipped to [0, 1] with
   its flag (below 0, above 1, both, inside, SE 0, n = 1) and written to the
   NPZ files, chains averaged within each replica,
@@ -384,7 +387,7 @@ would, but inside the test process, so the figures can be inspected afterwards:
   values at the points drawn averaging to `avg`, per chain too; a column per
   replica in `convergence_table`, refused for a label named like a column or
   for curves computed for other points;
-- which residues of a homomer are pooled (`build_groups`, `chain_offsets`):
+- which residues of a homomer are pooled (`build_residues`, `chain_offsets`):
   pairing by residue identity with per-chain numbering offsets, residues
   missing from some chains, chains not listed, ties and invalid chain lists;
 - residue labels, including the Amber force field's `ASHT`, `GLHT` and `HIPT` (Asp, Glu, His);
@@ -423,7 +426,7 @@ would, but inside the test process, so the figures can be inspected afterwards:
   direct definitions of the reference;
 - every field equal to the reference on three synthetic replicas with memory
   (`markov_tau`) and unassigned frames at 2 ps;
-- `group_sampling` as replicas × chains, with None as NaN and flags as 1/0;
+- `residue_sampling` as replicas × chains, with None as NaN and flags as 1/0;
 - the sampling checks of a residue: `n_eff_replicas`, the effective number
   of independent samples behind the average (18 for 0.2, 0.4, 0.6,
   flagged; 72 for 0.3, 0.4, 0.5; undefined for identical values or one
@@ -435,7 +438,7 @@ would, but inside the test process, so the figures can be inspected afterwards:
   without exchange, some replicas or one chain that never left, one change in
   every replica, a replica without assigned frames ignored; the largest
   half difference, unassigned share (and its limit) and stay; one replica or
-  no sampling leaving the checks undefined; `group_stats` attaching the
+  no sampling leaving the checks undefined; `residue_stats` attaching the
   sampling.
 
 **`test_audit_cli.py`** checks that:

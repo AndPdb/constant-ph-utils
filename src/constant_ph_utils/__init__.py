@@ -2,11 +2,12 @@
 constant-ph-utils: analysis and plotting for GROMACS constant-pH MD simulations.
 
 The analysis API is importable from the package itself, e.g.
-``from constant_ph_utils import XVGData, build_groups, group_stats``. Its
+``from constant_ph_utils import XVGData, build_residues, residue_stats``. Its
 modules, each depending only on those before it:
 
 - ``inputs``: the XVG files and ``lambdareference.dat``;
-- ``residues``: titratable sites and the residue groups across chains;
+- ``residues``: titratable sites, and the residues reported (a site, or the same
+  residue of several chains pooled);
 - ``protonation``: the protonation state of each frame (eqs 18-19) and the
   protonated fraction of a site;
 - ``sampling``: how each site is sampled inside one replica (changes of
@@ -38,17 +39,17 @@ __version__ = "0.4.0"
 
 from .inputs import (load_xvg, xvg_time_span, xvg_path, XVGData, read_lambda_reference,
                      BUFFER_GROUP)
-from .residues import (HISTIDINE_GROUPS, Site, build_sites, site_ids, ResidueGroup,
-                       chain_offsets, build_groups)
+from .residues import (HISTIDINE_GROUPS, Site, build_sites, site_ids, Residue,
+                       chain_offsets, build_residues)
 from .protonation import (PROTONATED_BELOW, DEPROTONATED_ABOVE, STRICT_CUTOFFS, calculate_fractions,
                           calculate_histidine_fractions, site_frame_counts, site_fraction,
-                          site_running_avg, group_fractions)
+                          site_running_avg, residue_fractions)
 from .sampling import (SOKAL_WINDOW, RELIABLE_SPAN_TAU, SLOW_TAIL_RATIO, THINNED_SPACING_PS,
                        site_states, integrated_autocorrelation_time, ReplicaSampling,
-                       replica_sampling, GroupSampling, group_sampling)
+                       replica_sampling, ResidueSampling, residue_sampling)
 from .stats import (avg_se, t_cdf, t_quantile, CHAIN_DIFF_MIN, FEW_SAMPLES, UNASSIGNED_MAX,
-                    SLOW_MODES_LEVEL, GroupStats, fraction_stats,
-                    group_stats, group_convergence, ConvergenceCurve, convergence_curves,
+                    SLOW_MODES_LEVEL, ResidueStats, fraction_stats,
+                    residue_stats, residue_convergence, ConvergenceCurve, convergence_curves,
                     sampled_frames)
 from .export import (replica_labels, check_output_names, running_avg_table,
                      convergence_table, fraction_tables, write_table, save_running_avg_npz,
@@ -58,15 +59,15 @@ __all__ = [
     "__version__",
     "load_xvg", "xvg_time_span", "xvg_path", "XVGData", "read_lambda_reference",
     "HISTIDINE_GROUPS", "BUFFER_GROUP",
-    "Site", "build_sites", "site_ids", "ResidueGroup", "chain_offsets", "build_groups",
+    "Site", "build_sites", "site_ids", "Residue", "chain_offsets", "build_residues",
     "PROTONATED_BELOW", "DEPROTONATED_ABOVE", "STRICT_CUTOFFS", "calculate_fractions", "calculate_histidine_fractions",
-    "site_frame_counts", "site_fraction", "site_running_avg", "group_fractions",
+    "site_frame_counts", "site_fraction", "site_running_avg", "residue_fractions",
     "SOKAL_WINDOW", "RELIABLE_SPAN_TAU", "SLOW_TAIL_RATIO", "THINNED_SPACING_PS",
     "site_states", "integrated_autocorrelation_time", "ReplicaSampling", "replica_sampling",
-    "GroupSampling", "group_sampling",
+    "ResidueSampling", "residue_sampling",
     "avg_se", "t_cdf", "t_quantile", "CHAIN_DIFF_MIN", "FEW_SAMPLES", "UNASSIGNED_MAX",
-    "SLOW_MODES_LEVEL", "GroupStats", "fraction_stats",
-    "group_stats", "group_convergence", "ConvergenceCurve", "convergence_curves",
+    "SLOW_MODES_LEVEL", "ResidueStats", "fraction_stats",
+    "residue_stats", "residue_convergence", "ConvergenceCurve", "convergence_curves",
     "replica_labels", "check_output_names", "sampled_frames", "running_avg_table",
     "convergence_table",
     "fraction_tables", "write_table", "save_running_avg_npz", "save_fraction_npz",

@@ -21,9 +21,10 @@ installed with the package. `t_quantile` is not affected.
 ## `GroupStats.df`
 
 `GroupStats.df`, the degrees of freedom of the standard error, is renamed
-`GroupStats.dof`, because `df` reads like a pandas DataFrame (a table of the
-pandas data library). The old name still returns the same number, but warns
-(`FutureWarning`) and will be removed in 0.5: use `GroupStats.dof`.
+`dof`, because `df` reads like a pandas DataFrame (a table of the pandas data
+library). The old name still returns the same number, but warns
+(`FutureWarning`) and will be removed in 0.5: use `ResidueStats.dof`
+(`GroupStats` is now `ResidueStats`, see below).
 
 ## The names renamed in 0.4
 

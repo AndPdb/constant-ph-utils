@@ -11,10 +11,11 @@ from typing import List, Sequence, Tuple
 
 import numpy as np
 
+from ._deprecation import renamed_parameters
 from .inputs import XVGData
-from .residues import ResidueGroup
+from .residues import Residue
 
-__all__ = ["PROTONATED_BELOW", "DEPROTONATED_ABOVE", "STRICT_CUTOFFS", "calculate_fractions", "calculate_histidine_fractions", "site_frame_counts", "site_fraction", "site_running_avg", "group_fractions"]
+__all__ = ["PROTONATED_BELOW", "DEPROTONATED_ABOVE", "STRICT_CUTOFFS", "calculate_fractions", "calculate_histidine_fractions", "site_frame_counts", "site_fraction", "site_running_avg", "residue_fractions"]
 
 
 #: Single-site groups: lambda below this is protonated (Aho et al. 2022, eq 18).
@@ -148,22 +149,23 @@ def site_running_avg(site, xvg_data) -> Tuple[np.ndarray, np.ndarray]:
     return xvg_data[coords[0]][:, 0], frac
 
 
-def group_fractions(group: ResidueGroup, replicas: Sequence[XVGData],
-                    protonated_below: float = PROTONATED_BELOW,
-                    deprotonated_above: float = DEPROTONATED_ABOVE) -> np.ndarray:
+@renamed_parameters(group="residue")
+def residue_fractions(residue: Residue, replicas: Sequence[XVGData],
+                      protonated_below: float = PROTONATED_BELOW,
+                      deprotonated_above: float = DEPROTONATED_ABOVE) -> np.ndarray:
     """
-    Protonated fraction of a group in each replica and chain: a (replicas,
-    chains) array, chains in group order, NaN where undefined; other cutoffs
+    Protonated fraction of a residue in each replica and chain: a (replicas,
+    chains) array, chains in the residue's order, NaN where undefined; other cutoffs
     as in site_frame_counts.
     """
     return np.array([[site_fraction(site, rep, protonated_below, deprotonated_above)
-                      for site in group.sites] for rep in replicas],
-                    dtype=float).reshape(len(replicas), len(group.sites))
+                      for site in residue.sites] for rep in replicas],
+                    dtype=float).reshape(len(replicas), len(residue.sites))
 
 
 # Names before 0.4: still importable until 0.5, with a FutureWarning on use.
 _RENAMED = {"PROT_BELOW": "PROTONATED_BELOW", "DEPROT_ABOVE": "DEPROTONATED_ABOVE",
-            "site_timeseries": "site_running_avg"}
+            "site_timeseries": "site_running_avg", "group_fractions": "residue_fractions"}
 
 
 def __getattr__(name):

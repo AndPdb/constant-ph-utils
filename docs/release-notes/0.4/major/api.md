@@ -7,9 +7,9 @@
 The Python application programming interface (API) is the set of functions
 and classes that scripts can import from the package.
 
-## `GroupStats.ci95_bounded` and `ci95_clipped`
+## `ResidueStats.ci95_bounded` and `ci95_clipped`
 
-`GroupStats.ci95` is still the raw interval, average ± t(0.975, n − 1) · SE,
+`ResidueStats.ci95` is still the raw interval, average ± t(0.975, n − 1) · SE,
 but NaN ("not a number", an undefined value) when it is not estimable (see
 below). Here SE is the standard error, n the number of replicas with a defined
 fraction and t(0.975, n − 1) the 97.5th percentile of Student's t distribution
@@ -28,7 +28,7 @@ label or a pooled chain would overwrite another column of the CSV
 
 ## Degrees of freedom are `dof`
 
-`GroupStats.dof` replaces `GroupStats.df`, and `t_quantile(q, dof)` names its
+`ResidueStats.dof` replaces `GroupStats.df`, and `t_quantile(q, dof)` names its
 second parameter `dof`, so that degrees of freedom are not read as a pandas
 DataFrame (a table of the pandas data library). Positional calls of
 `t_quantile` are unaffected. `GroupStats.df` still works in 0.4 but warns (see
@@ -46,9 +46,12 @@ old names still work in 0.4 but warn (see
 | `site_timeseries`, `timeseries_table`, `save_timeseries_npz`, `plotting.plot_protonation_timeseries` | `site_running_avg`, `running_avg_table`, `save_running_avg_npz`, `plotting.plot_protonation_running_avg` |
 | `mean_se` | `avg_se` |
 | `sample_frames` | `sampled_frames` |
-| `GroupStats.mean`, `.n`, `.chain_mean`, `.chain_n` | `GroupStats.avg`, `.n_replicas`, `.chain_avg`, `.chain_n_replicas` |
+| `GroupStats.mean`, `.n`, `.chain_mean`, `.chain_n` | `ResidueStats.avg`, `.n_replicas`, `.chain_avg`, `.chain_n_replicas` |
 | `Site.coords`, `XVGData(coordids=...)` | `Site.lambda_coords`, `XVGData(lambda_coords=...)` |
 | `lambda_ids` | `site_ids`: it maps coordinate ids to site numbers |
+| `ResidueGroup`, `build_groups` | `Residue`, `build_residues`: the results call it a residue, and "group" also names phbuilder's titratable groups (`GLUT`, `HSPT`) |
+| `GroupStats`, `group_stats`, `group_convergence`, `group_fractions` | `ResidueStats`, `residue_stats`, `residue_convergence`, `residue_fractions` |
+| the keywords `group=` and `groups=` of the functions that take residues | `residue=` and `residues=` |
 
 The running-average NPZ files (`.npz`, the archives of arrays of
 the numerical library NumPy) of `save_running_avg_npz` hold `time_ps` and
@@ -67,7 +70,7 @@ constants `ONE_LETTER`, `RESIDUE_OF_GROUP`, `PANEL_INCHES` and
 start of the replica, applied after `num_rows`, and records `t0`, the time of
 the first frame read, and `begin_row`, the row of the XVG files (the text
 format of the plot files that the molecular-dynamics program GROMACS writes) of
-the first frame kept. `group_convergence` counts the elapsed time from `t0`, so
+the first frame kept. `residue_convergence` counts the elapsed time from `t0`, so
 the curves start at `begin_ps`; `running_avg_table` and `convergence_table`
 give `frame` as the row of the XVG files. Without `begin_ps` every result is
 unchanged.
@@ -81,16 +84,16 @@ file `XVGData` reads for a coordinate.
 
 `constant_ph_utils.sampling`, between `protonation` and `stats`, adds
 `site_states`, `integrated_autocorrelation_time`, `replica_sampling` (a
-`ReplicaSampling` per site and replica), `group_sampling` (a `GroupSampling`
-per residue group, replicas × chains) and the constants `SOKAL_WINDOW`,
+`ReplicaSampling` per site and replica), `residue_sampling` (a `ResidueSampling`
+per residue, replicas × chains) and the constants `SOKAL_WINDOW`,
 `RELIABLE_SPAN_TAU`, `SLOW_TAIL_RATIO` and `THINNED_SPACING_PS`; all are
 importable from `constant_ph_utils`. See the
 [Python API](../../../python-api.md#sampling-sampling-inside-one-replica).
 
-## Sampling checks on `GroupStats`
+## Sampling checks on `ResidueStats`
 
-`group_stats` now also computes the sampling of the group in each replica
-(`sampling.group_sampling`) and attaches it as `GroupStats.sampling`;
+`residue_stats` now also computes the sampling of the residue in each replica
+(`sampling.residue_sampling`) and attaches it as `ResidueStats.sampling`;
 `fraction_stats` takes it as `sampling=`, and both take `max_unassigned=`.
 New properties use it: `ci95_estimable`, `n_eff_replicas`, `few_samples`,
 `n_eff_tau_total`, `variance_ratio`, `slow_modes`, `never_left`,
@@ -104,11 +107,11 @@ and `ci95_estimable` is False; `avg` and `se` are unchanged. See
 
 ## Other cutoffs
 
-`site_frame_counts`, `site_fraction` and `group_fractions` take optional
+`site_frame_counts`, `site_fraction` and `residue_fractions` take optional
 cutoffs, `protonated_below` and `deprotonated_above` (0.2 and 0.8 by default;
 `STRICT_CUTOFFS = (0.1, 0.9)` for the sensitivity check), and raise
 `ValueError` unless 0 ≤ `protonated_below` < `deprotonated_above` ≤ 1.
-`group_stats` fills the new `GroupStats.avg_cutoffs_01_09`, and the property
+`residue_stats` fills the new `ResidueStats.avg_cutoffs_01_09`, and the property
 `cutoff_shift` gives the change of log₁₀ odds.
 
 ## Convergence curves keep each replica
@@ -134,14 +137,14 @@ library matplotlib (`average`, `replica:<name>`, with `:<chain>` per chain),
 for scripts that read the figures. A grid figure is now
 `PANEL_INCHES` per cell plus the title on top.
 
-## Bar charts: `error_bars` and `GroupStats.chain_ci95_bounded`
+## Bar charts: `error_bars` and `ResidueStats.chain_ci95_bounded`
 
 `plot_protonation_fraction` takes `error_bars="ci95"` (the default: the 95 %
-confidence interval clipped to [0, 1], `GroupStats.ci95_bounded`, none where it is
+confidence interval clipped to [0, 1], `ResidueStats.ci95_bounded`, none where it is
 undefined or not estimable) or `"se"` (± 1 standard error, the bars of 0.3);
 any other value raises `ValueError`, and `plotting.ERROR_BARS` lists the
 values. With `per_chain=True` the bars use the new property
-`GroupStats.chain_ci95_bounded`: each chain's 95 % interval over replicas,
+`ResidueStats.chain_ci95_bounded`: each chain's 95 % interval over replicas,
 clipped to [0, 1], NaN where it is undefined or where that chain never changed
 state.
 

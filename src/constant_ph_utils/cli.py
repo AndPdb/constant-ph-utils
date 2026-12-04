@@ -24,19 +24,19 @@ from .plotting import (PlotOptions, plot_lambda_hist, plot_protonation_convergen
                        plot_protonation_fraction, plot_protonation_running_avg,
                        single_residue_convergence)
 from .protonation import DEPROTONATED_ABOVE, PROTONATED_BELOW
-from .residues import build_groups, build_sites
+from .residues import build_residues, build_sites
 from .sampling import RELIABLE_SPAN_TAU
-from .stats import CHAIN_DIFF_MIN, FEW_SAMPLES, UNASSIGNED_MAX, convergence_curves, group_stats
+from .stats import CHAIN_DIFF_MIN, FEW_SAMPLES, UNASSIGNED_MAX, convergence_curves, residue_stats
 try:
     import argcomplete
 except ImportError:          # optional: only needed for shell tab-completion
     argcomplete = None
 
 
-def report_statistics(groups, stats, replicas, labels):
+def report_statistics(residues, stats, replicas, labels):
     """Say how the replica statistics are made, and what to watch out for."""
     n_rep = len(replicas)
-    pooled = any(len(g.sites) > 1 for g in groups)
+    pooled = any(len(g.sites) > 1 for g in residues)
     print("Statistics: protonated fraction of each replica"
           + (" (the average of its chains)" if pooled else "")
           + f"; average ± SE over the {n_rep} replica{'' if n_rep == 1 else 's'}, "
@@ -65,7 +65,7 @@ def report_statistics(groups, stats, replicas, labels):
               f"shortest.", flush=True)
 
     # Chains that differ: paired test over replicas plus a practical threshold
-    flagged = [g for g in groups if stats[g].asymmetric]
+    flagged = [g for g in residues if stats[g].asymmetric]
     if flagged:
         details = "; ".join(
             f"{g.resname} {g.resid}: " + ", ".join(
@@ -88,18 +88,18 @@ def _name_list(items) -> str:
     return shown + (f", and {len(items) - MAX_NAMES} more" if len(items) > MAX_NAMES else "")
 
 
-def report_sampling(groups, stats):
+def report_sampling(residues, stats):
     """
-    Say which residues the sampling checks flag (GroupStats; see the
+    Say which residues the sampling checks flag (ResidueStats; see the
     reference manual): counts and names only, never how to prepare replicas.
     """
-    show_chain = len({"+".join(g.chains) for g in groups}) > 1
+    show_chain = len({"+".join(g.chains) for g in residues}) > 1
 
     def name(g):
         return (f"{'+'.join(g.chains)}:" if show_chain else "") + f"{g.resname} {g.resid}"
 
     def flagged(prop):
-        return [g for g in groups if getattr(stats[g], prop)]
+        return [g for g in residues if getattr(stats[g], prop)]
 
     stuck = flagged("never_left")
     if stuck:
@@ -118,12 +118,12 @@ def report_sampling(groups, stats):
         print(f"Note: {len(once)} residue(s) changed state exactly once in every replica: "
               f"{_name_list([name(g) for g in once])}. They left their starting state and "
               f"never returned; --begin discards that start.", flush=True)
-    defined = [g for g in groups if stats[g].ci95_clipped is not None]
+    defined = [g for g in residues if stats[g].ci95_clipped is not None]
     clipped = [g for g in defined if stats[g].ci95_clipped]
     if clipped:
         print(f"Note: {len(clipped)} of the {len(defined)} estimable 95 % intervals reach "
               f"beyond [0, 1] and are clipped to it.", flush=True)
-    series = [stats[g].sampling.array("tau_reliable") for g in groups
+    series = [stats[g].sampling.array("tau_reliable") for g in residues
               if stats[g].sampling is not None]
     with_tau = sum(int(np.isfinite(a).sum()) for a in series)
     unreliable = sum(int((a == 0).sum()) for a in series)
@@ -275,22 +275,22 @@ def run(args):
 
     # The residues reported in the results: with --chains, the equivalent
     # sites of those chains are paired by residue identity and pooled
-    groups = build_groups(sites, CHAINS)
+    residues = build_residues(sites, CHAINS)
     all_chains = list(dict.fromkeys(s.chain for s in sites))
     # A replica folder or pooled chain named like a column of the fraction
     # table would overwrite that column: stop before loading
     if RUN_TYPE == "Publication" and CSV_OUTPUT:
         check_output_names(labels, list(dict.fromkeys(
-            ch for g in groups if len(g.sites) > 1 for ch in g.chains)))
+            ch for g in residues if len(g.sites) > 1 for ch in g.chains)))
 
     # --begin: no replica may be left without frames
     if BEGIN > 0:
         check_begin(PATHS_MD, labels, sites[0].lambda_coords[0], xvg_files, BEGIN, XVG_ROWS)
 
     # --res-ids: find each residue before any data is loaded
-    res_groups = []
+    res_residues = []
     for res_id in (RES_IDS or []):
-        matches = [g for g in groups if g.resid == res_id]
+        matches = [g for g in residues if g.resid == res_id]
         if not matches:
             raise ValueError(
                 f"--res-ids {res_id}: no titratable residue numbered {res_id} in "
@@ -300,7 +300,7 @@ def run(args):
             print(f"Note: --res-ids {res_id} matches {len(matches)} residues ("
                   + ", ".join(f"chain {'+'.join(g.chains)}" for g in matches)
                   + f"); plotting chain {'+'.join(matches[0].chains)}.", flush=True)
-        res_groups.append((res_id, matches[0]))
+        res_residues.append((res_id, matches[0]))
 
     # Figures per replica: all sites, or one figure per chain with --chains
     # (the listed chains first, then any other chain of the table)
@@ -354,20 +354,20 @@ def run(args):
     if RUN_TYPE == "Publication":     # In case we have replicas
 
         # ## Statistics over replicas: the replica is the independent sample
-        stats = {g: group_stats(g, replicas, max_unassigned=args.unassigned_max) for g in groups}
-        report_statistics(groups, stats, replicas, labels)
-        report_sampling(groups, stats)
+        stats = {g: residue_stats(g, replicas, max_unassigned=args.unassigned_max) for g in residues}
+        report_statistics(residues, stats, replicas, labels)
+        report_sampling(residues, stats)
 
         # ## Averaged and/or per-chain figures (--chain-plots); the per-chain
         # ones carry a _chains suffix. Without pooled chains there is only one view.
-        pooled = any(len(g.sites) > 1 for g in groups)
+        pooled = any(len(g.sites) > 1 for g in residues)
         if CHAIN_PLOTS != "average" and not pooled:
             print(f"Note: --chain-plots {CHAIN_PLOTS} needs chains pooled with "
                   f"--chains; plotting the averaged figures only.", flush=True)
         views = ({"average": [False], "separate": [True], "both": [False, True]}[CHAIN_PLOTS]
                  if pooled else [False])
 
-        # ## Protonation convergence: one panel per residue group
+        # ## Protonation convergence: one panel per residue
         print("Plotting protonation convergence", flush=True)
 
         # The CSV files hold the averaged and, with pooled chains, the per-chain
@@ -375,15 +375,15 @@ def run(args):
         csv_views = ([False, True] if pooled else [False]) if CSV_OUTPUT else []
         for per_chain in dict.fromkeys(views + csv_views):
             suffix = "_chains" if per_chain else ""
-            curves = {g: convergence_curves(g, replicas, per_chain, opts.max_points) for g in groups}
+            curves = {g: convergence_curves(g, replicas, per_chain, opts.max_points) for g in residues}
             if per_chain in views:
-                fig = plot_protonation_convergence(replicas, groups, opts, stats=stats,
+                fig = plot_protonation_convergence(replicas, residues, opts, stats=stats,
                                                    per_chain=per_chain, curves=curves)
                 fig.savefig(os.path.join(
                     OUTPUT_DIR_PLOT, f"{CONVERG_PREFIX}_convergence{suffix}.png"), dpi=300)
                 plt.close(fig)
             if per_chain in csv_views:
-                write_table(convergence_table(replicas, groups, per_chain, opts.max_points,
+                write_table(convergence_table(replicas, residues, per_chain, opts.max_points,
                                               curves=curves, labels=labels),
                             os.path.join(CSV_OUTPUT, f"protonation_convergence{suffix}.csv"))
 
@@ -391,14 +391,14 @@ def run(args):
         print("Plotting protonation fractions", flush=True)
 
         if CSV_OUTPUT:
-            wide, long = fraction_tables(groups, stats, labels)
+            wide, long = fraction_tables(residues, stats, labels)
             write_table(wide, os.path.join(CSV_OUTPUT, "protonation_fractions.csv"))
             write_table(long, os.path.join(CSV_OUTPUT, "protonation_fractions_long.csv"))
         if NPZ_OUTPUT:
-            save_fraction_npz(groups, stats, os.path.join(OUTPUT_DIR_PLOT, "npz_proton_fraction"))
+            save_fraction_npz(residues, stats, os.path.join(OUTPUT_DIR_PLOT, "npz_proton_fraction"))
         for per_chain in views:
             figures = plot_protonation_fraction(
-                replicas, groups, stats=stats, per_chain=per_chain,
+                replicas, residues, stats=stats, per_chain=per_chain,
                 single_letter=SINGLE_LETTER, show_replicas=SHOW_REPLICAS,
                 error_bars=args.fraction_error_bars)
             for i, fig in enumerate(figures):
@@ -412,11 +412,11 @@ def run(args):
         if RES_IDS:
             print("Plotting single-residue convergence", flush=True)
 
-            for res_id, group in res_groups:
+            for res_id, residue in res_residues:
                 for per_chain in views:
                     fig = single_residue_convergence(
-                        group, replicas, single_letter=SINGLE_LETTER, all_chains=all_chains,
-                        stats=stats[group], per_chain=per_chain,
+                        residue, replicas, single_letter=SINGLE_LETTER, all_chains=all_chains,
+                        stats=stats[residue], per_chain=per_chain,
                         convergence_spread=args.convergence_spread)
                     suffix = "_chains" if per_chain else ""
                     fig.savefig(os.path.join(
