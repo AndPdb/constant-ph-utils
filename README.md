@@ -4,7 +4,7 @@
 
 Analysis and plotting toolkit for **GROMACS constant-pH molecular dynamics (MD)** simulations: simulations at a fixed pH (the acidity of the solution), run with the molecular-dynamics program GROMACS.  
 Reads λ-coordinate XVG files, computes protonation statistics across replicas, and generates publication-ready figures.
-Here λ (lambda) is the coordinate of a titratable residue that moves between 0 (protonated) and 1 (deprotonated), with one λ per state for a histidine; XVG is the text format of the plot files that GROMACS writes (`.xvg`), and a replica is an independent simulation of the same system.
+Here λ is the coordinate of a titratable residue that moves between 0 (protonated) and 1 (deprotonated), with one λ per state for a histidine; XVG is the text format of the plot files that GROMACS writes, and a replica is an independent simulation of the same system.
 
 Copyright © 2026 Andrea Pasquadibisceglie. Released under GPL-3.0-or-later (the GNU General Public License, version 3 or any later version).
 
@@ -54,10 +54,10 @@ Histidines (CHARMM `HSPT`, Amber `HIPT`) are analysed as one residue with three 
 ## Requirements
 
 - **Python ≥ 3.10**
-- **NumPy ≥ 1.23** (the array library)
-- **pandas ≥ 1.3** (the table library)
-- **matplotlib ≥ 3.5** (the plotting library)
-- **SciPy ≥ 1.8** (the scientific library)
+- **NumPy ≥ 1.23**
+- **pandas ≥ 1.3**
+- **matplotlib ≥ 3.5**
+- **SciPy ≥ 1.8**
 - **argcomplete** (optional, for [shell tab-completion](docs/user-guide/running.md#shell-completion) of the options)
 
 ---
