@@ -11,4 +11,4 @@ into a table, and `build_sites`, which groups the table into titratable sites.
 `lambda_ids(sites)` gives the coordinate-to-site map that
 `parse_lambda_reference` returned.
 
-Findings F06, F07
+Findings F06, F07 of the code review of December 2026

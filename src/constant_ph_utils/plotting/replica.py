@@ -1,20 +1,22 @@
 """
-Figures of one replica: the λ histograms and the protonation time series.
+Figures of one replica: the λ histograms and the running average of the
+protonated fraction.
 
 Copyright (C) 2026  Andrea Pasquadibisceglie
 Licensed under GPL-3.0-or-later; see LICENSE for the full text.
 """
 
+import warnings
 from typing import Sequence
 
 import numpy as np
 
-from ..export import sample_frames
-from ..protonation import site_timeseries
+from ..stats import sampled_frames
+from ..protonation import site_running_avg
 from ..residues import Site
 from .style import PlotOptions, _finish, _grid, _panel_title, _spans_chains, _time_axis
 
-__all__ = ["plot_lambda_hist", "plot_protonation_timeseries"]
+__all__ = ["plot_lambda_hist", "plot_protonation_running_avg"]
 
 
 def plot_lambda_hist(xvg_data, sites: Sequence[Site], opts: PlotOptions = PlotOptions()):
@@ -30,7 +32,7 @@ def plot_lambda_hist(xvg_data, sites: Sequence[Site], opts: PlotOptions = PlotOp
     Returns:
         The Figure.
     """
-    panels = [(site, coord) for site in sites for coord in site.coords]
+    panels = [(site, coord) for site in sites for coord in site.lambda_coords]
     fig, axes = _grid(len(panels), opts,
                       xvg_data.analysis_dir if opts.quality == "Debug" else "Lambda distributions")
     show_chain = _spans_chains(sites)
@@ -44,7 +46,7 @@ def plot_lambda_hist(xvg_data, sites: Sequence[Site], opts: PlotOptions = PlotOp
     return _finish(fig, axes, opts.cols)
 
 
-def plot_protonation_timeseries(xvg_data, sites: Sequence[Site],
+def plot_protonation_running_avg(xvg_data, sites: Sequence[Site],
                                 opts: PlotOptions = PlotOptions()):
     """
     Running protonated fraction of each site in one replica against simulated
@@ -56,17 +58,30 @@ def plot_protonation_timeseries(xvg_data, sites: Sequence[Site],
         opts: grid layout and titles.
 
     Returns:
-        The Figure. The plotted points are export.timeseries_table, and
-        export.save_timeseries_npz saves the full series.
+        The Figure. The plotted points are export.running_avg_table, and
+        export.save_running_avg_npz saves the full series.
     """
     fig, axes = _grid(len(sites), opts,
-                      xvg_data.analysis_dir if opts.quality == "Debug" else "Protonation time-series")
+                      xvg_data.analysis_dir if opts.quality == "Debug"
+                      else "Running average of the protonated fraction")
     show_chain = _spans_chains(sites)
     for ax, site in zip(axes, sites):
-        time, frac = site_timeseries(site, xvg_data)
-        idx = sample_frames(len(frac), opts.max_points)
+        time, frac = site_running_avg(site, xvg_data)
+        idx = sampled_frames(len(frac), opts.max_points)
         ax.plot(time[idx] / 1000.0, frac[idx])
         ax.set_ylim(-0.1, 1.1)
         _time_axis(ax)
         ax.set_title(_panel_title(site, opts, show_chain))
     return _finish(fig, axes, opts.cols, "Time (ns)")
+
+
+# Names before 0.4: still importable until 0.5, with a FutureWarning on use.
+_RENAMED = {"plot_protonation_timeseries": "plot_protonation_running_avg"}
+
+
+def __getattr__(name):
+    if name in _RENAMED:
+        warnings.warn(f"{__name__}.{name} is deprecated and will be removed in 0.5; "
+                      f"use {_RENAMED[name]}.", FutureWarning, stacklevel=2)
+        return globals()[_RENAMED[name]]
+    raise AttributeError(f"module {__name__!r} has no attribute {name!r}")

@@ -6,16 +6,18 @@ Copyright (C) 2026  Andrea Pasquadibisceglie
 Licensed under GPL-3.0-or-later; see LICENSE for the full text.
 """
 
+import math
 import operator
 import os
 from concurrent.futures import ProcessPoolExecutor, as_completed
-from dataclasses import dataclass, field
+import warnings
+from dataclasses import InitVar, dataclass, field
 from typing import Dict, List, Optional, Tuple
 
 import numpy as np
 import pandas as pd
 
-__all__ = ["load_xvg", "XVGData", "BUFFER_GROUP", "read_lambda_reference"]
+__all__ = ["load_xvg", "xvg_time_span", "xvg_path", "XVGData", "BUFFER_GROUP", "read_lambda_reference"]
 
 
 def load_xvg(filepath: str, max_rows: Optional[int] = None) -> Tuple[np.ndarray, bool]:
@@ -46,11 +48,88 @@ def load_xvg(filepath: str, max_rows: Optional[int] = None) -> Tuple[np.ndarray,
     return data, truncated
 
 
+def _data_time(line: bytes, filepath: str) -> Optional[float]:
+    """The time of an XVG data line; None for a blank, comment or legend line."""
+    text = line.decode(errors="replace").strip()
+    if not text or text.startswith(("#", "@")):
+        return None
+    try:
+        return float(text.split()[0])
+    except ValueError as err:
+        raise ValueError(f"{filepath}: cannot parse XVG data ({err})") from err
+
+
+def xvg_time_span(filepath: str, max_rows: Optional[int] = None) -> Tuple[float, float]:
+    """
+    Time (ps) of the first and last data rows of a ``gmx cphmd`` XVG file,
+    reading only its first and last lines.
+
+    Args:
+        filepath: Path to the XVG file.
+        max_rows: As in load_xvg: the last row is then the ``max_rows``-th
+            data row (or the last one, if the file has fewer).
+
+    Raises:
+        ValueError: if the file has no data row, or one cannot be parsed.
+    """
+    with open(filepath, "rb") as f:
+        first = last = None
+        rows = 0
+        for line in f:
+            t = _data_time(line, filepath)
+            if t is None:
+                continue
+            if first is None:
+                first = t
+            last, rows = t, rows + 1
+            if max_rows is None or rows >= max_rows:
+                break
+        if first is None:
+            raise ValueError(f"{filepath}: no data rows.")
+        if max_rows is not None:
+            return first, last
+        # The last data row: read the end of the file, a growing block at a time
+        f.seek(0, os.SEEK_END)
+        end = f.tell()
+        block = 4096
+        while True:
+            start = max(0, end - block)
+            f.seek(start)
+            lines = f.read(end - start).split(b"\n")
+            if start > 0:
+                lines = lines[1:]               # may begin in the middle of a line
+            for line in reversed(lines):
+                t = _data_time(line, filepath)
+                if t is not None:
+                    return first, t
+            if start == 0:
+                return first, last
+            block *= 4
+
+
 def _load_for_pool(filepath: str, coord_id: int,
                    max_rows: Optional[int]) -> Tuple[int, np.ndarray, bool]:
     """ProcessPoolExecutor worker: load one coordinate file."""
     data, truncated = load_xvg(filepath, max_rows)
     return coord_id, data, truncated
+
+
+def xvg_path(analysis_dir: str, coord_id: int,
+             filenames: Optional[Dict[int, str]] = None) -> str:
+    """
+    The XVG file of a coordinate in a replica folder: the first that exists of
+    its name in ``filenames`` (the coordinateFile column of
+    lambdareference.dat), cphmd-coord-N.xvg and lambda-coord-N.xvg; the first
+    of them if none exists.
+    """
+    names = []
+    if filenames and coord_id in filenames:
+        names.append(os.path.basename(str(filenames[coord_id])))
+    for default in (f"cphmd-coord-{coord_id}.xvg", f"lambda-coord-{coord_id}.xvg"):
+        if default not in names:
+            names.append(default)
+    candidates = [os.path.join(analysis_dir, n) for n in names]
+    return next((c for c in candidates if os.path.exists(c)), candidates[0])
 
 
 @dataclass
@@ -62,7 +141,8 @@ class XVGData:
 
     Args:
         analysis_dir: Directory containing the XVG files.
-        coordids: Coordinate ids to load. Every file must exist.
+        lambda_coords: Lambda-coordinate ids to load. Every file must exist.
+            ``coordids``, the name before 0.4, still works but warns.
         num_rows: Optional cap on the data rows read per file (truncates the
             trajectory; a warning is printed when it does). None reads all.
         num_threads: Number of worker processes used for loading.
@@ -72,34 +152,46 @@ class XVGData:
             first that exists of: this name, cphmd-coord-N.xvg (gmx cphmd's
             default) and lambda-coord-N.xvg (``gmx cphmd -o lambda.xvg``, as
             in phbuilder 1.5's instructions).
+        begin_ps: Discard the start of the replica: the frames before the
+            first one at least ``begin_ps`` ps after the first frame read.
+            0 (the default) keeps every frame. Applied after ``num_rows``.
+
+    Attributes:
+        data: The (n, 2) array of (time, lambda) of each coordinate, from the
+            first frame kept.
+        t0: Time (ps) of the first frame read, before any was discarded: the
+            start of the replica (NaN for a replica without frames).
+        begin_row: Index in the XVG files (0-based, over the data rows) of
+            the first frame kept: 0 unless ``begin_ps`` discards frames.
     """
 
     analysis_dir: str
-    coordids: List[int] = field(default_factory=list)
+    lambda_coords: List[int] = field(default_factory=list)
     num_rows: Optional[int] = None
     num_threads: int = 2
     verbose: bool = False
     filenames: Optional[Dict[int, str]] = None
+    coordids: InitVar[Optional[List[int]]] = None      # name before 0.4; warns
+    begin_ps: float = 0.0
     data: Dict[int, np.ndarray] = field(
         default_factory=dict, init=False, repr=False)
+    t0: float = field(default=float("nan"), init=False)
+    begin_row: int = field(default=0, init=False)
 
-    def __post_init__(self):
+    def __post_init__(self, coordids=None):
+        if coordids is not None:
+            warnings.warn("XVGData(coordids=...) is deprecated and will be removed in 0.5; "
+                          "use XVGData(lambda_coords=...).", FutureWarning, stacklevel=3)
+            if not self.lambda_coords:
+                self.lambda_coords = list(coordids)
+        if not (math.isfinite(self.begin_ps) and self.begin_ps >= 0):
+            raise ValueError(f"begin_ps must be a finite time >= 0 ps, not {self.begin_ps}.")
         # safe place to call the loader after the instance exists
         self.load_all_data()
 
-    def _candidates(self, coord_id: int) -> List[str]:
-        names = []
-        if self.filenames and coord_id in self.filenames:
-            names.append(os.path.basename(str(self.filenames[coord_id])))
-        for default in (f"cphmd-coord-{coord_id}.xvg", f"lambda-coord-{coord_id}.xvg"):
-            if default not in names:
-                names.append(default)
-        return [os.path.join(self.analysis_dir, n) for n in names]
-
     def _path(self, coord_id: int) -> str:
         """The coordinate's file: the first candidate that exists, else the first."""
-        candidates = self._candidates(coord_id)
-        return next((c for c in candidates if os.path.exists(c)), candidates[0])
+        return xvg_path(self.analysis_dir, coord_id, self.filenames)
 
     def load_all_data(self):
         """
@@ -110,7 +202,7 @@ class XVGData:
             ValueError: if a file cannot be parsed, or if the coordinates of
                 this directory do not share the same time column.
         """
-        missing = [self._path(cid) for cid in self.coordids
+        missing = [self._path(cid) for cid in self.lambda_coords
                    if not os.path.exists(self._path(cid))]
         if missing:
             shown = "\n  ".join(missing[:10])
@@ -126,7 +218,7 @@ class XVGData:
         with ProcessPoolExecutor(max_workers=self.num_threads) as executor:
             futures_dict = {}
 
-            for coord_id in self.coordids:
+            for coord_id in self.lambda_coords:
                 coord_xvg_path = self._path(coord_id)
                 if self.verbose:
                     print(coord_xvg_path, flush=True)
@@ -148,6 +240,26 @@ class XVGData:
                   f"t <= {t_last:g} ps is analysed.", flush=True)
 
         self._check_consistent()
+        self._discard_start()
+
+    def _discard_start(self):
+        """Keep the frames from the first one at least begin_ps after the first frame read."""
+        if not self.data:
+            return
+        time = self.data[min(self.data)][:, 0]
+        if not len(time):
+            return
+        self.t0 = float(time[0])
+        if self.begin_ps == 0:
+            return
+        kept = np.flatnonzero(time - self.t0 >= self.begin_ps - 1e-6)
+        if not kept.size:
+            raise ValueError(
+                f"{self.analysis_dir}: begin_ps = {self.begin_ps:g} ps discards every frame: "
+                f"the frames read span t = {time[0]:g}..{time[-1]:g} ps "
+                f"({(time[-1] - time[0]) / 1000:g} ns).")
+        self.begin_row = int(kept[0])
+        self.data = {coord_id: arr[self.begin_row:] for coord_id, arr in self.data.items()}
 
     def _check_consistent(self):
         """All coordinates of one simulation must share the same time column."""

@@ -7,8 +7,10 @@
 ## NPZ files stay in their folder
 
 The residue names and chain identifiers of `lambdareference.dat` become part
-of the NPZ file names (`--npz-output`). In 0.2, a name holding `/` or `..`,
+of the NPZ file names (`--npz-output`; NPZ files are the archives of
+arrays of the numerical library NumPy). In 0.2, a name holding `/` or `..`,
 such as `../../ASPT`, put its file outside `<dir-plot>`. Such a table is now
 rejected when it is read, before any analysis, with an error naming the row;
 `save_timeseries_npz` and `save_fraction_npz` also refuse such names, before
-writing anything. phbuilder never writes them, so results do not change.
+writing anything. phbuilder, the tool that sets up the simulations, never
+writes them, so results do not change.

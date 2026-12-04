@@ -89,7 +89,7 @@ def test_time_axes_with_2_ps_spacing(make_run):
     fx, res = make_run("time_2ps", build_2ps, render=False)
     res.check()
     ends = {rep: fx.time[rep][-1] / 1000 for rep in fx.replicas}
-    expected = {f"{rep}_timeseries.png": ends[rep] for rep in fx.replicas}
+    expected = {f"{rep}_running_avg.png": ends[rep] for rep in fx.replicas}
     expected[f"{'-'.join(fx.replicas)}_convergence.png"] = min(ends.values())   # cut to the shortest
     for name, t_end in expected.items():
         for t in last_point_times_ns(res.figures[name], name):
@@ -108,7 +108,7 @@ def test_short_runs_are_analysed(make_run):
     fx, res = make_run("short_run", build_short, render=False)
     res.check()
     for rep in fx.replicas:
-        assert drawn_panels(res.figures[f"{rep}_timeseries.png"]), rep
+        assert drawn_panels(res.figures[f"{rep}_running_avg.png"]), rep
 
 
 # --------------------------------------------------------------- grid layout ---
@@ -118,7 +118,7 @@ def assert_every_panel_kept(fx, res):
     n_coords = sum(k for *_, k in fx.rows)
     for rep in fx.replicas:
         assert len(drawn_panels(res.figures[f"{rep}_histograms.png"])) == n_coords, f"{rep} histograms"
-        assert len(drawn_panels(res.figures[f"{rep}_timeseries.png"])) >= len(fx.rows), f"{rep} time series"
+        assert len(drawn_panels(res.figures[f"{rep}_running_avg.png"])) >= len(fx.rows), f"{rep} time series"
     conv = f"{'-'.join(fx.replicas)}_convergence.png"
     assert len(drawn_panels(res.figures[conv])) >= len(fx.rows), conv
 
@@ -161,7 +161,7 @@ def test_plot_flags_reach_every_grid(make_run):
     """
     fx, res = make_run("plot_flags", build_flags, render=False)
     res.check()
-    names = [f"{rep}_{kind}.png" for rep in fx.replicas for kind in ("histograms", "timeseries")]
+    names = [f"{rep}_{kind}.png" for rep in fx.replicas for kind in ("histograms", "running_avg")]
     names.append(f"{'-'.join(fx.replicas)}_convergence.png")
     for name in names:
         panels = drawn_panels(res.figures[name])
@@ -202,7 +202,7 @@ def test_sibling_replicas_get_distinct_outputs(tmp_path):
     out = tmp_path / "out"
     hist = {n for n in res.figures if n.endswith("_histograms.png")}
     assert len(hist) == 3, f"histogram figures: {sorted(hist)}"
-    for pattern in ("*_histograms.png", "*_timeseries.png", "csv/*_protonation_timeseries.csv"):
+    for pattern in ("*_histograms.png", "*_running_avg.png", "csv/*_protonation_running_avg.csv"):
         files = sorted(p.name for p in out.glob(pattern))
         assert len(files) == 3, f"{pattern}: {files}"
 
@@ -280,9 +280,17 @@ def test_single_replica_publication_warns(tmp_path):
     the standard error is undefined, and the run must say so (it silently
     produced NaN error bars, plus cryptic numpy warnings). Any wording that
     names the single replica / n = 1 or the undefined SE is accepted, printed,
-    warned or logged.
+    warned or logged. Asp10 never changes state: the note on it does not
+    speak of a standard error of 0, which one replica does not have.
     """
-    fx = make_fixture(tmp_path / "data", basic_rows(), replicas=["MD1"])
+    fx = make_fixture(tmp_path / "data", basic_rows(), replicas=["MD1"],
+                      frac=lambda s, chain, r: 1.0 if s == 0 else 0.3 + 0.1 * s)
     res = run(tmp_path, fx)
     res.check()
     assert SE_UNDEFINED.search(res.output), "no warning that the SE is undefined with one replica"
+    assert "over the 1 replica," in res.output and "1 replicas" not in res.output
+    assert "never changed state in any replica: ASPT 10." in res.output
+    assert "standard error of 0" not in res.output
+    conv = res.figures["MD1_convergence.png"]
+    assert not any((l.get_gid() or "").startswith("replica") for ax in conv.axes for l in ax.lines)
+    assert any("the running fraction of the replica" in t.get_text() for t in conv.texts)

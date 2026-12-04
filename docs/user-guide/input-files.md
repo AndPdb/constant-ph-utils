@@ -1,12 +1,17 @@
 # Input files
 
 constant-ph-utils reads two kinds of files written by a constant-pH simulation
-set up with [phbuilder](https://gitlab.com/gromacs-constantph/phbuilder):
+run with GROMACS, the molecular-dynamics program, and set up with
+[phbuilder](https://gitlab.com/gromacs-constantph/phbuilder). In such a
+simulation each titratable residue has a λ coordinate, which moves between 0
+(the protonated state) and 1 (the deprotonated state); a histidine has one λ
+per state. The two kinds of files are:
 
 - **`lambdareference.dat`**, the table of λ coordinates that phbuilder writes
   next to the topology;
 - **one XVG file per λ coordinate and replica**, extracted from each replica's
-  energy file with `gmx cphmd`.
+  energy file with `gmx cphmd`. XVG is the text format of the plot files that
+  GROMACS writes; a replica is an independent simulation of the same system.
 
 ## Folder layout
 
@@ -45,19 +50,23 @@ gmx cphmd -s ../MD.tpr -e ../MD.edr -numplot 1                 # cphmd-coord-N.x
 gmx cphmd -s ../MD.tpr -e ../MD.edr -o lambda.xvg -numplot 1   # lambda-coord-N.xvg
 ```
 
-Each file has two columns, time (ps) and λ. Lines starting with `#` or `@`,
-and blank lines, are skipped. The file of coordinate *N* is the one named in
-the `coordinateFile` column of `lambdareference.dat`; if it does not exist,
+Each file has two columns, time in picoseconds (ps) and λ. Lines starting with
+`#` or `@`, and blank lines, are skipped. The file of coordinate number *N* is
+the one named in the `coordinateFile` column of `lambdareference.dat`; if it
+does not exist,
 `cphmd-coord-N.xvg` and then `lambda-coord-N.xvg` are used. Only the file name
 is used, not any folder in `coordinateFile`.
 
 - **Every coordinate of a replica must have the same frames** (the same time
   column), as `gmx cphmd` writes them; the run stops otherwise, naming both
   files.
-- **Replicas may differ** in length and in output spacing: fractions use every
-  frame of each replica, and the convergence plots align the replicas on the
-  time elapsed since their start (see
-  [Statistics](../reference-manual/statistics.md#convergence)).
+- **Replicas may differ** in length, in output spacing and in their first
+  time: fractions use every frame of each replica (after `--begin`), and the
+  convergence plots align the replicas on the time elapsed since their start
+  (see [Statistics](../reference-manual/statistics.md#convergence)).
+- **The start of a replica** is the time of its first row. `--begin T` counts
+  T, a time in nanoseconds (ns), from there, whatever that time is (0, or the
+  end time of a previous run that was continued).
 - **Missing files** stop the run before anything is analysed; the error lists
   those of the replica being loaded (the first ten, and how many more).
 
@@ -68,7 +77,7 @@ row *i* is coordinate *i*.
 
 | Column | Contents |
 |---|---|
-| `resname` | Name of the titratable group, e.g. `ASPT`, `GLUT`, `LYST`, `ARGT`, `HSPT` |
+| `resname` | Name of the titratable group, for example `ASPT`, `GLUT`, `LYST`, `ARGT`, `HSPT` |
 | `coord#` or `state#` (2nd column) | State number: 1, 2, 3 for the three coordinates of a histidine, 1 for any other residue |
 | `resid` | Residue number (an integer) |
 | `chain` | Chain identifier |
@@ -85,16 +94,18 @@ the run stops with a message naming the row or the residue when:
 - a residue number is not an integer (see below);
 - a residue name or chain identifier contains `/`, `\` or `..`: they become
   part of the [NPZ file](output-files.md#npz-files) names, which must stay in
-  their folder. phbuilder never writes such names.
+  their folder (an NPZ file is NumPy's archive of arrays, `.npz`).
+  phbuilder never writes such names.
 
 ### Titratable groups
 
 Every single-site group is analysed with λ = 0 the protonated and λ = 1 the
-deprotonated state, as in phbuilder's groups (`ASPT`, `GLUT`, `ARGT`, `LYST`,
-`CYST` with CHARMM; `ASHT`, `GLHT`, `LYST`, `CYST`, `TYRT` with Amber). A
-histidine is one residue with three coordinates, one per state, for both CHARMM
-(`HSPT`) and Amber (`HIPT`). How each frame is classified is
-described in [Protonation states](../reference-manual/protonation-states.md).
+deprotonated state, as in phbuilder's groups: `ASPT`, `GLUT`, `ARGT`, `LYST`,
+`CYST` with the CHARMM force field; `ASHT`, `GLHT`, `LYST`, `CYST`, `TYRT`
+with the Amber force field. A histidine is one residue with
+three coordinates, one per state, for both CHARMM (`HSPT`) and Amber (`HIPT`).
+How each frame is classified is described in
+[Protonation states](../reference-manual/protonation-states.md).
 
 ### phbuilder versions
 
@@ -107,5 +118,5 @@ Tables written by every phbuilder version are read:
   list the charge-buffer coordinate (`BUF`) as the last row. It is not a
   titratable site and is skipped, with a note.
 
-Residue numbers with insertion codes (e.g. `100A`), which phbuilder 1.5 keeps,
-are not supported: the run stops with an error naming the row.
+Residue numbers with insertion codes (for example `100A`), which phbuilder 1.5
+keeps, are not supported: the run stops with an error naming the row.

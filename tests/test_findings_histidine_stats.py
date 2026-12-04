@@ -59,13 +59,13 @@ def test_histidine_appears_once_in_series_outputs(make_run):
     """
     fx, res = make_run("his_once", build_single, render=False)
     res.check()
-    csvs = [f"{rep}_protonation_timeseries.csv" for rep in fx.replicas]
+    csvs = [f"{rep}_protonation_running_avg.csv" for rep in fx.replicas]
     for name in csvs + ["protonation_convergence.csv"]:
         df = pd.read_csv(res.cwd / "out/csv" / name)
         key = (["chain"] if "chain" in df.columns else []) + ["resname", "resid", "frame"]
         dup = df.duplicated(subset=key).sum()
         assert dup == 0, f"{name}: {dup} repeated rows (histidine written more than once)"
-    figures = [f"{rep}_timeseries.png" for rep in fx.replicas] + [f"{'-'.join(fx.replicas)}_convergence.png"]
+    figures = [f"{rep}_running_avg.png" for rep in fx.replicas] + [f"{'-'.join(fx.replicas)}_convergence.png"]
     for name in figures:
         panels = [ax for ax in res.figures[name].axes
                   if any(len(line.get_xdata()) > 2 for line in ax.lines)]

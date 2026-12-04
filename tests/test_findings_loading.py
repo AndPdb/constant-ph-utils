@@ -37,7 +37,7 @@ def assert_fractions_equal_truth(fx, res):
 def test_xvgdata_works_with_its_defaults(tmp_path):
     """XVGData's defaults must be usable (they were non-callable default_factory ints)."""
     fx = make_fixture(tmp_path, [("GLUT", 20, "A", 1)])
-    data = no_crash(TypeError, cph.XVGData, str(fx.replica_dirs["MD1"]), coordids=[1])
+    data = no_crash(TypeError, cph.XVGData, str(fx.replica_dirs["MD1"]), lambda_coords=[1])
     assert len(data[1]) == len(fx.time["MD1"]), "by default every frame is read"
 
 
@@ -45,7 +45,7 @@ def test_xvgdata_works_with_its_defaults(tmp_path):
 def test_xvgdata_accepts_numpy_integers(tmp_path):
     """Coordinate ids often come out of numpy/pandas as np.int64."""
     fx = make_fixture(tmp_path, [("GLUT", 20, "A", 1)])
-    data = cph.XVGData(str(fx.replica_dirs["MD1"]), coordids=[1], num_rows=100000,
+    data = cph.XVGData(str(fx.replica_dirs["MD1"]), lambda_coords=[1], num_rows=100000,
                             num_threads=1)
     assert np.array_equal(no_crash(TypeError, data.__getitem__, np.int64(1)), data[1])
 

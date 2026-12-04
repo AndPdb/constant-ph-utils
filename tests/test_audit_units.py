@@ -87,7 +87,7 @@ def test_xvgdata_reads_exactly_what_is_in_the_files(tmp_path):
                     '@    title "Lambda"\n@TYPE xy\n')
             for t, v in enumerate(values):
                 f.write(f"{t * 2.0:10.4f} {v:10.4f}\n")
-    data = cph.XVGData(str(tmp_path), coordids=[1, 2], num_rows=100000, num_threads=2)
+    data = cph.XVGData(str(tmp_path), lambda_coords=[1, 2], num_rows=100000, num_threads=2)
     assert len(data) == 2 and 1 in data and 3 not in data
     for c in lam:
         expected = ref.read_xvg(tmp_path / f"cphmd-coord-{c}.xvg")
@@ -107,13 +107,81 @@ def test_xvg_file_names_come_from_the_table(tmp_path):
     _write_xvg(tmp_path / "lambda-coord-1.xvg", [0.1, 0.9])        # named in the table
     _write_xvg(tmp_path / "cphmd-coord-2.xvg", [0.9, 0.9])         # table name absent: default
     _write_xvg(tmp_path / "lambda-coord-3.xvg", [0.1, 0.1])        # no table name: other default
-    data = cph.XVGData(str(tmp_path), coordids=[1, 2, 3], num_threads=1,
+    data = cph.XVGData(str(tmp_path), lambda_coords=[1, 2, 3], num_threads=1,
                             filenames={1: "lambda-coord-1.xvg", 2: "lambda-coord-2.xvg"})
     assert list(data[1][:, 1]) == [0.1, 0.9] and list(data[2][:, 1]) == [0.9, 0.9]
     assert list(data[3][:, 1]) == [0.1, 0.1]
     with pytest.raises(FileNotFoundError, match=r"lambda-coord-4\.xvg"):
-        cph.XVGData(str(tmp_path), coordids=[4], num_threads=1,
+        cph.XVGData(str(tmp_path), lambda_coords=[4], num_threads=1,
                          filenames={4: "lambda-coord-4.xvg"})
+
+
+def _write_timed_xvg(path, time, values):
+    with open(path, "w") as f:
+        f.write("# header\n@    title \"Lambda\"\n")
+        for t, v in zip(time, values):
+            f.write(f"{t:12.4f} {v:10.4f}\n")
+        f.write("\n\n")                                   # trailing blank lines
+
+
+def test_begin_discards_the_start_of_a_replica(tmp_path):
+    """
+    begin_ps keeps the frames from the first one at least begin_ps after the
+    replica's first frame, the same rows for every coordinate: at 1 ps
+    spacing from t = 250 ps, 1.5 ns starts at row 1500 (t = 1750 ps).
+    """
+    time = 250.0 + np.arange(3000)
+    lam = {1: np.where(np.arange(3000) % 3 == 0, 0.95, 0.05), 2: np.full(3000, 0.97)}
+    for c, values in lam.items():
+        _write_timed_xvg(tmp_path / f"cphmd-coord-{c}.xvg", time, values)
+    files = {c: ref.read_xvg(tmp_path / f"cphmd-coord-{c}.xvg") for c in lam}
+    for begin, row in ((1500.0, 1500), (1500.5, 1501), (0.0, 0), (2999.0, 2999)):
+        data = cph.XVGData(str(tmp_path), lambda_coords=[1, 2], num_threads=1, begin_ps=begin)
+        assert (data.t0, data.begin_row) == (250.0, row), begin
+        for c in lam:
+            assert np.array_equal(data[c], files[c][row:]), (begin, c)
+    with pytest.raises(ValueError, match=r"begin_ps = 3000 ps discards every frame.*250\.\.3249"):
+        cph.XVGData(str(tmp_path), lambda_coords=[1, 2], num_threads=1, begin_ps=3000.0)
+
+
+def test_begin_applies_after_xvg_rows(tmp_path, capsys):
+    """num_rows cuts the end first; begin_ps then cuts the start of what was read."""
+    _write_timed_xvg(tmp_path / "cphmd-coord-1.xvg", np.arange(3000.0), np.full(3000, 0.05))
+    data = cph.XVGData(str(tmp_path), lambda_coords=[1], num_threads=1, num_rows=1000,
+                       begin_ps=600.0)
+    assert data.begin_row == 600 and list(data[1][[0, -1], 0]) == [600.0, 999.0]
+    with pytest.raises(ValueError, match="discards every frame"):
+        cph.XVGData(str(tmp_path), lambda_coords=[1], num_threads=1, num_rows=1000,
+                    begin_ps=1000.0)
+    capsys.readouterr()                                       # the truncation warnings
+
+
+@pytest.mark.parametrize("begin", [-1.0, float("nan"), float("inf")])
+def test_begin_must_be_a_time_of_at_least_zero(tmp_path, begin):
+    """A bad begin_ps is refused before any file is looked for."""
+    with pytest.raises(ValueError, match="begin_ps must be a finite time >= 0 ps"):
+        cph.XVGData(str(tmp_path), lambda_coords=[1], num_threads=1, begin_ps=begin)
+
+
+def test_xvg_time_span_reads_the_first_and_last_rows(tmp_path):
+    """
+    xvg_time_span equals the first and last times of the reference reader, for
+    a file longer than its read-back block, with trailing blank lines, and with
+    max_rows; a file without data rows is refused.
+    """
+    path = tmp_path / "long.xvg"
+    _write_timed_xvg(path, 100.0 + 2.0 * np.arange(5000), np.full(5000, 0.5))
+    time = ref.read_xvg(path)[:, 0]
+    assert cph.xvg_time_span(str(path)) == (time[0], time[-1])
+    assert cph.xvg_time_span(str(path), max_rows=7) == (time[0], time[6])
+    assert cph.xvg_time_span(str(path), max_rows=10**6) == (time[0], time[-1])
+    short = tmp_path / "short.xvg"
+    _write_timed_xvg(short, [5.0], [0.5])
+    assert cph.xvg_time_span(str(short)) == (5.0, 5.0)
+    empty = tmp_path / "empty.xvg"
+    empty.write_text("# only a header\n@ title\n\n")
+    with pytest.raises(ValueError, match="no data rows"):
+        cph.xvg_time_span(str(empty))
 
 
 def test_phbuilder_15_table(tmp_path):
@@ -128,7 +196,7 @@ def test_phbuilder_15_table(tmp_path):
     assert list(table["chain"]) == ["", "", "", ""], "'_' is the empty chain"
     assert list(table["coordinateFile"]) == [f"lambda-coord-{c}.xvg" for c in range(1, 5)]
     sites = cph.build_sites(table)
-    assert [(s.resname, s.resid, s.coords) for s in sites] == [("GLUT", 20, (1,)),
+    assert [(s.resname, s.resid, s.lambda_coords) for s in sites] == [("GLUT", 20, (1,)),
                                                               ("HSPT", 30, (2, 3, 4))]
 
 
@@ -157,12 +225,12 @@ def test_npz_writers_keep_files_in_their_folder(tmp_path):
     """
     fx = make_fixture(tmp_path / "data", basic_rows("A"))
     sites = cph.build_sites(cph.read_lambda_reference(str(fx.table)))
-    replicas = [cph.XVGData(str(fx.replica_dirs[r]), coordids=[c for s in sites for c in s.coords],
+    replicas = [cph.XVGData(str(fx.replica_dirs[r]), lambda_coords=[c for s in sites for c in s.lambda_coords],
                             num_threads=1) for r in fx.replicas]
     folder = tmp_path / "out" / "npz"
     bad_site = dataclasses.replace(sites[0], chain="../..")
     with pytest.raises(ValueError, match="out of their folder"):
-        cph.save_timeseries_npz(replicas[0], [*sites, bad_site], str(folder))
+        cph.save_running_avg_npz(replicas[0], [*sites, bad_site], str(folder))
     groups = cph.build_groups([*sites, dataclasses.replace(sites[0], resname="../../ASPT")])
     stats = {g: cph.group_stats(g, replicas) for g in groups}
     with pytest.raises(ValueError, match="out of their folder"):
@@ -189,6 +257,47 @@ def test_replica_given_twice_is_rejected(tmp_path, monkeypatch):
         cph.replica_labels(["MD1", "MD2", "./MD1/"])
 
 
+def _one_residue(chains):
+    """One Asp present in every chain (pooled when there are several), three replicas."""
+    sites = tuple(cph.Site(k, ch, 10, "ASPT", (k + 1,)) for k, ch in enumerate(chains))
+    group = cph.ResidueGroup("ASPT", 10, sites)
+    values = np.array([[0.2 + 0.1 * k for k in range(len(chains))],
+                       [0.4] * len(chains), [0.6] * len(chains)])
+    return [group], {group: cph.fraction_stats(values)}
+
+
+@pytest.mark.parametrize("labels, chains, culprit", [
+    (["n_replicas", "MD2", "MD3"], ("A",), "'n_replicas'"),
+    (["MD1", "dof", "MD3"], ("A",), "'dof'"),
+    (["chain", "MD2", "MD3"], ("A",), "'chain'"),
+    (["MD1", "proton_avg", "MD3"], ("A",), "'proton_avg'"),
+    (["MD1", "MD2", "A_avg"], ("A", "B"), "'A_avg'"),
+    (["MD1", "MD2", "chains_differ"], ("A", "B"), "'chains_differ'"),
+    (["MD1", "MD2", "MD3"], ("proton", "B"), "'proton'"),
+])
+def test_names_that_would_overwrite_a_column_are_rejected(labels, chains, culprit):
+    """
+    Every replica gets a column of protonation_fractions.csv named after its
+    folder, and every pooled chain X the columns X_avg, X_se and X_diff. A name
+    that equals another column would overwrite it, so the table is refused with
+    the offending name instead of being written with a column silently lost.
+    """
+    groups, stats = _one_residue(chains)
+    with pytest.raises(ValueError, match=f"{culprit}.*column|column.*{culprit}"):
+        cph.fraction_tables(groups, stats, labels)
+    with pytest.raises(ValueError, match=culprit):
+        cph.check_output_names(labels, chains if len(chains) > 1 else ())
+
+
+def test_ordinary_names_keep_every_column():
+    """Folders MD1-MD3 and chains A, B: one column per replica and per chain statistic."""
+    groups, stats = _one_residue(("A", "B"))
+    wide, _ = cph.fraction_tables(groups, stats, ["MD1", "MD2", "MD3"])
+    row = wide.iloc[0]
+    assert list(row[["MD1", "MD2", "MD3"]]) == pytest.approx([0.25, 0.4, 0.6])
+    assert (row["n_replicas"], row["A_avg"], row["B_avg"]) == (3, pytest.approx(0.4), pytest.approx(13 / 30))
+
+
 def test_plot_functions_only_draw(tmp_path, monkeypatch):
     """
     The plotting functions return figures and write nothing, averaged or per
@@ -196,8 +305,8 @@ def test_plot_functions_only_draw(tmp_path, monkeypatch):
     """
     fx = make_fixture(tmp_path / "data", basic_rows("A") + basic_rows("B"))
     sites = cph.build_sites(cph.read_lambda_reference(str(fx.table)))
-    coords = [c for s in sites for c in s.coords]
-    replicas = [cph.XVGData(str(fx.replica_dirs[r]), coordids=coords, num_threads=2)
+    coords = [c for s in sites for c in s.lambda_coords]
+    replicas = [cph.XVGData(str(fx.replica_dirs[r]), lambda_coords=coords, num_threads=2)
                 for r in fx.replicas]
     groups = cph.build_groups(sites, ["A", "B"])
     before = sorted(tmp_path.rglob("*"))
@@ -207,7 +316,7 @@ def test_plot_functions_only_draw(tmp_path, monkeypatch):
 
     opts = plotting.PlotOptions(quality="Publication")
     figures = [plotting.plot_lambda_hist(replicas[0], sites, opts),
-               plotting.plot_protonation_timeseries(replicas[0], sites, opts)]
+               plotting.plot_protonation_running_avg(replicas[0], sites, opts)]
     for per_chain in (False, True):
         figures.append(plotting.plot_protonation_convergence(replicas, groups, opts,
                                                              per_chain=per_chain))
@@ -323,34 +432,258 @@ def test_invalid_chain_lists_are_rejected(chains, message):
 
 # ---------------------------------------------------- replica statistics ---
 
-@pytest.mark.parametrize("df", [1, 2, 3, 4, 5, 10, 30])
-def test_t_quantile(df):
-    tol = 1e-10 if df <= 2 else 1e-4            # exact forms for 1-2 df, 4-decimal tables otherwise
-    assert cph.t_quantile(0.975, df) == pytest.approx(ref.t975(df), rel=tol)
-    assert cph.t_quantile(0.025, df) == pytest.approx(-ref.t975(df), rel=tol)
+@pytest.mark.parametrize("dof", [1, 2, 3, 4, 5, 10, 30])
+def test_t_quantile(dof):
+    tol = 1e-10 if dof <= 2 else 1e-4           # exact forms for 1-2 dof, 4-decimal tables otherwise
+    assert cph.t_quantile(0.975, dof) == pytest.approx(ref.t975(dof), rel=tol)
+    assert cph.t_quantile(0.025, dof) == pytest.approx(-ref.t975(dof), rel=tol)
     assert cph.t_quantile(0.975, 1e6) == pytest.approx(1.959964, abs=1e-5)
+
+
+def test_t_cdf_is_deprecated_but_still_correct():
+    """
+    t_cdf warns (FutureWarning, shown by default) naming scipy.stats.t.cdf, at
+    the caller's line, and still returns Student's t distribution function:
+    the closed form for 2 degrees of freedom, 1/2 + t / (2 sqrt(2 + t^2)).
+    """
+    t = 1.7
+    with pytest.warns(FutureWarning, match=r"scipy\.stats\.t\.cdf") as caught:
+        value = cph.t_cdf(t, 2)
+    assert caught[0].filename == __file__
+    assert value == pytest.approx(0.5 + t / (2 * math.sqrt(2 + t * t)), rel=1e-12)
+
+
+def test_convergence_spread_is_checked():
+    """PlotOptions and single_residue_convergence accept 'replicas' or 'se' only."""
+    from constant_ph_utils import plotting
+    assert plotting.PlotOptions().convergence_spread == "replicas"
+    with pytest.raises(ValueError, match="convergence_spread must be 'replicas' or 'se'"):
+        plotting.PlotOptions(convergence_spread="band")
+    site = cph.Site(0, "A", 10, "ASPT", (1,))
+    with pytest.raises(ValueError, match="convergence_spread"):
+        plotting.single_residue_convergence(cph.ResidueGroup("ASPT", 10, (site,)), [],
+                                            convergence_spread="sd")
+
+
+def test_stricter_cutoffs_count_only_frames_near_the_end_states():
+    """
+    With 0.1/0.9, λ = 0.15 and 0.85 are no longer assigned: 0.05 0.15 0.5 0.85
+    0.95 is 2 of 4 protonated with 0.2/0.8, 1 of 2 with 0.1/0.9. A histidine
+    state is "on" above 0.9. The default cutoffs are unchanged, and cutoffs
+    that do not leave a gap are refused.
+    """
+    replica = {1: np.column_stack([np.arange(5.0), [0.05, 0.15, 0.5, 0.85, 0.95]])}
+    prot, deprot = cph.site_frame_counts((1,), replica, *cph.STRICT_CUTOFFS)
+    assert (list(prot), list(deprot)) == ([1, 0, 0, 0, 0], [0, 0, 0, 0, 1])
+    assert cph.site_fraction((1,), replica) == 0.5
+    assert cph.site_fraction((1,), replica, 0.1, 0.9) == 0.5
+    replica[1][1, 1] = 0.12                                  # protonated with 0.2/0.8 only
+    assert cph.site_fraction((1,), replica) == pytest.approx(2 / 4)
+    replica[1][3, 1] = 0.5
+    assert (cph.site_fraction((1,), replica), cph.site_fraction((1,), replica, 0.1, 0.9)) == \
+        (pytest.approx(2 / 3), 0.5)
+    his = {c: np.column_stack([np.arange(2.0), v]) for c, v in
+           {1: [0.85, 0.95], 2: [0.10, 0.03], 3: [0.05, 0.02]}.items()}
+    assert (cph.site_fraction((1, 2, 3), his), cph.site_fraction((1, 2, 3), his, 0.1, 0.9)) == (1.0, 1.0)
+    # only deprotonated_above sets a histidine's "on" threshold: 0.85 is on with (0.05, 0.8)
+    prot, _ = cph.site_frame_counts((1, 2, 3), his, 0.05, 0.8)
+    assert list(prot) == [1, 1]
+    his[2][1, 1], his[1][1, 1] = 0.95, 0.03                 # frame 1: state 2 on
+    assert (cph.site_fraction((1, 2, 3), his), cph.site_fraction((1, 2, 3), his, 0.1, 0.9)) == (0.5, 0.0)
+    for bad in ((0.5, 0.5), (0.3, 0.2), (-0.1, 0.9), (0.1, 1.1)):
+        with pytest.raises(ValueError, match="cutoffs need"):
+            cph.site_frame_counts((1,), replica, *bad)
+
+
+def test_cutoff_shift_is_the_change_of_log_odds():
+    """
+    group_stats gives the average with 0.1/0.9 and the shift of log10 odds,
+    the apparent pKa change at this pH: three replicas 2/3, 1/3 and 2/3
+    protonated with 0.2/0.8 (average 5/9, odds 1.25) are 1/2, 0 and 1/2 with
+    0.1/0.9 (average 1/3, odds 1/2): a shift of log10(0.5) - log10(1.25).
+    Undefined at 0 or 1, or without group_stats.
+    """
+    site = cph.Site(0, "A", 10, "ASPT", (1,))
+    group = cph.ResidueGroup("ASPT", 10, (site,))
+    reps = [{1: np.column_stack([np.arange(3.0), lam])}
+            for lam in ([0.05, 0.15, 0.95], [0.85, 0.95, 0.12], [0.05, 0.15, 0.95])]
+    s = cph.group_stats(group, reps)
+    assert (s.avg, s.avg_cutoffs_01_09) == (pytest.approx(5 / 9), pytest.approx((0.5 + 0 + 0.5) / 3))
+    assert s.cutoff_shift == pytest.approx(math.log10(0.5) - math.log10(1.25), rel=1e-12)
+    stuck = cph.group_stats(group, [{1: np.column_stack([np.arange(3.0), [0.05] * 3])}] * 3)
+    assert stuck.avg_cutoffs_01_09 == 1.0 and math.isnan(stuck.cutoff_shift)
+    plain = cph.fraction_stats([0.2, 0.4, 0.6])
+    assert math.isnan(plain.avg_cutoffs_01_09) and math.isnan(plain.cutoff_shift)
 
 
 def test_replicas_are_the_samples_and_chains_are_averaged():
     values = {"MD1": {"A": 0.2, "B": 0.4}, "MD2": {"A": 0.6, "B": 0.8}, "MD3": {"A": 0.3, "B": 0.5}}
     s = cph.fraction_stats([[0.2, 0.4], [0.6, 0.8], [0.3, 0.5]])
     mean, se, n, reps = ref.replica_level(values)
-    assert (s.mean, s.se, s.n, s.df) == (pytest.approx(mean), pytest.approx(se), 3, 2)
+    assert (s.avg, s.se, s.n_replicas, s.dof) == (pytest.approx(mean), pytest.approx(se), 3, 2)
     np.testing.assert_allclose(s.replica_values, reps)
     half = ref.t975(2) * se
-    assert s.ci95 == (pytest.approx(mean - half), pytest.approx(mean + half))
-    assert s.chain_mean == (pytest.approx(11 / 30), pytest.approx(17 / 30))
-    assert s.chain_n == (3, 3)
+    assert s.ci95 == (pytest.approx(mean - half), pytest.approx(mean + half))     # raw: -0.05 ... 0.98
+    assert s.ci95_bounded == (0.0, pytest.approx(mean + half)) and s.ci95_clipped is True
+    assert s.chain_avg == (pytest.approx(11 / 30), pytest.approx(17 / 30))
+    assert s.chain_n_replicas == (3, 3)
+
+
+@pytest.mark.parametrize("values, clipped", [
+    ([0.0, 0.0, 0.03], True),       # below 0
+    ([1.0, 1.0, 0.97], True),       # above 1
+    ([0.0, 0.5, 1.0], True),        # both sides: [0, 1]
+    ([0.4, 0.5, 0.6], False),       # inside
+    ([1.0, 1.0, 1.0], False),       # SE 0: the interval is the point 1, not beyond it
+])
+def test_interval_clipped_to_fraction_range(values, clipped):
+    """
+    ci95 stays mean +- t(0.975, 2) SE; ci95_bounded clips it to [0, 1], which
+    cannot exclude a true fraction, and ci95_clipped says whether it changed.
+    """
+    s = cph.fraction_stats(values)
+    mean, se, n, _ = ref.replica_level({f"MD{i + 1}": {"A": v} for i, v in enumerate(values)})
+    half = ref.t975(2) * se
+
+    def close(x):        # SciPy 1.8's t quantile matches the closed form to ~1e-11 (see test_t_quantile)
+        return pytest.approx(x, rel=1e-10, abs=1e-12)
+
+    assert s.ci95 == (close(mean - half), close(mean + half))
+    assert s.ci95_bounded == (close(min(max(mean - half, 0.0), 1.0)),
+                              close(min(max(mean + half, 0.0), 1.0)))
+    assert s.ci95_clipped is clipped
+
+
+@pytest.mark.parametrize("old, new", [
+    ("PROT_BELOW", "PROTONATED_BELOW"), ("DEPROT_ABOVE", "DEPROTONATED_ABOVE"),
+    ("site_timeseries", "site_running_avg"), ("mean_se", "avg_se"),
+    ("sample_frames", "sampled_frames"), ("timeseries_table", "running_avg_table"),
+    ("save_timeseries_npz", "save_running_avg_npz"), ("lambda_ids", "site_ids"),
+])
+def test_package_names_before_0_4_still_work_but_warn(old, new):
+    """The 0.3 names of the package still give the same object until 0.5, warning (FutureWarning) at the caller's line."""
+    with pytest.warns(FutureWarning, match=rf"{old} is deprecated.*{new}") as caught:
+        value = getattr(cph, old)
+    assert value is getattr(cph, new) and caught[0].filename == __file__
+
+
+def test_plotting_name_before_0_4_still_works_but_warns():
+    with pytest.warns(FutureWarning, match="plot_protonation_running_avg"):
+        assert plotting.plot_protonation_timeseries is plotting.plot_protonation_running_avg
+
+
+@pytest.mark.parametrize("old, new", [("df", "dof"), ("mean", "avg"), ("n", "n_replicas"),
+                                      ("chain_mean", "chain_avg"), ("chain_n", "chain_n_replicas")])
+def test_group_stats_names_before_0_4_still_work_but_warn(old, new):
+    """GroupStats attributes renamed in 0.4 ('df' reads like a DataFrame, mean -> avg, n -> n_replicas)."""
+    s = cph.fraction_stats([0.2, 0.4, 0.6])
+    with pytest.warns(FutureWarning, match=rf"GroupStats\.{old} is deprecated.*GroupStats\.{new}") as caught:
+        value = getattr(s, old)
+    assert value == getattr(s, new) and caught[0].filename == __file__
+
+
+def test_lambda_coords_names_before_0_4_still_work_but_warn(tmp_path):
+    """Site.coords and XVGData(coordids=...) are now lambda_coords; the old names warn until 0.5."""
+    site = cph.Site(0, "A", 10, "ASPT", (1,))
+    with pytest.warns(FutureWarning, match="Site.lambda_coords"):
+        assert site.coords == site.lambda_coords == (1,)
+    (tmp_path / "cphmd-coord-1.xvg").write_text("0 0.1\n1 0.9\n")
+    with pytest.warns(FutureWarning, match=r"XVGData\(lambda_coords=\.\.\.\)"):
+        data = cph.XVGData(str(tmp_path), coordids=[1], num_threads=1)
+    assert data.lambda_coords == [1] and data[1].shape == (2, 2)
+
+
+def test_unknown_names_still_raise():
+    with pytest.raises(AttributeError):
+        cph.no_such_name
+
+
+def test_interval_of_one_replica_is_undefined_not_clipped():
+    """With n = 1 the interval is undefined: NaN bounds and no clipping flag (None)."""
+    nan = float("nan")
+    s = cph.fraction_stats([[0.3], [nan], [nan]])
+    assert all(math.isnan(x) for x in s.ci95_bounded) and s.ci95_clipped is None
+
+
+def test_each_chain_has_its_own_clipped_interval():
+    """
+    chain_ci95_bounded: each chain's average +- t(0.975, n - 1) SE over the
+    replicas where that chain is defined, clipped to [0, 1]; NaN with fewer
+    than two (chain C has one).
+    """
+    nan = float("nan")
+    values = [[0.0, 0.5, 0.3], [0.02, 0.6, nan], [0.04, 0.7, nan]]
+    s = cph.fraction_stats(values)
+    for c, column in enumerate(zip(*values)):
+        defined = [v for v in column if not math.isnan(v)]
+        low, high = s.chain_ci95_bounded[c]
+        if len(defined) < 2:
+            assert math.isnan(low) and math.isnan(high)
+            continue
+        mean, se = ref.mean_se(defined)
+        half = ref.t975(len(defined) - 1) * se
+        assert (low, high) == (pytest.approx(max(mean - half, 0.0), rel=1e-10, abs=1e-12),
+                               pytest.approx(min(mean + half, 1.0), rel=1e-10))
+    assert s.chain_ci95_bounded[0][0] == 0.0                   # chain A's raw interval is below 0
+
+
+def test_plotting_names_in_the_api_docs_exist():
+    """Every name of plotting.__all__ resolves, including the constants python-api.md lists."""
+    assert all(hasattr(plotting, name) for name in plotting.__all__)
+    assert (plotting.MAX_REPLICA_LINES, plotting.ERROR_BARS) == (20, ("ci95", "se"))
+    for name in ("ONE_LETTER", "RESIDUE_OF_GROUP", "PANEL_INCHES", "MAX_REPLICA_LINES",
+                 "ERROR_BARS", "CHAIN_COLORS"):
+        assert name in plotting.__all__, name
+
+
+@pytest.mark.parametrize("error_bars", ["ci95", "se"])
+@pytest.mark.parametrize("per_chain", [False, True])
+def test_one_replica_bars_claim_no_interval(error_bars, per_chain):
+    """
+    With a single replica (the F37 case) the bars have no error bars, and the
+    caption says why instead of naming a 95 % interval or ± SE.
+    """
+    sites = tuple(cph.Site(k, ch, 10, "ASPT", (k + 1,)) for k, ch in enumerate("AB"))
+    group = cph.ResidueGroup("ASPT", 10, sites)
+    stats = {group: cph.fraction_stats([[0.3, 0.5]])}
+    figures = plotting.plot_protonation_fraction([None], [group], stats=stats,
+                                                 per_chain=per_chain, error_bars=error_bars)
+    for fig in figures:
+        caption = " ".join(t.get_text() for t in fig.texts).replace("\n", " ")
+        assert "in the one replica, without an interval: one replica gives no standard error" in caption
+        assert "95 %" not in caption and "± SE" not in caption and "Dot: the replica." in caption
+        assert all(c.errorbar is None for ax in fig.axes for c in ax.containers)
+        plt.close(fig)
+
+
+def test_bar_charts_reject_unknown_error_bars():
+    groups, stats = _one_residue(("A",))
+    with pytest.raises(ValueError, match="error_bars must be one of 'ci95', 'se'"):
+        plotting.plot_protonation_fraction([], groups, stats=stats, error_bars="sd")
+
+
+def test_fraction_npz_holds_the_clipped_interval(tmp_path):
+    """save_fraction_npz writes the clipped interval and the flag as plain numbers (no pickle)."""
+    groups, stats = _one_residue(("A",))
+    cph.save_fraction_npz(groups, stats, str(tmp_path))
+    data = np.load(tmp_path / "ASPT_10_protonation_fraction.npz", allow_pickle=False)
+    s = stats[groups[0]]
+    assert float(data["ci95_low"]) == 0.0 and float(data["ci95_high"]) == pytest.approx(s.ci95[1])
+    assert float(data["ci95_clipped"]) == 1.0 and float(data["res_proton_avg"]) == pytest.approx(0.4)
+    one = cph.fraction_stats([[0.3], [float("nan")], [float("nan")]])
+    cph.save_fraction_npz(groups, {groups[0]: one}, str(tmp_path / "one"))
+    data = np.load(tmp_path / "one" / "ASPT_10_protonation_fraction.npz", allow_pickle=False)
+    assert all(math.isnan(float(data[k])) for k in ("ci95_low", "ci95_high", "ci95_clipped"))
 
 
 def test_undefined_values_are_left_out():
     nan = float("nan")
     s = cph.fraction_stats([[0.2, nan], [nan, nan], [0.4, 0.6]])
-    assert (s.n, s.df) == (2, 1)
-    assert s.mean == pytest.approx(0.35) and s.se == pytest.approx(0.15)
+    assert (s.n_replicas, s.dof) == (2, 1)
+    assert s.avg == pytest.approx(0.35) and s.se == pytest.approx(0.15)
     assert math.isnan(s.replica_values[1])
     one = cph.fraction_stats([[0.3], [nan], [nan]])
-    assert one.n == 1 and math.isnan(one.se) and all(math.isnan(x) for x in one.ci95)
+    assert one.n_replicas == 1 and math.isnan(one.se) and all(math.isnan(x) for x in one.ci95)
 
 
 @pytest.mark.parametrize("b_minus_a, inconsistent, flagged", [
@@ -382,33 +715,136 @@ def test_third_chain_is_compared_with_the_mean_of_the_others():
 def test_one_chain_has_no_chain_test():
     s = cph.fraction_stats([0.2, 0.4, 0.6])
     assert math.isnan(s.chain_diff[0]) and s.chain_flag == (False,)
-    assert s.mean == pytest.approx(0.4) and s.se == pytest.approx(0.2 / math.sqrt(3))
+    assert s.avg == pytest.approx(0.4) and s.se == pytest.approx(0.2 / math.sqrt(3))
+
+
+def _running(lam):
+    """Running protonated fraction of single-site lambda values, every frame assigned."""
+    return np.cumsum(np.asarray(lam) < 0.2) / np.arange(1, len(lam) + 1)
 
 
 def test_convergence_on_elapsed_time():
-    """Replicas written at 1 ps and 2 ps, starting at different times, align on elapsed time."""
+    """
+    Three replicas written at 1, 2 and 1 ps, starting at different times,
+    align on the time elapsed since each start, up to the end of the shortest.
+    """
     site = cph.Site(0, "A", 10, "ASPT", (1,))
     group = cph.ResidueGroup("ASPT", 10, (site,))
-    lam1 = np.array([0.0, 1.0, 0.0, 0.0, 1.0, 1.0, 0.0])          # 1 ps, t = 0..6
+    lam1 = np.array([0.0, 1.0, 0.0, 0.0, 1.0, 1.0, 0.0])          # 1 ps, t = 0..6 (shortest)
     lam2 = np.array([1.0, 0.0, 0.0, 1.0, 0.0])                    # 2 ps, t = 100..108
-    rep1 = {1: np.column_stack([np.arange(7.0), lam1])}
-    rep2 = {1: np.column_stack([100.0 + 2.0 * np.arange(5), lam2])}
-    time, mean, se, n = cph.group_convergence(group, [rep1, rep2])
-    np.testing.assert_array_equal(time, np.arange(7.0)), "elapsed time of the shorter replica"
-    run1 = np.cumsum(lam1 < 0.2) / np.arange(1, 8)
-    run2 = np.cumsum(lam2 < 0.2) / np.arange(1, 6)
-    at = [0, 0, 1, 1, 2, 2, 3]                                    # last rep2 frame at or before t
-    expected = (run1 + run2[at]) / 2
-    np.testing.assert_allclose(mean, expected)
-    assert list(n) == [2] * 7
-    np.testing.assert_allclose(se, np.abs(run1 - run2[at]) / 2)   # std(ddof=1)/sqrt(2) of two values
+    lam3 = np.array([0.0, 0.0, 1.0, 1.0, 1.0, 0.0, 1.0, 0.0, 0.0])  # 1 ps, t = 20..28
+    reps = [{1: np.column_stack([np.arange(7.0), lam1])},
+            {1: np.column_stack([100.0 + 2.0 * np.arange(5), lam2])},
+            {1: np.column_stack([20.0 + np.arange(9), lam3])}]
+    time, mean, se, n = cph.group_convergence(group, reps)
+    np.testing.assert_array_equal(time, np.arange(7.0))          # elapsed time of the shortest
+    at2 = [0, 0, 1, 1, 2, 2, 3]                                   # last MD2 frame at or before t
+    columns = np.vstack([_running(lam1), _running(lam2)[at2], _running(lam3)[:7]])
+    expected = [ref.mean_se(columns[:, k]) for k in range(7)]
+    np.testing.assert_allclose(mean, [m for m, _ in expected], rtol=1e-12)
+    np.testing.assert_allclose(se, [s for _, s in expected], rtol=1e-12)
+    assert list(n) == [3] * 7
+
+
+def test_convergence_curves_keep_each_replica():
+    """
+    convergence_curves gives ConvergenceCurve objects that unpack as the five
+    values of 0.3 (chain, time, avg, se, n), and hold each replica's running
+    fraction at the points drawn (sampled_frames): the three replicas of
+    test_convergence_on_elapsed_time, on the elapsed times of the shortest,
+    average to avg. Per chain, each curve has its chain's values.
+    """
+    site = cph.Site(0, "A", 10, "ASPT", (1,))
+    group = cph.ResidueGroup("ASPT", 10, (site,))
+    lam1 = np.array([0.0, 1.0, 0.0, 0.0, 1.0, 1.0, 0.0])
+    lam2 = np.array([1.0, 0.0, 0.0, 1.0, 0.0])
+    lam3 = np.array([0.0, 0.0, 1.0, 1.0, 1.0, 0.0, 1.0, 0.0, 0.0])
+    reps = [{1: np.column_stack([np.arange(7.0), lam1])},
+            {1: np.column_stack([100.0 + 2.0 * np.arange(5), lam2])},
+            {1: np.column_stack([20.0 + np.arange(9), lam3])}]
+    (curve,) = cph.convergence_curves(group, reps, max_points=3)
+    chain, time, avg, se, n = curve
+    assert isinstance(curve, cph.ConvergenceCurve) and chain is None and curve.n_replicas is n
+    assert list(curve.points) == list(cph.sampled_frames(7, 3)) == [0, 2, 4, 6]
+    expected = np.vstack([_running(lam1), _running(lam2)[[0, 0, 1, 1, 2, 2, 3]], _running(lam3)[:7]])
+    np.testing.assert_allclose(curve.replica_values, expected[:, curve.points], rtol=1e-12)
+    np.testing.assert_allclose(np.mean(curve.replica_values, axis=0), avg[curve.points], rtol=1e-12)
+
+    dimer = cph.ResidueGroup("ASPT", 10, (site, cph.Site(1, "B", 10, "ASPT", (2,))))
+    reps = [{1: r[1], 2: np.column_stack([r[1][:, 0], 1.0 - r[1][:, 1]])} for r in reps]
+    a, b = cph.convergence_curves(dimer, reps, per_chain=True, max_points=3)
+    assert (a.chain, b.chain) == ("A", "B")
+    np.testing.assert_allclose(a.replica_values + b.replica_values, 1.0, rtol=1e-12)
+
+
+def test_convergence_table_has_a_column_per_replica():
+    """
+    convergence_table(labels=...) adds each replica's values; a label named
+    like a column, or curves computed for other points, are refused.
+    """
+    site = cph.Site(0, "A", 10, "ASPT", (1,))
+    group = cph.ResidueGroup("ASPT", 10, (site,))
+    rng = np.random.default_rng(3)
+    reps = [{1: np.column_stack([np.arange(50.0), rng.choice([0.05, 0.95], 50)])} for _ in range(3)]
+    table = cph.convergence_table(reps, [group], max_points=10, labels=["MD1", "MD2", "MD3"])
+    assert list(table.columns[-4:]) == ["n_replicas", "MD1", "MD2", "MD3"]
+    np.testing.assert_allclose(table[["MD1", "MD2", "MD3"]].mean(axis=1), table["proton_avg"], rtol=1e-12)
+    with pytest.raises(ValueError, match="'time_ps'"):
+        cph.convergence_table(reps, [group], labels=["time_ps", "MD2", "MD3"])
+    curves = {group: cph.convergence_curves(group, reps, max_points=10)}
+    with pytest.raises(ValueError, match="other points"):
+        cph.convergence_table(reps, [group], max_points=20, curves=curves, labels=["MD1", "MD2", "MD3"])
+    assert "MD1" not in cph.convergence_table(reps, [group], max_points=20, curves=curves).columns
+
+
+def test_convergence_counts_from_the_start_of_each_replica(tmp_path):
+    """
+    With begin_ps, the convergence time still counts from each replica's first
+    frame, so the curves start at begin_ps, and each running fraction starts at
+    its first frame kept. A replica whose first frame kept comes later than a
+    time of the grid is undefined there. The frame columns of the tables are
+    rows of the XVG files.
+    """
+    site = cph.Site(0, "A", 10, "ASPT", (1,))
+    group = cph.ResidueGroup("ASPT", 10, (site,))
+    lam = {"MD1": [1, 0, 1, 0, 1, 1, 0, 0, 1, 0],                 # 1 ps from t = 0: shortest
+           "MD2": [0, 0, 1, 0, 1, 1],                             # 2 ps from t = 100
+           "MD3": [1, 1, 1, 0, 0, 1, 0, 1, 0, 0, 1, 1]}           # 1 ps from t = 20
+    time = {"MD1": np.arange(10.0), "MD2": 100.0 + 2.0 * np.arange(6),
+            "MD3": 20.0 + np.arange(12.0)}
+    replicas = []
+    for rep in lam:
+        (tmp_path / rep).mkdir()
+        _write_timed_xvg(tmp_path / rep / "cphmd-coord-1.xvg", time[rep], lam[rep])
+        replicas.append(cph.XVGData(str(tmp_path / rep), lambda_coords=[1], num_threads=1,
+                                    begin_ps=3.0))
+    assert [r.begin_row for r in replicas] == [3, 2, 3]      # MD2 keeps t = 104 ps on
+    t, mean, se, n = cph.group_convergence(group, replicas)
+    np.testing.assert_array_equal(t, np.arange(3.0, 10.0))       # elapsed 3..9 ps of MD1
+    run = {rep: _running(np.array(lam[rep][row:], float))
+           for rep, row in zip(lam, (3, 2, 3))}
+    md2 = [np.nan, 0, 0, 1, 1, 2, 2]                              # MD2 kept from elapsed 4 ps
+    for k in range(7):
+        values = [run["MD1"][k], run["MD3"][k]]
+        if not np.isnan(md2[k]):
+            values.append(run["MD2"][int(md2[k])])
+        m, s = ref.mean_se(values)
+        assert (mean[k], n[k]) == (pytest.approx(m, rel=1e-12), len(values)), k
+        assert se[k] == pytest.approx(s, rel=1e-12), k
+
+    table = cph.convergence_table(replicas, [group])
+    assert list(table["frame"]) == list(range(3, 10))             # MD1's rows
+    assert list(table["time_ps"]) == list(np.arange(3.0, 10.0))
+    md2_table = cph.running_avg_table(replicas[1], [site])
+    assert list(md2_table["frame"]) == [2, 3, 4, 5]
+    assert list(md2_table["time_ps"]) == [104.0, 106.0, 108.0, 110.0]
 
 
 # ---------------------------------------------------------- package layout ---
 
 #: Each module may import only modules of a lower rank: dependencies point one way.
-MODULE_RANK = {"inputs": 0, "residues": 1, "protonation": 2, "stats": 3, "export": 4,
-               "plotting.style": 6, "plotting.replica": 7,
+MODULE_RANK = {"inputs": 0, "residues": 1, "protonation": 2, "sampling": 3, "stats": 4,
+               "export": 5, "plotting.style": 6, "plotting.replica": 7,
                "plotting.convergence": 7, "plotting.bars": 7, "plotting": 8, "cli": 9}
 
 
@@ -431,7 +867,7 @@ def _package_imports(path, package_dir):
 
 def test_modules_depend_only_on_earlier_ones():
     """
-    inputs -> residues -> protonation -> stats -> export -> plotting -> cli:
+    inputs -> residues -> protonation -> sampling -> stats -> export -> plotting -> cli:
     a module imports only modules before it, and the analysis modules never
     import matplotlib.
     """
@@ -464,3 +900,46 @@ def test_0_1_functions_are_removed():
     import importlib.util
     assert not [name for name in REMOVED_IN_0_3 if hasattr(cph, name) or name in cph.__all__]
     assert importlib.util.find_spec("constant_ph_utils._legacy") is None
+
+
+# ------------------------------------------ numbers quoted in the reference manual ---
+
+def test_coverage_table_of_statistics_md():
+    """
+    statistics.md: the chance that x̄ ± k SE contains the true mean is
+    P(|T| < k) for Student's t with n - 1 degrees of freedom (± 1 SD is
+    k = √n), and the half-width t s / √n for n = 3, 5, 10.
+    """
+    from scipy.stats import t as student_t
+    table = {3: (58, 77, 81, 95), 5: (63, 91, 88, 95), 10: (66, 99, 92, 95)}
+    for n, percents in table.items():
+        tq = student_t.ppf(0.975, n - 1)
+        ks = (1.0, math.sqrt(n), 1.96, tq)
+        assert tuple(round(100 * (2 * student_t.cdf(k, n - 1) - 1)) for k in ks) == percents, n
+    half = [student_t.ppf(0.975, n - 1) / math.sqrt(n) for n in (3, 5, 10)]
+    assert [round(h, 2) for h in half] == [2.48, 1.24, 0.72]
+
+
+def test_double_well_baseline_of_protonation_states_md():
+    """
+    protonation-states.md, "What the cutoffs count": the Boltzmann density at
+    300 K of the GROMACS double-well bias alone (Aho et al., JCTC 2022, SI eq S1,
+    parameters of Table S1) puts 17 % (7.5 kJ/mol) and 30 % (5.0 kJ/mol) of λ
+    between 0.2 and 0.8; the pH step sits at x0 = 2a (SI eq S7): 0.087 and
+    0.073. The barrier heights come out as given.
+    """
+    from scipy.special import erf
+    kt = 0.0083144626 * 300.0
+    table_s1 = {7.5: dict(k=4.7431, a=0.0435, b=0.0027, d=3.75, s=0.30, w=1000.0, r=13.5, m=0.2019),
+                5.0: dict(k=3.1889, a=0.0363, b=0.0044, d=2.50, s=0.30, w=1000.0, r=13.5, m=0.2019)}
+    x = np.linspace(-0.6, 1.6, 440_001)
+    for barrier, (share, step) in {7.5: (17, 0.087), 5.0: (30, 0.073)}.items():
+        p = table_s1[barrier]
+        v = (-p["k"] * (np.exp(-(x - 1 - p["b"]) ** 2 / (2 * p["a"] ** 2))
+                        + np.exp(-(x + p["b"]) ** 2 / (2 * p["a"] ** 2)))
+             + p["d"] * np.exp(-(x - 0.5) ** 2 / (2 * p["s"] ** 2))
+             + 0.5 * p["w"] * (2 - erf(p["r"] * (x + p["m"])) + erf(p["r"] * (x - 1 - p["m"]))))
+        assert np.interp(0.5, x, v) - v.min() == pytest.approx(barrier, abs=0.01)
+        rho = np.exp(-(v - v.min()) / kt)
+        assert round(100 * rho[(x > 0.2) & (x < 0.8)].sum() / rho.sum()) == share
+        assert round(2 * p["a"], 3) == step

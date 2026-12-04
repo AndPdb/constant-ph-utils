@@ -1,9 +1,10 @@
 """
 Readers for the CSV outputs of cph-analysis (--csv-output).
 
-They accept both 0.1's schema ('replica_<k>' columns, no chain) and the
-current one (a 'chain' column, per-replica columns named after the replica
-labels, an 'n' column), so only this module needs to follow schema changes.
+They accept 0.1's schema ('replica_<k>' columns, no chain), that of 0.2-0.3
+(a 'chain' column, per-replica columns named after the replica labels,
+prot_avg, prot_se, n) and that of 0.4 (proton_avg, proton_se, n_replicas), so
+only this module needs to follow schema changes.
 
 The readers never hide data: they raise OutputFormatError (deliberately not an
 AssertionError, so a broken output cannot pass for the expected failure of a
@@ -77,9 +78,12 @@ def read_fractions(csv_path, labels: Sequence[str] = ()) -> Dict[Key, FractionRo
         key = _key(row, has_chain)
         if key in out:
             raise OutputFormatError(f"{csv_path}: two rows for {key}")
-        n = None if "n" not in df.columns or pd.isna(row["n"]) else int(row["n"])
-        out[key] = FractionRow(avg=_number(row, "prot_avg", csv_path),
-                               se=_number(row, "prot_se", csv_path),
+        n_col = "n_replicas" if "n_replicas" in df.columns else "n"
+        n = None if n_col not in df.columns or pd.isna(row[n_col]) else int(row[n_col])
+        avg, se = (("proton_avg", "proton_se") if "proton_avg" in df.columns
+                   else ("prot_avg", "prot_se"))
+        out[key] = FractionRow(avg=_number(row, avg, csv_path),
+                               se=_number(row, se, csv_path),
                                replicas=[_number(row, c, csv_path) for c in rep_cols], n=n)
     return out
 
@@ -113,7 +117,8 @@ def find(rows: Dict[Key, object], resname: str, resid: int, chain: Optional[str]
 
 def read_series(csv_path) -> Dict[Key, pd.DataFrame]:
     """
-    *_protonation_timeseries.csv or protonation_convergence.csv -> per
+    *_protonation_running_avg.csv (*_protonation_timeseries.csv before 0.4)
+    or protonation_convergence.csv -> per
     residue, its rows sorted by frame. Fully identical repeated rows (0.1
     wrote each histidine block three times) are collapsed;
     different values for the same residue and frame raise.
@@ -184,3 +189,67 @@ def tick_time_ns(ax, x: float) -> float:
             slope, intercept = np.polyfit(pos, val, 1)
             return float(slope * x + intercept)
     raise OutputFormatError(f"not enough numeric tick labels: {tried}")
+
+
+def read_long(csv_path) -> pd.DataFrame:
+    """
+    protonation_fractions_long.csv, one row per residue, replica and chain,
+    indexed by (chain, resname, resid, replica, site_chain); the flag column
+    tau_reliable is read with read_flag.
+    """
+    df, has_chain = _read(csv_path)
+    if not has_chain or "site_chain" not in df.columns:
+        raise OutputFormatError(f"{csv_path}: no chain or site_chain column")
+    df["site_chain"] = df["site_chain"].fillna("").astype(str)
+    keys = ["chain", "resname", "resid", "replica", "site_chain"]
+    if df.duplicated(subset=keys).any():
+        raise OutputFormatError(f"{csv_path}: two rows for the same residue, replica and chain")
+    if "tau_reliable" in df.columns:
+        df["tau_reliable"] = read_flag(df["tau_reliable"])
+    return df.set_index(keys)
+
+
+def read_flag(column: pd.Series) -> pd.Series:
+    """A flag column as True, False or None (empty cell); anything else raises."""
+    def one(v):
+        if v is None or (isinstance(v, float) and np.isnan(v)):
+            return None
+        if isinstance(v, (bool, np.bool_)):
+            return bool(v)
+        if str(v) in ("True", "False"):
+            return str(v) == "True"
+        raise OutputFormatError(f"flag column {column.name!r} holds {v!r}")
+    return column.map(one).astype(object)
+
+
+def read_npz(path) -> Dict[str, np.ndarray]:
+    """Every array of an NPZ file, refusing pickled objects."""
+    with np.load(path, allow_pickle=False) as data:
+        return {k: data[k] for k in data.files}
+
+
+
+def bar_errors(fig) -> List[Tuple[str, float, float, float]]:
+    """
+    Every bar of a bar-chart page, axis by axis: (its residue's tick label,
+    height, lower end, upper end of its error bar), the ends NaN where the bar
+    has none. Per-chain bars share their residue's label, in chain order.
+    """
+    from matplotlib.container import BarContainer
+    out = []
+    for ax in fig.axes:
+        ticks = np.asarray(ax.get_xticks(), dtype=float)
+        labels = [t.get_text() for t in ax.get_xticklabels()]
+        for cont in (c for c in ax.containers if isinstance(c, BarContainer)):
+            ends = {}
+            if cont.errorbar is not None:
+                for seg in cont.errorbar.lines[2][0].get_segments():
+                    if len(seg) == 2:          # a NaN error leaves an empty segment
+                        (x0, y0), (_, y1) = seg
+                        ends[round(float(x0), 9)] = (min(y0, y1), max(y0, y1))
+            for patch in cont.patches:
+                x = patch.get_x() + patch.get_width() / 2
+                label = labels[int(np.argmin(np.abs(ticks - x)))]
+                low, high = ends.get(round(float(x), 9), (np.nan, np.nan))
+                out.append((label, patch.get_height(), float(low), float(high)))
+    return out

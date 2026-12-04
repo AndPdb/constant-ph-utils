@@ -2,10 +2,11 @@
 [![DOI](https://zenodo.org/badge/DOI/10.5281/zenodo.22145294.svg)](https://doi.org/10.5281/zenodo.22145294)
 [![Tests](https://github.com/AndPdb/constant-ph-utils/actions/workflows/tests.yml/badge.svg)](https://github.com/AndPdb/constant-ph-utils/actions/workflows/tests.yml)
 
-Analysis and plotting toolkit for **GROMACS constant-pH molecular dynamics** simulations.  
+Analysis and plotting toolkit for **GROMACS constant-pH molecular dynamics (MD)** simulations: simulations at a fixed pH (the acidity of the solution), run with the molecular-dynamics program GROMACS.  
 Reads λ-coordinate XVG files, computes protonation statistics across replicas, and generates publication-ready figures.
+Here λ (lambda) is the coordinate of a titratable residue that moves between 0 (protonated) and 1 (deprotonated), with one λ per state for a histidine; XVG is the text format of the plot files that GROMACS writes (`.xvg`), and a replica is an independent simulation of the same system.
 
-Copyright © 2026 Andrea Pasquadibisceglie. Released under GPL-3.0-or-later.
+Copyright © 2026 Andrea Pasquadibisceglie. Released under GPL-3.0-or-later (the GNU General Public License, version 3 or any later version).
 
 ---
 
@@ -27,12 +28,13 @@ Constant-pH MD simulations in GROMACS, set up with [phbuilder](https://gitlab.co
 This toolkit reads those files for all replicas of a system, classifies every frame as protonated (λ < 0.2) or deprotonated (λ > 0.8), and provides:
 
 - **Lambda histograms** — distribution of λ values per residue.
-- **Protonation time series** — running protonated fraction of each residue in each replica, against simulated time.
-- **Convergence plots** — mean ± SE across replicas as a function of simulation time, with the mean over the full runs for comparison.
-- **Protonation fraction bar charts** — publication-ready panels grouped by residue type, with mean ± SE error bars and one dot per replica overlaid on each bar.
+- **Running averages** — running average of the protonated fraction of each residue in each replica, against simulated time.
+- **Convergence plots** — each replica's running protonated fraction and their average as a function of simulation time, with the average over the full runs for comparison (or the average ± standard error (SE) band with `--convergence-spread se`).
+- **Protonation fraction bar charts** — publication-ready panels grouped by residue type: the average over replicas with its 95 % confidence interval (or ± SE with `--fraction-error-bars se`) and one dot per replica overlaid on each bar.
 - **Single-residue convergence** — focused convergence view for residues of interest.
-- **CSV export** — every number behind the figures, with the number of replicas, degrees of freedom and 95 % intervals.
+- **CSV export** — every number behind the figures, in CSV (comma-separated values) tables, with the number of replicas, degrees of freedom and 95 % confidence intervals.
 - **Homomers** — `--chains` pools the copies of each residue across chains, and flags chains that differ.
+- **Discarding the start** — `--begin` drops the first nanoseconds of every replica, where running fractions may still drift.
 
 Histidines (CHARMM `HSPT`, Amber `HIPT`) are analysed as one residue with three states. Standard errors are taken over replicas, the independent samples.
 
@@ -44,7 +46,7 @@ Histidines (CHARMM `HSPT`, Amber `HIPT`) are analysed as one residue with three 
 |---|---|
 | [User guide](docs/user-guide/README.md) | Input files, every option of `cph-analysis`, the figures and CSV columns, homomers. |
 | [Reference manual](docs/reference-manual/README.md) | How the protonated fractions, their statistics over replicas and the convergence curves are computed. |
-| [Python API](docs/python-api.md) | The `constant_ph_utils` package, for your own scripts. |
+| [Python API](docs/python-api.md) | The application programming interface (API), that is, the Python functions and classes of the `constant_ph_utils` package, for your own scripts. |
 | [Release notes](docs/release-notes/README.md) | What changed in each release. |
 
 ---
@@ -52,9 +54,10 @@ Histidines (CHARMM `HSPT`, Amber `HIPT`) are analysed as one residue with three 
 ## Requirements
 
 - **Python ≥ 3.10**
-- **NumPy ≥ 1.23**
-- **pandas ≥ 1.3**
-- **matplotlib ≥ 3.5**
+- **NumPy ≥ 1.23** (the array library)
+- **pandas ≥ 1.3** (the table library)
+- **matplotlib ≥ 3.5** (the plotting library)
+- **SciPy ≥ 1.8** (the scientific library)
 - **argcomplete** (optional, for [shell tab-completion](docs/user-guide/running.md#shell-completion) of the options)
 
 ---
@@ -70,7 +73,7 @@ cd constant-ph-utils
 pip install .            # or: pip install -e .   to edit the code in place
 ```
 
-With conda, create the environment first and install the package into it:
+With the conda package manager, create the environment first and install the package into it:
 
 ```bash
 conda env create -f environment.yml
@@ -108,7 +111,7 @@ cph-analysis \
 ```
 
 - `--lambdaref-path` is the folder of phbuilder's `lambdareference.dat`, and `--paths-md` gives one folder per replica, holding its XVG files: see [Input files](docs/user-guide/input-files.md).
-- This runs in `Publication` mode (the default): λ histograms and time series of each replica, then convergence plots and protonation-fraction bar charts over the replicas. In case of a **single trajectory**, add `--run-type Debug`.
+- This runs in `Publication` mode (the default): λ histograms and running averages of each replica, then convergence plots and protonation-fraction bar charts over the replicas. In case of a **single trajectory**, add `--run-type Debug`.
 - `python run.py` (from the repository folder, without installing) and `python -m constant_ph_utils` take the same options.
 - Every option is described in [Running the analysis](docs/user-guide/running.md), and every figure and CSV column in [Output files](docs/user-guide/output-files.md). For homodimers and other homomers, see [Homomers](docs/user-guide/multi-chain.md).
 
@@ -149,7 +152,8 @@ constant-ph-utils/
 
 The [`tests/`](tests/) folder holds an audit test suite. It runs the command line
 exactly as a user would, and compares every number it writes with an independent
-re-implementation of the published analysis (Aho et al., JCTC 2022, eqs 18–19) and
+re-implementation of the published analysis (Aho et al., *Journal of Chemical Theory and
+Computation*, 2022, equations 18–19) and
 with synthetic data whose protonation fractions are known exactly. A golden test also
 runs on the bundled reference system [`tests/reference_data/GTR1I_IF_cph6/`](tests/reference_data/README.md).
 
@@ -159,17 +163,17 @@ pytest                                   # whole suite, a few minutes
 pytest -m "not slow"                     # skip the two slowest end-to-end runs
 ```
 
-Run pytest from the repository root; it tests the code in `src/`, installed or not. All temporary files go to pytest's temporary
-folders; no test output is written inside the repository. On GitHub, every pull request
+Run pytest (the Python test runner) from the repository root; it tests the code in `src/`, installed or not. All temporary files go to pytest's temporary
+folders; no test output is written inside the repository. On GitHub (the site that hosts the repository), every pull request
 runs the suite on Python 3.10 to 3.14, on the oldest supported numpy, pandas and
-matplotlib, and on the package built and installed from its wheel; pyflakes
+matplotlib, and on the package built and installed from its wheel (the built package file); the code checker pyflakes
 checks the code (`pip install pyflakes`, then `pyflakes src tests run.py`).
 
-Lines reported as `XFAIL` would be **known bugs**: a test that asserts the correct
-behaviour, labelled with its finding ID (e.g. `F01`), and expected to fail until the
+Lines reported as `XFAIL` (expected failure) would be **known bugs**: a test that asserts the correct
+behaviour, labelled with its finding identifier (ID), for example `F01`, and expected to fail until the
 bug is fixed. Every bug pinned by the code review of December 2026 is fixed, and its
 test stays as a regression test; a fix that makes such a test pass must also remove
-its marker, otherwise the suite reports it as `XPASS(strict)`. See [`tests/README.md`](tests/README.md) for how the suite works and
+its marker, otherwise the suite reports it as `XPASS(strict)` (an unexpected pass). See [`tests/README.md`](tests/README.md) for how the suite works and
 how to add tests.
 
 ---
