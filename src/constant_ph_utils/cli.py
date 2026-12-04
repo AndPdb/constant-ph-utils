@@ -23,7 +23,9 @@ from .inputs import XVGData, read_lambda_reference, xvg_path, xvg_time_span
 from .plotting import (PlotOptions, plot_lambda_hist, plot_protonation_convergence,
                        plot_protonation_fraction, plot_protonation_running_avg,
                        single_residue_convergence)
+from .protonation import DEPROTONATED_ABOVE, PROTONATED_BELOW
 from .residues import build_groups, build_sites
+from .sampling import RELIABLE_SPAN_TAU
 from .stats import CHAIN_DIFF_MIN, FEW_SAMPLES, UNASSIGNED_MAX, convergence_curves, group_stats
 try:
     import argcomplete
@@ -127,8 +129,9 @@ def report_sampling(groups, stats):
     unreliable = sum(int((a == 0).sum()) for a in series)
     if unreliable:
         print(f"Note: the autocorrelation time τ is not reliable in {unreliable} of the "
-              f"{with_tau} replica series that change state (shorter than 50 τ, or a slow "
-              f"tail); it is a lower bound of the memory there.", flush=True)
+              f"{with_tau} replica series that change state (shorter than "
+              f"{RELIABLE_SPAN_TAU} τ, or a slow tail); it is a lower bound of the memory "
+              f"there.", flush=True)
 
     few = flagged("few_samples")
     if few:
@@ -151,7 +154,8 @@ def report_sampling(groups, stats):
     high = flagged("high_unassigned")
     if high:
         limit = stats[high[0]].max_unassigned
-        print(f"Warning: {len(high)} residue(s) are unassigned (λ between 0.2 and 0.8) in "
+        print(f"Warning: {len(high)} residue(s) are unassigned (λ between "
+              f"{PROTONATED_BELOW:g} and {DEPROTONATED_ABOVE:g}) in "
               f"more than {100 * limit:g} % of the frames of a replica: "
               + _name_list([f"{name(g)} {stats[g].unassigned_share_max:.2f}" for g in high])
               + ".", flush=True)
@@ -190,6 +194,7 @@ def report_begin(replicas, labels, begin_ns):
     print(f"Note: --begin {begin_ns:g} ns: the frames before {begin_ns:g} ns of each replica are "
           f"discarded ({details}). Every figure, table and statistic uses the rest; times "
           f"and frame numbers stay those of the XVG files.", flush=True)
+    # a project choice of when to warn (running.md, "Messages")
     most = [f"{label} ({100 * share:.0f} %)" for label, (_, _, share) in zip(labels, shares)
             if share > 0.5]
     if most:
@@ -394,7 +399,8 @@ def run(args):
         for per_chain in views:
             figures = plot_protonation_fraction(
                 replicas, groups, stats=stats, per_chain=per_chain,
-                single_letter=SINGLE_LETTER, show_replicas=SHOW_REPLICAS)
+                single_letter=SINGLE_LETTER, show_replicas=SHOW_REPLICAS,
+                error_bars=args.fraction_error_bars)
             for i, fig in enumerate(figures):
                 suffix = ("_chains" if per_chain else "") + (f"_{i+1}" if len(figures) > 1 else "")
                 fig.savefig(os.path.join(OUTPUT_DIR_PLOT,
@@ -475,6 +481,13 @@ def build_parser() -> argparse.ArgumentParser:
                              "as a thin line under their average (replicas; their "
                              "range above 20 lines in a panel), or the average +- SE "
                              "band of 0.3 (se)")
+    parser.add_argument('--fraction-error-bars', choices=['ci95', 'se'], default='ci95',
+                        help="What the error bars of the protonation-fraction bar "
+                             "charts show: the 95 %% interval over the replicas, as "
+                             "in the CSV (ci95: Student's t, clipped to [0, 1]; "
+                             "none for residues that never changed state), or +- 1 "
+                             "standard error, the bars of 0.3 (se; a 58 %% "
+                             "interval with three replicas)")
 
     # --- Labels ---
     parser.add_argument('--no-single-letter', dest='single_letter',

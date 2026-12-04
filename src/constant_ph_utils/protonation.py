@@ -26,7 +26,9 @@ PROTONATED_BELOW = 0.2
 DEPROTONATED_ABOVE = 0.8
 
 #: Stricter cutoffs (protonated below, deprotonated above) of the sensitivity
-#: check: the same estimator counting only frames nearer the end states.
+#: check: the same estimator counting only frames nearer the end states. The
+#: values of the example of Donnini et al. (JCTC 2011, SI section 1.4); see
+#: protonation-states.md, "Sensitivity to the cutoffs".
 STRICT_CUTOFFS = (0.1, 0.9)
 
 

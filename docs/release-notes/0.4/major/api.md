@@ -123,3 +123,14 @@ the convergence plots carry a gid (`average`, `replica:<name>`, with
 `:<chain>` per chain) for scripts that read the figures. A grid figure is now
 `PANEL_INCHES` per cell plus the title on top.
 
+## Bar charts: `error_bars` and `GroupStats.chain_ci95_bounded`
+
+`plot_protonation_fraction` takes `error_bars="ci95"` (the default: the 95 %
+interval clipped to [0, 1], `GroupStats.ci95_bounded`, none where it is
+undefined or not estimable) or `"se"` (± 1 standard error, the bars of 0.3);
+any other value raises `ValueError`, and `plotting.ERROR_BARS` lists the
+values. With `per_chain=True` the bars use the new property
+`GroupStats.chain_ci95_bounded`: each chain's 95 % interval over replicas,
+clipped to [0, 1], NaN where it is undefined or where that chain never changed
+state.
+

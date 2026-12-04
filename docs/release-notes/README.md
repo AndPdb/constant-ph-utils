@@ -27,6 +27,7 @@ None yet.
 - [Bugs fixed](0.4/major/bugs-fixed.md)
 - [Deprecated functionality](0.4/major/deprecated-functionality.md)
 - [Portability](0.4/major/portability.md)
+- [Miscellaneous](0.4/major/miscellaneous.md)
 
 ## constant-ph-utils 0.3 series
 

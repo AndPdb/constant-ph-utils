@@ -19,8 +19,8 @@ import pytest
 import constant_ph_utils as cph
 from tests import reference as ref
 from tests.conftest import assert_user_error, cli_args, run_cli
-from tests.outputs import (find, histogram_total, read_flag, read_fractions, read_long, read_npz,
-                           read_series, tick_time_ns)
+from tests.outputs import (bar_errors, find, histogram_total, read_flag, read_fractions, read_long,
+                           read_npz, read_series, tick_time_ns)
 from tests.synth import basic_rows, generate, make_fixture, table_rows, write
 
 RTOL = 1e-12
@@ -281,6 +281,77 @@ def test_statistics_report_n_df_and_t_interval(single):
     assert "average ± SE over the 3 replicas" in res.output
 
 
+# ---------------------------------------------------------- bar charts ---
+
+GROUP_OF_LETTER = {"D": "ASPT", "E": "GLUT", "H": "HSPT", "K": "LYST", "R": "ARGT"}
+
+
+def bar_key(label):
+    """'D10' -> ('ASPT', 10): the residue of a bar's tick label (one-letter codes)."""
+    return GROUP_OF_LETTER[label[0]], int(label[1:])
+
+
+def bar_pages(fx, res, chains=False):
+    stem = "-".join(fx.replicas) + "_protonation_fraction"
+    return [f for n, f in sorted(res.figures.items())
+            if n.startswith(stem) and n.startswith(stem + "_chains") is chains]
+
+
+def caption(fig):
+    return " ".join(t.get_text() for t in fig.texts).replace("\n", " ")
+
+
+def interval(values):
+    """The oracle's average and 95 % interval over replicas, clipped to [0, 1]."""
+    mean, se = ref.mean_se(values)
+    half = ref.t975(len(values) - 1) * se
+    return mean, min(max(mean - half, 0.0), 1.0), min(max(mean + half, 0.0), 1.0)
+
+
+def test_bars_show_the_clipped_95_interval(single, oracle):
+    """
+    By default each bar's error bar is the 95 % interval of the tables: the
+    average over replicas ± t(0.975, n - 1) SE, clipped to [0, 1], as the
+    oracle computes it (clipped and unclipped ones both occur here); the
+    caption says so.
+    """
+    fx, res = single
+    pages = bar_pages(fx, res)
+    bars = [b for fig in pages for b in bar_errors(fig)]
+    assert len(bars) == len(fx.rows)
+    clipped = 0
+    for label, height, low, high in bars:
+        resname, resid = bar_key(label)
+        mean, lo, hi = interval(list(oracle[("A", resname, resid)]["replicas"].values()))
+        assert height == pytest.approx(mean, rel=RTOL)
+        assert (low, high) == (pytest.approx(lo, rel=1e-9, abs=1e-12), pytest.approx(hi, rel=1e-9)), label
+        clipped += lo == 0.0 or hi == 1.0
+    assert 0 < clipped < len(bars)
+    for fig in pages:
+        text = caption(fig)
+        assert "average over replicas and its 95 % interval (Student's t, clipped to [0, 1]" in text
+        assert "± SE" not in text and "never changed state" not in text
+
+
+def build_error_bars_se(base):
+    fx = make_fixture(base / "data", basic_rows(), seed=11)        # the data of `single`
+    return fx, cli_args(fx, extra=["--fraction-error-bars", "se"])
+
+
+def test_fraction_error_bars_se_draws_one_se(make_run, oracle):
+    """--fraction-error-bars se: the bars of 0.3, average ± 1 SE, and their caption."""
+    fx, res = make_run("audit_error_bars_se", build_error_bars_se)
+    res.check()
+    pages = bar_pages(fx, res)
+    for label, height, low, high in (b for fig in pages for b in bar_errors(fig)):
+        site = oracle[("A", *bar_key(label))]
+        assert height == pytest.approx(site["mean"], rel=RTOL)
+        assert (low, high) == (pytest.approx(site["mean"] - site["se"], rel=1e-9, abs=1e-12),
+                               pytest.approx(site["mean"] + site["se"], rel=1e-9)), label
+    assert all(caption(f).startswith("Bars: average ± SE over replicas (n ≤ 3; replicas "
+                                     "weighted equally). Dots: replicas.") for f in pages)
+
+
 def test_dimer_averages_chains_within_each_replica(make_run):
     """
     --chains A B: the replica is the independent sample. Each replica's value
@@ -502,7 +573,8 @@ def test_interval_of_a_residue_that_never_changed_state_is_empty(tmp_path):
     Asp10 is protonated in every frame of every replica: its standard error
     is 0, but with no change of state the replicas say nothing about its
     populations, so its 95 % interval is left empty (CSV and NPZ), not
-    [1, 1]. The other residues keep theirs.
+    [1, 1], and its bar has no error bar, which the caption explains. The
+    other residues keep theirs.
     """
     fx = make_fixture(tmp_path / "data", basic_rows(), seed=24,
                       frac=lambda s, chain, r: 1.0 if s == 0 else 0.2 + 0.15 * s + 0.03 * r)
@@ -516,6 +588,12 @@ def test_interval_of_a_residue_that_never_changed_state_is_empty(tmp_path):
     assert others[["ci95_low", "ci95_high", "ci95_clipped"]].notna().all().all()
     npz = np.load(res.cwd / "out/npz_proton_fraction/ASPT_10_protonation_fraction.npz")
     assert np.isnan([npz["ci95_low"], npz["ci95_high"], npz["ci95_clipped"]]).all()
+    for fig in bar_pages(fx, res):
+        labels = [b[0] for b in bar_errors(fig)]
+        for label, height, low, high in bar_errors(fig):
+            assert bool(np.isnan([low, high]).all()) is (label == "D10"), label
+        # the note is on the page of D10 only
+        assert ("No interval: the residue never changed state." in caption(fig)) is ("D10" in labels)
 
 
 # --------------------------------------------------- sampling checks ---
@@ -710,7 +788,7 @@ def build_sampling_dimer(base):
     for rep in data.replicas:
         data.lam[rep][b_asp] = single_site_lambda(np.full(data.time[rep].size, 1), rng)
     fx = write(data, base / "data")
-    return fx, cli_args(fx, extra=["--chains", "A", "B"])
+    return fx, cli_args(fx, extra=["--chains", "A", "B", "--chain-plots", "both"])
 
 
 def test_dimer_checks_take_the_worst_chain(make_run):
@@ -734,6 +812,33 @@ def test_dimer_checks_take_the_worst_chain(make_run):
     assert (long.loc[("A+B", "ASPT", 10, slice(None), "B"), "transitions"] == 0).all()
     assert (long.loc[("A+B", "ASPT", 10, slice(None), "A"), "transitions"] > 0).all()
     assert "never changed state" not in res.output
+
+
+def test_bar_of_a_chain_that_never_changed_state_has_no_interval(make_run):
+    """
+    Per-chain bars carry each chain's own 95 % interval over replicas,
+    clipped to [0, 1]: chain B of Asp10 never changed state, so its bar has
+    none and the caption says why, while chain A's bar and the averaged bar
+    of Asp10 keep theirs.
+    """
+    fx, res = make_run("audit_sampling_dimer", build_sampling_dimer)
+    res.check()
+    oracle = ref.analyse(fx.table, fx.replica_dirs)
+    pages = bar_pages(fx, res, chains=True)
+    bars = [b for fig in pages for b in bar_errors(fig)]
+    assert len(bars) == 2 * len(basic_rows())
+    for k, (label, height, low, high) in enumerate(bars):
+        chain = "AB"[k % 2]                                  # the chains of a residue, in order
+        mean, lo, hi = interval(list(oracle[(chain, *bar_key(label))]["replicas"].values()))
+        assert height == pytest.approx(mean, rel=RTOL)
+        if (label, chain) == ("D10", "B"):
+            assert np.isnan([low, high]).all()
+        else:
+            assert (low, high) == (pytest.approx(lo, rel=1e-9, abs=1e-12),
+                                   pytest.approx(hi, rel=1e-9)), (label, chain)
+    assert any("No interval: the chain never changed state." in caption(f) for f in pages)
+    averaged = [b for fig in bar_pages(fx, res) for b in bar_errors(fig)]
+    assert np.isfinite(next(b for b in averaged if b[0] == "D10")[2:]).all()
 
 
 def test_long_lists_of_names_are_cut_at_ten(tmp_path):

@@ -99,7 +99,7 @@ drawn:
 | `--chain-plots` | Figures |
 |---|---|
 | `average` (default) | One bar and one convergence curve per residue: the average over the chains. |
-| `separate` | The chains of each residue side by side, one bar and one curve per chain in the chain's colour: each bar with its average ± SE over replicas and one dot per replica, each curve over that chain's replicas as thin lines. The files carry a `_chains` suffix. |
+| `separate` | The chains of each residue side by side, one bar and one curve per chain in the chain's colour: each bar with its average over replicas, its 95 % interval (± SE with `--fraction-error-bars se`) and one dot per replica, each curve over that chain's replicas as thin lines. The files carry a `_chains` suffix. |
 | `both` | Both sets of figures. |
 
 The CSV files hold both views whatever the option: the per-chain columns of

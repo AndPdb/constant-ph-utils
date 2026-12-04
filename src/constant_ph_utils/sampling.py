@@ -46,14 +46,19 @@ __all__ = ["SOKAL_WINDOW", "RELIABLE_SPAN_TAU", "SLOW_TAIL_RATIO", "THINNED_SPAC
            "site_states", "integrated_autocorrelation_time", "ReplicaSampling",
            "replica_sampling", "GroupSampling", "group_sampling"]
 
-#: c of Sokal's automatic window: the smallest lag M with M >= c * τ(M).
+#: c of Sokal's automatic window: the smallest lag M with M >= c * τ(M). The
+#: window is Sokal's (1997); the value 5 is a project choice.
 SOKAL_WINDOW = 5.0
-#: τ is reliable only when the assigned frames span at least this many τ.
+#: τ is reliable only when the assigned frames span at least this many τ. A
+#: project choice, from simulated two-state series (protonation-states.md,
+#: "Sampling inside one replica": the median estimate is 0.87 of the true τ).
 RELIABLE_SPAN_TAU = 50
-#: ... and when Geyer's τ is at most this many times Sokal's (no slow tail).
+#: ... and when Geyer's τ is at most this many times Sokal's (no slow tail). A
+#: project choice (protonation-states.md, "Sampling inside one replica").
 SLOW_TAIL_RATIO = 2.0
 #: Changes of state are also counted at this common spacing (ps), because their
-#: number depends on how often λ was written.
+#: number depends on how often λ was written. A project choice: the spacing of
+#: the bundled data (protonation-states.md, "Sampling inside one replica").
 THINNED_SPACING_PS = 100.0
 
 _NAN = float("nan")

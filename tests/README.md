@@ -136,15 +136,19 @@ nothing from the tool. Its docstring states where each rule comes from:
   eqs 2–3):
   - strict thresholds: λ < 0.2 is protonated, λ > 0.8 is deprotonated, other frames are ignored;
   - histidine: the protonated fraction is N₁ / (N₁ + N₂ + N₃), with state 1 the doubly protonated form.
-- **From the official tutorial script** `analyze_titration.py`: the fraction is
-  computed per replica, then averaged without weights.
+- **From the official tutorial script** `analyze_titration.py` (and `get_s.py`
+  of Buslaev et al., 2022): the fraction is computed per replica, then averaged
+  without weights.
+- **Published uncertainty:** SE = std(ddof=1)/√n over replicas, "the standard
+  error of the mean for the different replicas" (Aho et al., JCTC 2022; also
+  Aho, JCTC 2026), with 95 % intervals from Student's t coverage factor
+  (Grossfield et al., LiveCoMS 2019, §7.2 and §7.5).
 - **Project conventions:**
-  - SE = std(ddof=1)/√n;
   - a replica without any assigned frame is skipped, and `n` is reported;
   - homomers analysed with `--chains` (decided for 0.2): the replica is the
     independent sample. Each replica's value is the mean of its chains, and mean
-    and SE are taken over the replicas (n = replicas, n − 1 degrees of freedom);
-    95 % intervals use Student's t;
+    and SE are taken over the replicas (n = replicas, n − 1 degrees of freedom),
+    with the t intervals above;
   - a chain differs from the others when the paired differences over replicas
     (the chain minus the mean of the other chains) have a mean beyond
     t(0.975, m − 1)·SE and beyond 0.1 in fraction;
@@ -211,6 +215,12 @@ it is written independently of the tool.
   relative to an offset (`+1e3`) are refused rather than misread.
 - `histogram_total` returns the total count of the histogram drawn in a panel,
   whether its bins are separate bars or one step outline.
+- `read_long` reads `protonation_fractions_long.csv`, indexed by residue,
+  replica and chain; `read_flag` reads a flag column as True, False or None
+  (an empty cell) and refuses anything else; `read_npz` reads an NPZ file
+  without allowing pickled objects.
+- `bar_errors` returns every bar of a bar-chart page with its residue's tick
+  label, its height and the two ends of its error bar (NaN where it has none).
 - Every reader error is an `OutputFormatError`, deliberately **not** an
   `AssertionError`, so a broken reader can never pass for the expected failure
   of a known-bug test.
@@ -257,10 +267,10 @@ would, but inside the test process, so the figures can be inspected afterwards:
 | File | Tests | What it checks |
 |---|---|---|
 | [`test_harness.py`](test_harness.py) | 22 | **The tooling itself**, before anything is judged against it: see below. |
-| [`test_audit_units.py`](test_audit_units.py) | 110 | **The science at function level**, on in-memory data: see below. |
+| [`test_audit_units.py`](test_audit_units.py) | 115 | **The science at function level**, on in-memory data: see below. |
 | [`test_audit_sampling.py`](test_audit_sampling.py) | 25 | **Sampling inside one replica** (`constant_ph_utils.sampling`) and the sampling checks of each residue (`GroupStats`), at function level: see below. |
-| [`test_audit_cli.py`](test_audit_cli.py) | 46 | **End to end on synthetic systems**: see below. |
-| [`test_audit_golden.py`](test_audit_golden.py) (`slow`) | 9 | **The reference system** `reference_data/GTR1I_IF_cph6/` (GTR1/NPF2.10 at pH 6: 85 coordinates, 77 sites, three replicas of ~564, ~404 and ~512 ns every 100 ps; see [`reference_data/README.md`](reference_data/README.md)): see below. |
+| [`test_audit_cli.py`](test_audit_cli.py) | 49 | **End to end on synthetic systems**: see below. |
+| [`test_audit_golden.py`](test_audit_golden.py) (`slow`) | 10 | **The reference system** `reference_data/GTR1I_IF_cph6/` (GTR1/NPF2.10 at pH 6: 85 coordinates, 77 sites, three replicas of ~564, ~404 and ~512 ns every 100 ps; see [`reference_data/README.md`](reference_data/README.md)): see below. |
 | [`test_findings_loading.py`](test_findings_loading.py) | 8 | **Regression tests** for the input-reading bugs F02–F07 and F53, all fixed (they started as `known_bug` specs: see [Known bugs](#known-bugs)). |
 | [`test_findings_multichain.py`](test_findings_multichain.py) | 12 | **Regression tests** for the multi-chain bugs F09–F16, F20, F32 and C01, all fixed. |
 | [`test_findings_histidine_stats.py`](test_findings_histidine_stats.py) | 5 | **Regression tests** for the histidine and statistics bugs F17–F19 and F25, all fixed. |
@@ -328,6 +338,13 @@ would, but inside the test process, so the figures can be inspected afterwards:
   pairing by residue identity with per-chain numbering offsets, residues
   missing from some chains, chains not listed, ties and invalid chain lists;
 - residue labels, including Amber's `ASHT`, `GLHT` and `HIPT` (Asp, Glu, His);
+- each chain's own clipped interval (`chain_ci95_bounded`, NaN with one
+  replica), bar charts refusing an unknown `error_bars`, and every public
+  plotting name (constants included) resolving;
+- the numbers that the reference manual derives from formulas: the coverage
+  of x̄ ± 1 SE, ± 1 SD, ± 1.96 SE and ± t SE for 3, 5 and 10 replicas, the
+  half-widths t / √n, and the share of λ between 0.2 and 0.8 of the GROMACS
+  double well (Aho et al. 2022, SI eq S1 and Table S1) with its pH step at 2a;
 - the package layout: each module imports only the modules before it
   (`inputs` → `residues` → `protonation` → `sampling` → `stats` → `export` →
   `plotting` → `cli`), and the analysis modules never import matplotlib;
@@ -404,7 +421,13 @@ would, but inside the test process, so the figures can be inspected afterwards:
 - a phbuilder 1.5 system (files `lambda-coord-N.xvg`, `_` chain, `BUF` row)
   gives the exact fractions;
 - a residue protonated in every frame of every replica keeps SE 0, but its
-  interval is left empty in the CSV and NaN in the NPZ file;
+  interval is left empty in the CSV and NaN in the NPZ file, and its bar has
+  no error bar, with a note in the caption of its page only;
+- the bar charts draw, by default, each residue's 95 % interval of the
+  reference, clipped to [0, 1] (clipped and unclipped ones), with a caption
+  that says so; `--fraction-error-bars se` draws the average ± 1 SE of the
+  reference and the caption of 0.3; per-chain bars draw each chain's own
+  interval, and none for the chain of a dimer that never changed state;
 - on a system with one residue built for each sampling check (never left,
   once only, stuck in different states, 40 % unassigned, slow modes with few
   samples, one replica stuck, a histidine, a clean control): every check
@@ -453,7 +476,12 @@ Glu78 once only, few samples at Asp333 and Glu473, slow modes at Glu341,
 Glu445 and Glu473, Glu472 unassigned, 30 of 39 intervals clipped, τ not
 reliable in 12 of 92 series); and that the averages with the cutoffs 0.1/0.9
 and their log-odds shifts equal the reference (shift defined for 38
-residues, quartiles of its size 0.01, 0.05 and 0.09, largest 0.30).
+residues, quartiles of its size 0.01, 0.05 and 0.09, largest 0.30); and
+that the numbers of the uncertainty recipe hold: the seven residues with an
+average between 0.1 and 0.9, their replicas scattering 1.1 to 4.2 times
+(median 1.6) the variance their τ predicts and 4 to 43 times (median 13) what
+their counts of changes of state predict, Glu473 at 0.647 when frames are
+pooled, and 12–21 % unassigned frames for Asp333, Glu364 and Glu513.
 
 ## Known bugs
 

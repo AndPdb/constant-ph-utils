@@ -201,3 +201,40 @@ def test_cutoff_sensitivity_matches_the_reference(golden, oracle):
     assert [round(float(x), 2) for x in np.percentile(shifts, [25, 50, 75, 100])] == \
         [0.01, 0.05, 0.09, 0.30]
 
+
+
+def test_uncertainty_numbers_quoted_in_statistics_md(oracle, oracle_sampling):
+    """
+    The bundled numbers of the uncertainty recipe (statistics.md, "Why
+    replicas, and not frames" and "What the tool does not offer";
+    protonation-states.md, "What the cutoffs count"), recomputed by the
+    reference implementation: the seven residues whose average lies between
+    0.1 and 0.9; how much more their replicas scatter than tau (1.1 to 4.2,
+    median 1.6) and than the counts of changes of state (4 to 43, median 13)
+    predict, in variance; Glu473 pooled over frames (0.647, not 0.613); and
+    the unassigned share of the acids titrating near pH 6 (12-21 %).
+    """
+    titrating = {key: site for key, site in oracle.items() if 0.1 < site["mean"] < 0.9}
+    assert {f"{rn} {ri}" for _, rn, ri in titrating} == {
+        "HSPT 313", "ASPT 333", "GLUT 364", "GLUT 473", "GLUT 513", "HSPT 559", "HSPT 564"}
+    by_tau, by_counts = [], []
+    for key, site in titrating.items():
+        f = np.array([site["replicas"][r] for r in REPLICAS])
+        samp = [oracle_sampling[key][r] for r in REPLICAS]
+        s2 = np.var(f, ddof=1)
+        by_tau.append(s2 / np.mean(f * (1 - f) / np.array([s["n_eff_tau"] for s in samp])))
+        by_counts.append(s2 / np.mean((2 * f * (1 - f)) ** 2 / np.array([s["transitions"] for s in samp])))
+    assert [round(float(x), 1) for x in (min(by_tau), np.median(by_tau), max(by_tau))] == [1.1, 1.6, 4.2]
+    assert [round(float(x)) for x in (min(by_counts), np.median(by_counts), max(by_counts))] == [4, 13, 43]
+
+    glu473 = oracle[("A", "GLUT", 473)]
+    assigned = np.array([oracle_sampling[("A", "GLUT", 473)][r]["n_assigned"] for r in REPLICAS])
+    f = np.array([glu473["replicas"][r] for r in REPLICAS])
+    assert (round(glu473["mean"], 3), round(glu473["se"], 3)) == (0.613, 0.188)
+    assert round(float((f * assigned).sum() / assigned.sum()), 3) == 0.647
+    assert round(float(np.sqrt(0.6 * 0.4 / 5000)), 3) == 0.007
+    assert round(glu473["se"] / float(np.sqrt(glu473["mean"] * (1 - glu473["mean"]) / 5000))) == 27
+
+    shares = [oracle_sampling[("A", rn, ri)][r]["unassigned_share"]
+              for rn, ri in (("ASPT", 333), ("GLUT", 364), ("GLUT", 513)) for r in REPLICAS]
+    assert (round(100 * min(shares)), round(100 * max(shares))) == (12, 21)

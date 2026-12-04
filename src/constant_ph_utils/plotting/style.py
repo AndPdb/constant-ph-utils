@@ -105,7 +105,8 @@ class PlotOptions:
         _check_spread(self.convergence_spread)
 
 
-#: Above this many replica lines in a panel, their range is shaded instead.
+#: Above this many replica lines in a panel, their range is shaded instead (a
+#: project choice, for legibility; output-files.md, "Convergence").
 MAX_REPLICA_LINES = 20
 
 

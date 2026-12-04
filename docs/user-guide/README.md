@@ -9,7 +9,10 @@ convergence and the final protonation fractions.
 ## A typical analysis
 
 1. **Simulate independent replicas** of the system at one pH: the standard
-   errors rest on the number of replicas, so use three or more.
+   errors rest on the number of replicas, so use at least three, and more when
+   a conclusion rests on one residue near its pKa: Knapp et al. (2018) suggest
+   five to ten as a rule of thumb for molecular dynamics (see
+   [How many replicas](../reference-manual/statistics.md#how-many-replicas)).
 2. **Write one XVG file per λ coordinate** in each replica with
    `gmx cphmd -numplot 1` ([Input files](input-files.md)).
 3. **Run `cph-analysis`** on all replicas at once
@@ -24,7 +27,10 @@ convergence and the final protonation fractions.
    other; a replica far from the others is worth a look.
 6. **Report the protonation fractions**: the bar charts, or
    `protonation_fractions.csv` with each average, standard error, number of
-   replicas and 95 % interval ([Output files](output-files.md)).
+   replicas and 95 % interval ([Output files](output-files.md)). Read each
+   residue's sampling checks first: the
+   [uncertainty recipe](../reference-manual/statistics.md#in-short) says what
+   the interval can and cannot show.
 
 For homodimers and other homomers, `--chains` pools the copies of each residue
 and flags chains that differ ([Homomers](multi-chain.md)).

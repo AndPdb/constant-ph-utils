@@ -109,8 +109,14 @@ same colour, each chain with its own dashed full-run average.
 
 Publication-ready bar charts of the protonated fraction of every residue:
 
-- each bar is the average over replicas, with ± SE error bars and its value
-  written above it;
+- each bar is the average over replicas, with its value written above it;
+- its error bar is the 95 % interval of `protonation_fractions.csv`
+  (`ci95_low` to `ci95_high`: Student's t, clipped to [0, 1]); a residue that
+  never changed state in any replica has no error bar, as its interval is not
+  estimable, and the caption says so. With `--fraction-error-bars se`, the
+  error bars are ± 1 standard error, as in 0.3: with three replicas that
+  covers the true value only 58 % of the time (see
+  [Statistics](../reference-manual/statistics.md#mean-standard-error-and-95--interval));
 - each dot is one replica's value (hidden with `--no-replica-dots`); a replica
   with an undefined fraction has no dot;
 - residues of one type share an axis, in the order of `lambdareference.dat`;
@@ -121,8 +127,10 @@ Publication-ready bar charts of the protonated fraction of every residue:
 - a caption above each page states how the statistics are made.
 
 With `--chain-plots separate` or `both`, the chains of each residue are drawn
-side by side, in the chains' colours, each bar being that chain's average ± SE
-over replicas.
+side by side, in the chains' colours, each bar being that chain's average over
+replicas with that chain's own 95 % interval (or ± SE with
+`--fraction-error-bars se`); a chain that never changed state has no error
+bar.
 
 ### Convergence of one residue
 

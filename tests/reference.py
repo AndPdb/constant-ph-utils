@@ -13,19 +13,26 @@ Published (Aho et al., JCTC 2022, 18, 6148, eqs 18-19; Buslaev et al., JCTC
     N_1 / (N_1 + N_2 + N_3), the complement of eq 19.
   The tool reports the protonated fraction, i.e. 1 - S_deprot.
 
-From the official tutorial script analyze_titration.py (getAverageDict):
+From the official tutorial script analyze_titration.py (getAverageDict) and
+get_s.py in the Supporting Information of Buslaev et al. (JCTC 2022):
   * the fraction is computed per replica, then averaged without weights
     (rather than pooling the frames of all replicas).
 
+Published uncertainty:
+  * standard error over replicas = std(ddof=1) / sqrt(n), "the standard error
+    of the mean for the different replicas" (Aho et al., JCTC 2022, Fig. 3;
+    Aho, JCTC 2026, Fig. 2);
+  * 95 % intervals with Student's t coverage factor t(0.975, n - 1)
+    (Grossfield et al., LiveCoMS 2019, 1, 5067, sections 7.2 and 7.5).
+
 Project conventions (not from a published source):
-  * standard error over replicas = std(ddof=1) / sqrt(n);
   * a replica (or chain) with no assigned frame has no defined fraction and is
     skipped, with the number of values used reported as n (the tutorial
     script would propagate NaN instead);
   * multi-chain homomers (--chains), decided on 2026-12-02: the replica is the
     independent sample. Each replica's value is the mean of its chains, and
     mean and SE are taken over the replica values (n = replicas, n - 1
-    degrees of freedom; ``replica_level``). 95 % intervals use Student's t;
+    degrees of freedom; ``replica_level``), with the t intervals above;
   * a chain differs from the others when the paired differences over
     replicas (chain minus the mean of the other chains) have a mean beyond
     t(0.975, m - 1) * SE and beyond 0.1 in fraction (``chain_difference``);

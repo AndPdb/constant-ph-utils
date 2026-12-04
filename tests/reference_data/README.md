@@ -82,9 +82,12 @@ tests/reference_data/GTR1I_IF_cph6/
    (t = 0, 100, 200, … ps). The selected lines are copied verbatim, so the
    values are unchanged. The original headers are kept, and one comment line
    at the top of each file records the subsampling. This reduces the data from
-   about 2.9 GB to 30 MB. λ decorrelates within a few ps, so protonation
-   fractions from the subsampled data are close to those from the full files,
-   but they are not identical.
+   about 2.9 GB to 30 MB. The protonated fractions from the subsampled data
+   are close to those from the full files, but not identical: every kept frame
+   still samples the same trajectory, and the protonation state of a site
+   changes far less often than λ fluctuates inside its well, which it forgets
+   within a few ps. Changes of state that start and end between two kept
+   frames are missed, so the subsampled data count fewer of them.
 3. `lambdareference.dat` and `MD.mdp` are copied unchanged from the dataset.
 
 Key λ-dynamics settings in `MD.mdp`:

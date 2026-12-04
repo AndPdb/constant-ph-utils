@@ -227,3 +227,29 @@ def read_npz(path) -> Dict[str, np.ndarray]:
     with np.load(path, allow_pickle=False) as data:
         return {k: data[k] for k in data.files}
 
+
+
+def bar_errors(fig) -> List[Tuple[str, float, float, float]]:
+    """
+    Every bar of a bar-chart page, axis by axis: (its residue's tick label,
+    height, lower end, upper end of its error bar), the ends NaN where the bar
+    has none. Per-chain bars share their residue's label, in chain order.
+    """
+    from matplotlib.container import BarContainer
+    out = []
+    for ax in fig.axes:
+        ticks = np.asarray(ax.get_xticks(), dtype=float)
+        labels = [t.get_text() for t in ax.get_xticklabels()]
+        for cont in (c for c in ax.containers if isinstance(c, BarContainer)):
+            ends = {}
+            if cont.errorbar is not None:
+                for seg in cont.errorbar.lines[2][0].get_segments():
+                    if len(seg) == 2:          # a NaN error leaves an empty segment
+                        (x0, y0), (_, y1) = seg
+                        ends[round(float(x0), 9)] = (min(y0, y1), max(y0, y1))
+            for patch in cont.patches:
+                x = patch.get_x() + patch.get_width() / 2
+                label = labels[int(np.argmin(np.abs(ticks - x)))]
+                low, high = ends.get(round(float(x), 9), (np.nan, np.nan))
+                out.append((label, patch.get_height(), float(low), float(high)))
+    return out

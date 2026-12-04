@@ -28,7 +28,9 @@ __all__ = ["avg_se", "t_cdf", "t_quantile", "CHAIN_DIFF_MIN", "FEW_SAMPLES", "UN
 def avg_se(values) -> Tuple[float, float, int]:
     """
     Average (mean) and standard error over replicas, skipping undefined (NaN)
-    values.
+    values: the uncertainty of Aho et al. (JCTC 2022, Fig. 3: "the standard
+    error of the mean for the different replicas"), the replicas weighted
+    equally.
 
     Returns:
         (average, std(ddof=1) / sqrt(n), n). The SE is NaN when n < 2, and the
@@ -73,7 +75,8 @@ def t_quantile(q: float, dof: float) -> float:
 
 
 #: Smallest difference between chains (in protonated fraction) that is
-#: reported as a chain asymmetry, on top of the paired t test.
+#: reported as a chain asymmetry, on top of the paired t test. A project choice
+#: (statistics.md, "Chain-difference test").
 CHAIN_DIFF_MIN = 0.1
 
 #: Effective sample size over replicas at or below which a fraction rests on
@@ -134,7 +137,8 @@ class GroupStats:
             degrees of freedom are n_replicas - 1. Properties: dof, ci95
             (avg +- t(0.975, n_replicas - 1) se), ci95_bounded (clipped to
             [0, 1]) and ci95_clipped.
-        chain_avg, chain_se, chain_n_replicas: the same for each chain on its own.
+        chain_avg, chain_se, chain_n_replicas: the same for each chain on its
+            own; property chain_ci95_bounded, each chain's clipped interval.
         chain_diff: for each chain, the average over replicas of its fraction
             minus the average of the other chains (NaN with a single chain).
         The names before 0.4 (mean, n, chain_mean, chain_n, df) still work but
@@ -192,8 +196,10 @@ class GroupStats:
     @property
     def ci95(self) -> Tuple[float, float]:
         """
-        95 % confidence interval of the mean, mean +- t(0.975, n - 1) * se.
-        NaN when undefined (n < 2) or not estimable (never_left).
+        95 % confidence interval of the mean, mean +- t(0.975, n - 1) * se:
+        the coverage factor from Student's t of Grossfield et al. (LiveCoMS
+        2019, 1, 5067, sections 7.2 and 7.5). NaN when undefined (n < 2) or
+        not estimable (never_left).
         """
         if self.n_replicas < 2 or not np.isfinite(self.se) or self.never_left:
             return float("nan"), float("nan")
@@ -232,6 +238,28 @@ class GroupStats:
         return not self.never_left
 
     @property
+    def chain_ci95_bounded(self) -> Tuple[Tuple[float, float], ...]:
+        """
+        Each chain's 95 % interval over replicas, chain_avg +- t(0.975,
+        chain_n_replicas - 1) chain_se (the coverage factor of ci95), clipped
+        to [0, 1] as ci95_bounded. NaN
+        where it is undefined (fewer than two replicas) or not estimable (that
+        chain never changed state in any replica).
+        """
+        transitions, observed = self._field("transitions"), self._observed()
+        out = []
+        for c in self._chains():
+            m, se, n = self.chain_avg[c], self.chain_se[c], self.chain_n_replicas[c]
+            stuck = (transitions is not None and observed[:, c].any()
+                     and bool((transitions[observed[:, c], c] == 0).all()))
+            if n < 2 or not np.isfinite(se) or stuck:
+                out.append((float("nan"), float("nan")))
+                continue
+            half = t_quantile(0.975, n - 1) * se
+            out.append((float(np.clip(m - half, 0.0, 1.0)), float(np.clip(m + half, 0.0, 1.0))))
+        return tuple(out)
+
+    @property
     def asymmetric(self) -> bool:
         return any(self.chain_flag)
 
@@ -240,7 +268,8 @@ class GroupStats:
         """
         How much the stricter cutoffs 0.1/0.9 move the average, as a change of
         log10 odds, log10(f / (1 - f)): the shift of the apparent pKa at the
-        simulation pH, in pK units (Henderson-Hasselbalch). A sensitivity, not
+        simulation pH, in pK units (the Henderson-Hasselbalch equation, Aho et
+        al., JCTC 2022, eq 21). A sensitivity, not
         a correction: neither pair of cutoffs counts exactly the end states
         (Speranza et al. 2026: the cutoff "introduces a small bias into the
         histogram FE estimate"). NaN when either average is 0, 1 or undefined.
@@ -270,8 +299,9 @@ class GroupStats:
         Effective number of independent samples behind the average,
         x̄(1 - x̄) / se²: the binomial effective sample size of Zhang, Bhatt &
         Zuckerman (2010, eq 3) for one run, x̄(1 - x̄) / s², times the
-        n_replicas runs, and the "crude estimate of the number of independent
-        samples" of Grossfield & Zuckerman (2009). With three replicas it is
+        n_replicas runs, and the "separate (albeit crude) estimate of the
+        number of independent samples" of Grossfield & Zuckerman (Annu. Rep.
+        Comput. Chem. 2009, section 2.4). With three replicas it is
         itself very uncertain: 80 % of the time between 0.4 and 9.5 times the
         true value. Smallest over the chains; NaN when the replicas agree
         exactly (se 0, whatever its rounding) or fewer than two are defined.
@@ -330,7 +360,9 @@ class GroupStats:
         How much more the replicas scatter than their own sampling predicts:
         s² of the replica fractions divided by the mean over replicas of
         f_r (1 - f_r) / N_eff,r, the binomial variance of a fraction from
-        N_eff,r = n_eff_tau independent samples. About 1 when the replicas
+        N_eff,r = n_eff_tau independent samples (as in Zhang, Bhatt & Zuckerman,
+        JCTC 2010, before eq 3). The ratio is this project's construction (see
+        statistics.md, "Slow modes"). About 1 when the replicas
         agree as well as their τ says. NaN unless every replica has a τ;
         largest over the chains.
         """
@@ -346,7 +378,8 @@ class GroupStats:
         sampling explains: a slower process is at work. With three replicas
         the test is weak (it fires with probability exp(-3/ρ) when the true
         ratio is ρ), so an unflagged residue is not shown to be consistent.
-        Any chain; None when no ratio is defined.
+        The χ² quantile is SciPy's (scipy.stats.chi2.ppf; Virtanen et al.,
+        Nat. Methods 2020). Any chain; None when no ratio is defined.
         """
         from scipy.stats import chi2
         flags = [None if np.isnan(r) else bool(r > chi2.ppf(SLOW_MODES_LEVEL, n - 1) / (n - 1))

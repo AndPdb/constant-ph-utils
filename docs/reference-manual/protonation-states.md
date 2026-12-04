@@ -31,7 +31,7 @@ A histidine has three λ coordinates, one per state, in the order of
 phbuilder's force-field files (`lambdagrouptypes.dat` for CHARMM,
 `amber14sb-lambdagrouptypes.dat` for Amber; phbuilder 1.5). State 1 is the
 doubly protonated form in both; the two neutral tautomers come in opposite
-orders:
+orders (see [Which tautomer is which](#which-tautomer-is-which)):
 
 | State | CHARMM (`HSPT`) | Amber (`HIPT`) |
 |---|---|---|
@@ -48,29 +48,80 @@ one minus S<sup>deprot</sup><sub>macro</sub> of eq 19. Frames with no state on a
 counted. The fraction depends only on state 1, the doubly protonated form:
 which neutral tautomer is state 2 or 3 does not change it.
 
-### phbuilder's documentation of the Amber order
+### Which tautomer is which
 
 phbuilder 1.5's README and `ffield/README.md` give the order HSP/HIP,
 HSE/HIE, HSD/HID for both force fields. The table above follows the
-parameter files instead. Each state is defined there only by its charges, and
-in `amber14sb-lambdagrouptypes.dat` state 2 has the charges of HID (a
-hydrogen on Nδ, none on Nε) and state 3 those of HIE. The charges of every
-state equal those of the matching residue in the force field's own residue
-library (`aminoacids.rtp` for Amber, `merged.rtp` for CHARMM).
+parameter files instead, where each state is defined only by its charges: in
+`amber14sb-lambdagrouptypes.dat`, state 2 has the ring charges of HID (a
+hydrogen on Nδ, none on Nε) and state 3 those of HIE. The ring charges of
+every state equal those of the matching residue in the force field's own
+residue library (`aminoacids.rtp` for Amber, `merged.rtp` for CHARMM); in the
+Amber file the backbone keeps the charges of HIP in every state.
+constant-ph-utils names the states by these charges, never by printed labels.
 
-Both files also give state 2 the reference pKa 6.53 and state 3 6.92. So the
-lower value goes with HSE in CHARMM but with HID in Amber, and the two force
-fields favour opposite neutral tautomers. With Amber, count HID from state 2
-and HIE from state 3 if you compute tautomer populations. The protonated
-fraction is not affected.
+Both files give state 2 the reference pKa 6.53 and state 3 6.92. These are the
+microscopic pKa values that Tanokura (1983) measured for
+N<sup>α</sup>-acetyl-L-histidine methylamide: 6.53 for the tautomer with its
+hydrogen on Nε2 and 6.92 for the one with its hydrogen on Nδ1, so that 71 % of
+the neutral form carries the hydrogen on Nε2 and 29 % on Nδ1. Therefore:
+
+- in the CHARMM file, 6.53 goes with HSE, as Tanokura measured;
+- in the Amber file, 6.53 goes with HID: the pairing is inverted, and the
+  reference compound favours the tautomer with its hydrogen on Nδ, about
+  71 : 29, if its correction potential was calibrated on these values.
+
+Aho et al. (2022, Table 1 and Fig. 3) and Aho (2026, Table 1) print
+"HSD 6.53" and "HSE 6.94" (Tanokura's value is 6.92), and the caption of the
+2022 Fig. 3 defines HSD as the form with the proton on Nδ. Read as the
+microscopic pKa of the proton on Nδ, whose loss leaves HSE, "HSD 6.53" agrees
+with Tanokura; read as the name of the tautomer, it is swapped. The CHARMM
+file of phbuilder pairs the values as Tanokura does.
+
+**What this changes.** The protonated fraction depends only on state 1, so
+the tool computes it the same way with either file. Tautomer populations
+depend on the order: with Amber, count HID from state 2 and HIE from state 3.
+The inverted pairing also changes what an Amber simulation samples. For a free
+histidine both pairings give the same macroscopic pKa, but where the protein
+favours one tautomer, the protonated fraction follows that tautomer's reference
+value, which differs between the two pairings by up to 6.92 − 6.53 = 0.39 pK.
+The inversion is reported to phbuilder as
+[issue #51](https://gitlab.com/gromacs-constantph/phbuilder/-/work_items/51).
+
+## What the cutoffs count
+
+The cutoffs 0.2 and 0.8 count the frames in each well of λ, not only those at
+the end states λ = 0 and 1. Aho et al. (2022, eqs 18–19) and Harris & Shen
+(2019) use the same values; Donnini et al. (2011, SI §1.4) give 0.1 and 0.9 as
+an example. Two features of the λ potentials of GROMACS matter here:
+
+- **The pH term is a smooth step inside a well.** It favours the state that
+  the pH favours by RT ln(10) |pKa − pH|, with a step at a distance 2a from
+  that state's end, where *a* is a width parameter of the double well (Aho et
+  al., 2022, SI eq S7 and Table S1): at λ = 0.087 or 0.913 for a barrier of
+  7.5 kJ/mol, 0.073 or 0.927 for 5.0 kJ/mol. The frames of the favoured well
+  between the step and the cutoff are counted for the favoured state but carry
+  the pH term of the other one, so the cutoffs count the less favoured state
+  slightly more often than the pH term alone would: the counted fraction is
+  pulled slightly towards one half. `cutoff_shift` shows how much the cutoffs
+  matter for each residue (see below).
+- **Even an ideal double well leaves frames between the cutoffs.** For a site
+  at pH = pKa whose only λ potential is the double well (Aho et al., 2022, SI
+  eq S1 with the parameters of Table S1), the Boltzmann distribution at 300 K
+  puts 17 % of the frames between 0.2 and 0.8 for a barrier of 7.5 kJ/mol and
+  30 % for 5.0 kJ/mol. Read `unassigned_share` against this baseline. In the
+  bundled system (7.5 kJ/mol, 300 K), the acids that titrate near the
+  simulated pH (Asp333, Glu364, Glu513) have 12–21 % of their frames
+  unassigned, while Glu472 reaches 44 % in replica MD2. With a 5.0 kJ/mol
+  barrier, a site near its pKa may exceed the default `--unassigned-max` of
+  0.3 without anything being wrong: raise it for such runs.
 
 ## Sensitivity to the cutoffs
 
-The cutoffs 0.2 and 0.8 count the frames in each well of λ, not only those at
-the end states λ = 0 and 1, and the frames between them are left out. Another
-pair of cutoffs would count somewhat different frames. Speranza et al. (2026)
-note, for λ-dynamics free energies estimated from such counts, that the
-cutoff "introduces a small bias into the histogram FE estimate". To show how
+Since the cutoffs count the frames of each well and leave out those between
+them, another pair of cutoffs would count somewhat different frames. Speranza
+et al. (2026) note, for λ-dynamics free energies estimated from such counts,
+that the cutoff "introduces a small bias into the histogram FE estimate". To show how
 much the choice matters for each residue, every fraction is also computed with
 the stricter cutoffs 0.1 and 0.9 (`proton_avg_cutoffs_01_09`), and the
 difference is given as a change of log<sub>10</sub> odds (`cutoff_shift`).

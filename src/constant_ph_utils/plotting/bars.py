@@ -5,6 +5,7 @@ Copyright (C) 2026  Andrea Pasquadibisceglie
 Licensed under GPL-3.0-or-later; see LICENSE for the full text.
 """
 
+import textwrap
 from collections import OrderedDict
 from typing import List, Sequence
 
@@ -17,18 +18,62 @@ from ..residues import ResidueGroup
 from ..stats import group_stats
 from .style import CHAIN_COLORS, _chain_colors, _chains_of, _group_name, _stats_note
 
-__all__ = ["plot_protonation_fraction"]
+__all__ = ["ERROR_BARS", "plot_protonation_fraction"]
+
+#: What the error bars of the bar charts can show (plot_protonation_fraction).
+ERROR_BARS = ("ci95", "se")
+
+CAPTION_CHARS = 120     # characters per caption line: 7-pt text across the 180-mm page
+CAPTION_CHARS_LEGEND = 90   # ... when the chains' legend shares the top of the page
+
+
+def _check_error_bars(error_bars: str) -> None:
+    if error_bars not in ERROR_BARS:
+        raise ValueError(f"error_bars must be one of {', '.join(map(repr, ERROR_BARS))}, "
+                         f"not {error_bars!r}.")
+
+
+def _bar_errors(avg, se, interval, error_bars):
+    """(below, above): the error bar's extent under and over the bar's top; NaN if none."""
+    if error_bars == "se":
+        return se, se
+    low, high = interval
+    return avg - low, high - avg
+
+
+def _not_estimable(n_replicas, interval, error_bars) -> bool:
+    """A 95 % bar left out although the replicas allow one: the site never changed state."""
+    return error_bars == "ci95" and n_replicas >= 2 and not np.isfinite(interval[0])
+
+
+def _value_labels(ax, x, heights, above, labels, padding, text_kw):
+    """
+    Each bar's value above the end of its error bar, or above the bar without
+    one: the placement of Axes.bar_label for upward bars, written out because
+    matplotlib before 3.7 fails there on a bar whose error is NaN.
+    """
+    for xi, h, up, label in zip(x, heights, above, labels):
+        top = h + up if np.isfinite(up) else h
+        ax.annotate(label if np.isfinite(h) else "", (xi, top), xytext=(0, padding),
+                    textcoords="offset points", ha="center", va="bottom", **text_kw)
 
 
 def plot_protonation_fraction(replicas: List[XVGData], groups: Sequence[ResidueGroup],
                               stats=None, single_letter=False, max_bars_per_subplot=25,
-                              show_replicas=True, per_chain: bool = False):
+                              show_replicas=True, per_chain: bool = False,
+                              error_bars: str = "ci95"):
     """
-    Protonated fraction of each residue group: average +- SE over replicas
+    Protonated fraction of each residue group: the average over replicas
     (fraction_stats: chains averaged within each replica, replicas weighted
-    equally), with one dot per replica. Residues of the same type share an
-    axis; the figures are publication-sized pages, and a residue type with
-    more rows than a page holds continues on the next page.
+    equally) with its 95 % interval, and one dot per replica. Residues of the
+    same type share an axis; the figures are publication-sized pages, and a
+    residue type with more rows than a page holds continues on the next page.
+
+    The error bars show, with error_bars 'ci95' (the default), the 95 %
+    interval of the tables: Student's t over the replicas, clipped to [0, 1]
+    (GroupStats.ci95_bounded); none where it is undefined (one replica) or not
+    estimable (the residue never changed state). With 'se', ± 1 standard
+    error, the bars of 0.3: with three replicas a 58 % interval.
 
     Args:
         replicas: one XVGData per replica, holding every site of the groups.
@@ -38,13 +83,16 @@ def plot_protonation_fraction(replicas: List[XVGData], groups: Sequence[ResidueG
         max_bars_per_subplot: bar slots per axis (a residue is never split).
         show_replicas: draw one dot per replica on each bar.
         per_chain: one bar per chain of each residue, side by side in the
-            chains' colours (each chain's average +- SE over replicas, dots: its
+            chains' colours (each chain's average over replicas and its
+            interval, GroupStats.chain_ci95_bounded, or ± SE; dots: its
             replicas), instead of one bar for the average over the chains.
+        error_bars: 'ci95' or 'se', as above (ERROR_BARS).
 
     Returns:
         The list of Figures. The numbers are export.fraction_tables, and
         export.save_fraction_npz saves them per residue.
     """
+    _check_error_bars(error_bars)
     if stats is None:
         stats = {g: group_stats(g, replicas) for g in groups}
     all_chains = _chains_of(groups)
@@ -56,17 +104,25 @@ def plot_protonation_fraction(replicas: List[XVGData], groups: Sequence[ResidueG
     bar_color = CHAIN_COLORS[0]
 
     # Collect per-type data first so we can size the figure: for each residue,
-    # its label and its bars (avg, se, replica values, colour)
+    # its label and its bars (avg, (error below, error above), replica values,
+    # colour, never changed state)
     group_data = OrderedDict()  # {resname: [(label, [bar, ...]), ...]}
     for resname, members in by_type.items():
         entries = []
         for group in members:
             s = stats[group]
             if per_chain:
-                bars_ = [(s.chain_avg[k], s.chain_se[k], s.values[:, k], colors[ch])
+                bars_ = [(s.chain_avg[k],
+                          _bar_errors(s.chain_avg[k], s.chain_se[k], s.chain_ci95_bounded[k],
+                                      error_bars),
+                          s.values[:, k], colors[ch],
+                          _not_estimable(s.chain_n_replicas[k], s.chain_ci95_bounded[k],
+                                         error_bars))
                          for k, ch in enumerate(group.chains)]
             else:
-                bars_ = [(s.avg, s.se, s.replica_values, bar_color)]
+                bars_ = [(s.avg, _bar_errors(s.avg, s.se, s.ci95_bounded, error_bars),
+                          s.replica_values, bar_color,
+                          _not_estimable(s.n_replicas, s.ci95_bounded, error_bars))]
             entries.append((_group_name(group, single_letter, all_chains), bars_))
 
         group_data[resname] = entries
@@ -178,12 +234,26 @@ def plot_protonation_fraction(replicas: List[XVGData], groups: Sequence[ResidueG
         outer_gs = GridSpec(n_fig_rows, 1, figure=fig, hspace=0.55,
                             top=1.0 - 0.02, bottom=0.08)
         # caption above the page (kept by bbox_inches='tight' when saving)
-        what = ("each chain's average ± SE over replicas (n ≤ {n}; replicas weighted equally)"
-                if per_chain else
-                "average ± SE over replicas (n ≤ {n}; " + _stats_note(groups) + ")")
-        fig.text(0.0, 1.0, "Bars: " + what.format(n=len(replicas)) + "." +
-                 (" Dots: replicas." if show_replicas else ""),
-                 ha="left", va="bottom", fontsize=7, color="0.3")
+        note = "replicas weighted equally" if per_chain else _stats_note(groups)
+        if error_bars == "se":
+            what = ("each chain's average ± SE over replicas" if per_chain else
+                    "average ± SE over replicas") + f" (n ≤ {len(replicas)}; {note})"
+        else:
+            what = (("each chain's average" if per_chain else "average") +
+                    f" over replicas and its 95 % interval (Student's t, clipped to [0, 1]; "
+                    f"n ≤ {len(replicas)}; {note})")
+        page_bars = [b for row in fig_rows for _, entries in row for _, bars_ in entries
+                     for b in bars_]
+        stuck = (" No interval: " + ("the chain" if per_chain else "the residue") +
+                 " never changed state." if any(b[4] for b in page_bars) else "")
+        dots = " Dots: replicas." if show_replicas else ""
+        if error_bars == "se":          # the caption of 0.3, on one line
+            caption = "Bars: " + what + "." + dots
+        else:                           # wrapped to the page, the notes on a line of their own
+            width = CAPTION_CHARS_LEGEND if per_chain else CAPTION_CHARS
+            caption = "\n".join(textwrap.fill(part, width) for part in
+                                ("Bars: " + what + ".", (stuck + dots).strip()) if part)
+        fig.text(0.0, 1.0, caption, ha="left", va="bottom", fontsize=7, color="0.3")
         if per_chain:
             from matplotlib.patches import Patch
             fig.legend(handles=[Patch(color=c, label=f"chain {ch}") for ch, c in colors.items()],
@@ -204,17 +274,17 @@ def plot_protonation_fraction(replicas: List[XVGData], groups: Sequence[ResidueG
                 x, ticks, n_slots = positions(entries)
                 bar_list = [b for _, bars_ in entries for b in bars_]
                 avgs = [b[0] for b in bar_list]
-                ses = [b[1] for b in bar_list]
+                errors = np.array([b[1] for b in bar_list], dtype=float).T   # (2, bars)
                 reps = [b[2] for b in bar_list]
                 bar_colors = [b[3] for b in bar_list]
                 n = len(avgs)
-                # An undefined SE (n < 2) has no error bar; with none defined (a
-                # single replica) the bars get none at all, as matplotlib before
-                # 3.7 fails on error bars that are all NaN
-                yerr = ses if np.isfinite(np.asarray(ses, dtype=float)).any() else None
-                bars = ax.bar(x, avgs, yerr=yerr, capsize=3 if not per_chain else 2,
-                              width=bar_width, color=bar_colors, edgecolor=bar_colors,
-                              error_kw=dict(lw=0.8, capthick=0.8))
+                # An undefined or not estimable error has no error bar; with
+                # none defined (e.g. a single replica) the bars get none at all,
+                # as matplotlib before 3.7 fails on error bars that are all NaN
+                yerr = errors if np.isfinite(errors).any() else None
+                ax.bar(x, avgs, yerr=yerr, capsize=3 if not per_chain else 2,
+                       width=bar_width, color=bar_colors, edgecolor=bar_colors,
+                       error_kw=dict(lw=0.8, capthick=0.8))
 
                 # Per-replica averages as a dot plot on top of each bar
                 dot_top = np.full(n, -np.inf)
@@ -236,8 +306,7 @@ def plot_protonation_fraction(replicas: List[XVGData], groups: Sequence[ResidueG
 
                 # Keep bar_label where nothing is in the way; re-anchor to the
                 # top dot only on the bars where the label would overlap it
-                cap = np.asarray(avgs, dtype=float) + \
-                    np.nan_to_num(np.asarray(ses, dtype=float))
+                cap = np.asarray(avgs, dtype=float) + np.nan_to_num(errors[1])
                 ax_pts = ax.get_window_extent().height * 72.0 / fig.dpi
                 pts_per_unit = ax_pts / y_top
                 r_pts = np.sqrt(6.0 / np.pi)
@@ -245,10 +314,10 @@ def plot_protonation_fraction(replicas: List[XVGData], groups: Sequence[ResidueG
 
                 # side-by-side bars are narrow: their values are written upright
                 text_kw = dict(fontsize=5, rotation=90) if per_chain else dict(fontsize=6)
-                ax.bar_label(bars,
-                             labels=["" if c or not np.isfinite(a) else f"{a:.2f}"
-                                     for a, c in zip(avgs, clash)],
-                             padding=label_pad, **text_kw)
+                _value_labels(ax, x, avgs, errors[1],
+                              ["" if c or not np.isfinite(a) else f"{a:.2f}"
+                               for a, c in zip(avgs, clash)],
+                              label_pad, text_kw)
                 for xi, a, t, c in zip(x, avgs, dot_top, clash):
                     if c:
                         ax.annotate(f"{a:.2f}", (xi, t),

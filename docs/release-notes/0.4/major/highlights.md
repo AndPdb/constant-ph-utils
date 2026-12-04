@@ -22,4 +22,12 @@ with more detail on the pages linked from the
 - **Convergence plots show each replica**, as thin lines under their average,
   instead of a ± SE band that covers the truth only 58 % of the time with
   three replicas (`--convergence-spread se` keeps the band).
+- **Bar charts show the 95 % interval** of the tables instead of ± SE, and
+  none for a residue that never changed state (`--fraction-error-bars se`
+  keeps the bars of 0.3).
+- **How to compute the uncertainty of a constant-pH run.** The reference
+  manual now gives the recipe step by step: why replicas and not frames, why
+  Student's t, how many replicas, what the sampling checks can and cannot
+  show, the errors that replicas cannot show, and which histidine tautomer is
+  which in phbuilder's force fields.
 

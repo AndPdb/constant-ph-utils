@@ -1,10 +1,33 @@
 # Statistics over replicas
 
 Frames of one trajectory are correlated, so they are not independent samples
-of a residue's protonation. Independent replicas are: as in the GROMACS
-constant-pH papers (see the [references](README.md#references)), the
-uncertainty of a protonated fraction is the standard error of its mean over
-replicas.
+of a residue's protonation. Independent replicas are: the uncertainty of a
+protonated fraction is the standard error of its average over replicas, as
+reported by Aho et al. (2022) and Aho (2026) (see the
+[references](README.md#references)). This page explains how constant-ph-utils
+computes it, what it can and cannot tell you, and why.
+
+## In short
+
+1. **Run independent replicas** at the pH of interest: at least three, more
+   when a conclusion rests on a residue near its pKa (see
+   [How many replicas](#how-many-replicas)). Prepare each one as a
+   simulation of its own, so that the replicas are independent samples.
+2. **Look at the running fractions** of each replica (the convergence plots)
+   and discard a start that drifts with `--begin` (see
+   [Discarding the start](#discarding-the-start)).
+3. **Take each replica's fraction and average the replicas, weighted
+   equally**: the standard error is s / √n over the n replicas.
+4. **Report the 95 % interval from Student's t**, clipped to [0, 1], not
+   ± 1 standard error: with three replicas, ± 1 SE covers the true value only
+   58 % of the time.
+5. **Read the sampling checks** before trusting an interval: a residue that
+   never changed state has no interval at all, and replicas that disagree more
+   than their own sampling explains point to a slow process (see
+   [Sampling checks](#sampling-checks)).
+6. **Keep the systematic errors in mind**: the replicas share the force field,
+   the reference values and the estimator, so their spread cannot show these
+   (see [Precision and accuracy](#precision-and-accuracy)).
 
 ## Mean, standard error and 95 % interval
 
@@ -17,8 +40,7 @@ is undefined are left out, and *n* is the number of replicas left. Then
   x<sub>r</sub> computed with n − 1 in the denominator;
 - degrees of freedom: n − 1;
 - 95 % confidence interval: x̄ ± t(0.975, n − 1) · SE, with t the quantile of
-  Student's t distribution, computed by SciPy (Virtanen et al., 2020; see the
-  [references](README.md#references)).
+  Student's t distribution, computed by SciPy (Virtanen et al., 2020).
 
 With few replicas, t is much larger than the 1.96 of the normal
 distribution:
@@ -26,6 +48,25 @@ distribution:
 | Replicas (n) | 2 | 3 | 4 | 5 | 10 | 30 |
 |---|---|---|---|---|---|---|
 | t(0.975, n − 1) | 12.71 | 4.30 | 3.18 | 2.78 | 2.26 | 2.05 |
+
+This is the coverage factor that Grossfield et al. (2019, §7.2 and §7.5)
+prescribe for a 95 % interval; their Table 1 starts at n = 6 (k = 2.57), and
+the same rule gives 4.30 at n = 3. The usual error bars cover the true average
+much less often than their look suggests. For replica values drawn from a
+normal distribution, the chance that each interval contains the true average
+is:
+
+| Interval | n = 3 | n = 5 | n = 10 |
+|---|---|---|---|
+| x̄ ± 1 SE | 58 % | 63 % | 66 % |
+| x̄ ± 1 SD (s) | 77 % | 91 % | 99 % |
+| x̄ ± 1.96 SE | 81 % | 88 % | 92 % |
+| x̄ ± t(0.975, n − 1) SE | 95 % | 95 % | 95 % |
+
+(the probability that Student's t with n − 1 degrees of freedom lies within
+± k, with k = 1, √n, 1.96 and t(0.975, n − 1)). The bar charts therefore
+draw the 95 % interval (`--fraction-error-bars ci95`, the default);
+`--fraction-error-bars se` draws ± 1 SE, the bars of 0.3.
 
 **The interval is clipped to [0, 1]**, the range of a fraction. With few
 replicas x̄ ± t · SE often reaches below 0 or above 1: with three replicas
@@ -43,11 +84,11 @@ any replica. Its fraction is then 0 or 1 in each replica, and three replicas
 that agree give a standard error of 0. That does not mean the fraction is
 known precisely: as Zuckerman (2011) puts it, "without transitions, most
 algorithms have no information about relative populations". The standard
-error is kept, but the interval is left empty (see
-[Sampling checks](#sampling-checks)). 38 of the 77 residues of the bundled
-system are in this case.
+error is kept, but the interval is left empty, in the tables and in the bar
+charts (see [Sampling checks](#sampling-checks)). 38 of the 77 residues of the
+bundled system are in this case.
 
-Grossfield et al. (2018, §7.2) note that intervals built from a coverage factor
+Grossfield et al. (2019, §7.2) note that intervals built from a coverage factor
 can cross a physical limit, and suggest a bootstrap for such observables. With
 3 to 5 replicas a percentile bootstrap is no remedy: with three replicas its
 95 % interval is just the lowest to the highest replica value, which contains
@@ -56,10 +97,78 @@ the true mean only about three times in four.
 With a single replica there are no degrees of freedom: the standard error and
 the interval are undefined, and the run says so.
 
+## Why replicas, and not frames
+
+If the frames of a replica were independent, a fraction x from N frames would
+have the binomial standard error √(x(1 − x) / N): 0.007 for x = 0.6 and
+5000 frames. Glu473 (x̄ = 0.61, about 5000 frames per replica) has a standard
+error over its three replicas of 0.188, 27 times more. The frames are not independent: a residue that is protonated now
+is very likely still protonated 100 ps later.
+
+**Errors from inside one replica are lower bounds.** Each replica's memory
+time τ (see
+[Sampling inside one replica](protonation-states.md#sampling-inside-one-replica))
+turns its N frames into about N / (2τ) independent samples, and so predicts how
+much its fraction should scatter. The replicas scatter more than that: in the
+bundled system, for the seven residues whose average lies between 0.1 and 0.9,
+the variance of the replica fractions is 1.1 to 4.2 times what their τ
+predicts (median 1.6; the `variance_ratio` column). The usual cause is a
+process slower than τ that each replica samples only a few times, such as a
+change of conformation that makes the residue easier or harder to protonate
+(Shi, Wallace & Shen, 2012, give the theory of such coupled equilibria).
+
+Picture a residue that is protonated 75 % of the time in conformation A and
+25 % in conformation B. λ flips quickly in both, so τ is short and each
+replica looks well sampled. But the fraction is x = w f<sub>A</sub> +
+(1 − w) f<sub>B</sub>, with w the share of time spent in A, and w is set by
+the rare changes of conformation. An ideal two-state process that changes
+state n times gives a fraction with a standard error of about
+2w(1 − w) / √n (with relaxation time τ<sub>r</sub>, its variance is
+2τ<sub>r</sub>w(1 − w) / T over a time T, in which it changes state about
+n = 2T w(1 − w) / τ<sub>r</sub> times). Applied to the conformations, this
+adds
+
+  SE<sub>slow</sub> ≈ |f<sub>A</sub> − f<sub>B</sub>| · 2w(1 − w) / √n<sub>c</sub>,
+
+with n<sub>c</sub> the number of changes of conformation: 0.125 for
+w = 0.5 and four changes per replica, however often λ flips. Only the spread
+between replicas shows this term, and only if the replicas visit both
+conformations.
+
+**Counts of changes of state are an even poorer guide.** The same two-state
+result, applied to λ itself, gives 2x(1 − x) / √n<sub>λ</sub> from the n<sub>λ</sub>
+changes of state of a replica; Donnini et al. (2011, SI §1.4) derive a
+Bayesian error from the same counts. In the bundled system, written every
+100 ps, the replicas of the same seven residues scatter 4 to 43 times more in
+variance than these counts predict (median 13), and the counts themselves depend on how often λ
+was written (see
+[Sampling inside one replica](protonation-states.md#sampling-inside-one-replica)).
+The tool therefore reports changes of state as counts only.
+
 **Replicas are weighted equally**, whatever their length: each counts once,
-and SE = s / √n is the standard error that matches these weights. When the
-replicas differ in length the run prints a note; check in the convergence plots
-that the shorter replicas have converged.
+and SE = s / √n is the standard error that matches these weights. The analysis
+scripts of the GROMACS constant-pH tutorial (`analyze_titration.py`) and of
+Buslaev et al. (2022, `get_s.py` in their Supporting Information) also average
+the fractions of the replicas. Pooling the frames of all replicas instead
+would weight each replica by its length: for Glu473 it gives 0.647 instead of
+0.613, because the longest replica, MD1, is mostly protonated. When the
+replicas differ in length the run prints a note; check in the convergence
+plots that the shorter replicas have converged.
+
+## How many replicas
+
+The interval shrinks with more replicas in two ways: SE falls as 1 / √n, and
+t falls too. For the same spread s of the replica values, the half-width
+t · s / √n is 2.48 s with three replicas, 1.24 s with five and 0.72 s with ten:
+going from three to five replicas halves the interval. More replicas also make
+the sampling checks more reliable.
+
+From 100 replicas of each of two systems, a peptide and a protein complex,
+Knapp, Ospina & Deane (2018) conclude for molecular dynamics in general that
+"a good rule of thumb is to perform a minimum of five to 10 replicas"; they
+also found a "misleading" good agreement between short replicas that had not
+yet sampled enough. Three replicas are a minimum (with two, t(0.975, 1) is
+12.7); use more when a conclusion rests on one residue near its pKa.
 
 ## Chains of a homomer
 
@@ -78,7 +187,8 @@ bias; if they are correlated, counting each chain as a sample would give a
 standard error that is too small.
 
 Each chain's own mean and standard error over replicas are computed in the
-same way from x<sub>rc</sub>, and reported as `{X}_avg` and `{X}_se`.
+same way from x<sub>rc</sub>, and reported as `{X}_avg` and `{X}_se`; the
+per-chain bar charts draw each chain's own 95 % interval.
 
 ### Chain-difference test
 
@@ -133,8 +243,9 @@ state, so N independent frames would give it a variance x̄(1 − x̄) / N.
 Turning this around, `n_eff_replicas` = x̄(1 − x̄) / SE² counts how many
 independent samples the scatter of the replicas corresponds to: the effective
 sample size of Zhang, Bhatt & Zuckerman (2010, eq 3) for one run, times the n
-replicas, and the "crude estimate of the number of independent samples" of
-Grossfield & Zuckerman (2009). For 0.2, 0.4 and 0.6 it is 0.24 / (0.04 / 3) =
+replicas, and the "separate (albeit crude) estimate of the number of
+independent samples" of Grossfield & Zuckerman (2009, §2.4), there from the
+squared ratio of the variance of all data to the variance of the means. For 0.2, 0.4 and 0.6 it is 0.24 / (0.04 / 3) =
 18. Grossfield & Zuckerman (2009) warn that with an effective sample size of
 "∼20 or less, both the overall sampling quality and the sample-size estimate
 itself must be considered suspect", hence the flag at 20. With three
@@ -149,7 +260,8 @@ N<sub>eff,r</sub> from τ. `variance_ratio` divides the observed variance s²
 of the replica fractions by the average of these predictions: about 1 when
 the replicas agree as well as their τ says, larger when something slower
 than τ separates them, such as a conformational change that each replica
-samples differently. `slow_modes` flags a ratio above
+samples differently (see [Why replicas, and not frames](#why-replicas-and-not-frames)).
+`slow_modes` flags a ratio above
 χ²<sub>0.95</sub>(n − 1) / (n − 1), the χ² test for a variance
 (NIST/SEMATECH e-Handbook, §1.3.5.8): 3.00 for three replicas, 2.37 for
 five, so that replicas that agree with their τ are flagged 5 % of the time.
@@ -169,7 +281,8 @@ frames; and `longest_dwell_share_max`, the largest share of a replica spent
 in one stay. Harris & Shen (2019), who define unassigned ("mixed") frames
 with the same 0.2 and 0.8, found their share below 10 % for most residues,
 and none of their residues above 30 % "displayed converged protonation-state
-sampling".
+sampling". Even an ideal double well leaves some frames between 0.2 and 0.8:
+see [What the cutoffs count](protonation-states.md#what-the-cutoffs-count).
 
 In the bundled system: 38 residues never changed state; Glu75 and Glu78
 changed state once in every replica; Asp333 and Glu473 have few samples
@@ -208,8 +321,8 @@ When the replicas have the same length, the curve ends on it; otherwise the
 longer replicas are cut at the end of the shortest, and the gap shows how much
 their later frames change the result.
 
-The per-chain curves (`--chain-plots separate`) are computed in the same way
-from each chain alone.
+The per-chain curves (`--chain-plots separate` or `both`) are computed in the
+same way from each chain alone.
 
 ## Discarding the start
 
@@ -242,5 +355,49 @@ such a rule can keep only the last state visited.
 a slow change in the middle of a run, which only more sampling, longer or
 from more replicas, can resolve.
 
-The [references](README.md#references) list the sources.
+## Precision and accuracy
 
+The 95 % interval says how precisely the replicas determine the fraction that
+this model gives. Errors that are the same in every replica do not spread the
+replicas, so no interval contains them:
+
+| Source | How large | Where to look |
+|---|---|---|
+| The cutoffs 0.2 and 0.8, which count the frames of each well rather than the end states | In the bundled system, the cutoffs 0.1 and 0.9 change the log<sub>10</sub> odds of a fraction, in pK units, by 0.05 (median) and at most 0.30 | `cutoff_shift`; [Sensitivity to the cutoffs](protonation-states.md#sensitivity-to-the-cutoffs) |
+| The correction potential calibrated on a reference compound | Simulated tripeptides reproduce their reference pKa within 0.08 pK with CHARMM36 (Aho et al., 2022, Table 1) and within 0.21 pK with the Amber and OPLS-AA/M parameters (Aho, 2026, Table 1) | the calibration of your force-field files |
+| The force field and the model | Root-mean-square error against experimental pKa values of six proteins: 0.90 (CHARMM36) to 1.18 (OPLS-AA/M) pK (Aho, 2026) | — |
+| The reference pKa values | Experimental values for model compounds, such as the histidine tautomers of Tanokura (1983) | your force-field files |
+| The histidine tautomers of phbuilder 1.5's Amber files | None for a free histidine; up to 0.39 pK where the protein favours one tautomer | [Which tautomer is which](protonation-states.md#which-tautomer-is-which) |
+
+Only a comparison with experiment, or with another model, can show these.
+
+## From a fraction to a pKa
+
+The tool reports protonated fractions at the simulated pH. A residue that
+follows the Henderson–Hasselbalch equation with a Hill coefficient of 1 has
+an apparent pKa of pH + log<sub>10</sub>(x / (1 − x)) at that pH. To turn the
+interval into one for the pKa, transform its two ends, not the standard
+error: the transformation is not linear. An end at 0 or 1 gives no bound on
+that side, only a one-sided one. Coupled sites need not follow a Hill
+coefficient of 1, and then a single pH cannot give their pKa. Computing this
+in the tool, with the simulated pH as an input, is left to a later version.
+
+## What the tool does not offer, and why
+
+- **An error from the changes of state inside one replica**, such as the
+  transition counts of Donnini et al. (2011, SI §1.4): far too small on real
+  trajectories (median 13 times in variance in the bundled system), and
+  dependent on how often λ was written (see
+  [Why replicas, and not frames](#why-replicas-and-not-frames)). The counts
+  are reported, as counts.
+- **An error from τ inside one replica** as the uncertainty: a lower bound
+  (median 1.6 times too small in variance in the bundled system), and fragile
+  when a replica spans fewer than about 50 τ. τ is reported as a diagnostic,
+  and feeds the `slow_modes` check.
+- **A bootstrap over three to five replicas**: its 95 % interval is the range
+  of the replica values, which covers the true mean about three times in four
+  with three replicas.
+- **The pKa at the simulated pH**: see
+  [From a fraction to a pKa](#from-a-fraction-to-a-pka).
+
+The [references](README.md#references) list the sources.

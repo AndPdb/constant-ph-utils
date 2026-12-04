@@ -136,6 +136,17 @@ when there are fewer than ten. Above 20 lines in a panel (many chains with
 The new option `--convergence-spread se` draws the band of 0.3. The lines
 are those of the replica columns of the convergence tables.
 
+## Bar charts show the 95 % interval
+
+The error bars of the protonation-fraction bar charts are now the 95 %
+interval of `protonation_fractions.csv` (`ci95_low` to `ci95_high`: Student's
+t, clipped to [0, 1]) instead of ± 1 standard error, which with three replicas
+covers the true value only 58 % of the time. A residue that never changed
+state in any replica has no error bar, since its interval is not estimable,
+and the caption of its page says so. Per-chain bars (`--chain-plots separate`
+or `both`) show each chain's own interval. The new option
+`--fraction-error-bars se` draws the bars of 0.3, unchanged.
+
 ## Title of the running-average figures
 
 With `--plot-type Publication`, the running-average figures are titled

@@ -74,6 +74,7 @@ statistics, add `--run-type Debug`. In the Python API the panel titles are
 | `--plot-rows N` | as needed | Rows of the grids. By default each grid has the rows its panels need; a given number of rows grows when the panels do not fit. |
 | `--plot-cols N` | `5` | Columns of the grids. Each cell is 3 × 2 inches, plus the title on top. |
 | `--convergence-spread {replicas,se}` | `replicas` | How the convergence plots show the replicas: each one as a thin line under their average (their range shaded above 20 lines in a panel), or, with `se`, the average ± SE band of 0.3. See [Convergence](output-files.md#convergence). |
+| `--fraction-error-bars {ci95,se}` | `ci95` | What the error bars of the protonation-fraction bar charts show: the 95 % interval over the replicas, as in the CSV (Student's t, clipped to [0, 1]; none for a residue that never changed state), or, with `se`, ± 1 standard error, the bars of 0.3 (a 58 % interval with three replicas). See [Protonation fractions](output-files.md#protonation-fractions). |
 | `--no-single-letter` | off | Label residues with three-letter codes (`Glu75`) instead of one-letter codes (`E75`). |
 | `--no-replica-dots` | off | Leave out the dots that show each replica's value on the fraction bars. |
 

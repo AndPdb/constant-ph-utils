@@ -605,6 +605,43 @@ def test_interval_of_one_replica_is_undefined_not_clipped():
     assert all(math.isnan(x) for x in s.ci95_bounded) and s.ci95_clipped is None
 
 
+def test_each_chain_has_its_own_clipped_interval():
+    """
+    chain_ci95_bounded: each chain's average +- t(0.975, n - 1) SE over the
+    replicas where that chain is defined, clipped to [0, 1]; NaN with fewer
+    than two (chain C has one).
+    """
+    nan = float("nan")
+    values = [[0.0, 0.5, 0.3], [0.02, 0.6, nan], [0.04, 0.7, nan]]
+    s = cph.fraction_stats(values)
+    for c, column in enumerate(zip(*values)):
+        defined = [v for v in column if not math.isnan(v)]
+        low, high = s.chain_ci95_bounded[c]
+        if len(defined) < 2:
+            assert math.isnan(low) and math.isnan(high)
+            continue
+        mean, se = ref.mean_se(defined)
+        half = ref.t975(len(defined) - 1) * se
+        assert (low, high) == (pytest.approx(max(mean - half, 0.0), rel=1e-10, abs=1e-12),
+                               pytest.approx(min(mean + half, 1.0), rel=1e-10))
+    assert s.chain_ci95_bounded[0][0] == 0.0                   # chain A's raw interval is below 0
+
+
+def test_plotting_names_in_the_api_docs_exist():
+    """Every name of plotting.__all__ resolves, including the constants python-api.md lists."""
+    assert all(hasattr(plotting, name) for name in plotting.__all__)
+    assert (plotting.MAX_REPLICA_LINES, plotting.ERROR_BARS) == (20, ("ci95", "se"))
+    for name in ("ONE_LETTER", "RESIDUE_OF_GROUP", "PANEL_INCHES", "MAX_REPLICA_LINES",
+                 "ERROR_BARS", "CHAIN_COLORS"):
+        assert name in plotting.__all__, name
+
+
+def test_bar_charts_reject_unknown_error_bars():
+    groups, stats = _one_residue(("A",))
+    with pytest.raises(ValueError, match="error_bars must be one of 'ci95', 'se'"):
+        plotting.plot_protonation_fraction([], groups, stats=stats, error_bars="sd")
+
+
 def test_fraction_npz_holds_the_clipped_interval(tmp_path):
     """save_fraction_npz writes the clipped interval and the flag as plain numbers (no pickle)."""
     groups, stats = _one_residue(("A",))
@@ -843,3 +880,46 @@ def test_0_1_functions_are_removed():
     import importlib.util
     assert not [name for name in REMOVED_IN_0_3 if hasattr(cph, name) or name in cph.__all__]
     assert importlib.util.find_spec("constant_ph_utils._legacy") is None
+
+
+# ------------------------------------------ numbers quoted in the reference manual ---
+
+def test_coverage_table_of_statistics_md():
+    """
+    statistics.md: the chance that x̄ ± k SE contains the true mean is
+    P(|T| < k) for Student's t with n - 1 degrees of freedom (± 1 SD is
+    k = √n), and the half-width t s / √n for n = 3, 5, 10.
+    """
+    from scipy.stats import t as student_t
+    table = {3: (58, 77, 81, 95), 5: (63, 91, 88, 95), 10: (66, 99, 92, 95)}
+    for n, percents in table.items():
+        tq = student_t.ppf(0.975, n - 1)
+        ks = (1.0, math.sqrt(n), 1.96, tq)
+        assert tuple(round(100 * (2 * student_t.cdf(k, n - 1) - 1)) for k in ks) == percents, n
+    half = [student_t.ppf(0.975, n - 1) / math.sqrt(n) for n in (3, 5, 10)]
+    assert [round(h, 2) for h in half] == [2.48, 1.24, 0.72]
+
+
+def test_double_well_baseline_of_protonation_states_md():
+    """
+    protonation-states.md, "What the cutoffs count": the Boltzmann density at
+    300 K of the GROMACS double-well bias alone (Aho et al., JCTC 2022, SI eq S1,
+    parameters of Table S1) puts 17 % (7.5 kJ/mol) and 30 % (5.0 kJ/mol) of λ
+    between 0.2 and 0.8; the pH step sits at x0 = 2a (SI eq S7): 0.087 and
+    0.073. The barrier heights come out as given.
+    """
+    from scipy.special import erf
+    kt = 0.0083144626 * 300.0
+    table_s1 = {7.5: dict(k=4.7431, a=0.0435, b=0.0027, d=3.75, s=0.30, w=1000.0, r=13.5, m=0.2019),
+                5.0: dict(k=3.1889, a=0.0363, b=0.0044, d=2.50, s=0.30, w=1000.0, r=13.5, m=0.2019)}
+    x = np.linspace(-0.6, 1.6, 440_001)
+    for barrier, (share, step) in {7.5: (17, 0.087), 5.0: (30, 0.073)}.items():
+        p = table_s1[barrier]
+        v = (-p["k"] * (np.exp(-(x - 1 - p["b"]) ** 2 / (2 * p["a"] ** 2))
+                        + np.exp(-(x + p["b"]) ** 2 / (2 * p["a"] ** 2)))
+             + p["d"] * np.exp(-(x - 0.5) ** 2 / (2 * p["s"] ** 2))
+             + 0.5 * p["w"] * (2 - erf(p["r"] * (x + p["m"])) + erf(p["r"] * (x - 1 - p["m"]))))
+        assert np.interp(0.5, x, v) - v.min() == pytest.approx(barrier, abs=0.01)
+        rho = np.exp(-(v - v.min()) / kt)
+        assert round(100 * rho[(x > 0.2) & (x < 0.8)].sum() / rho.sum()) == share
+        assert round(2 * p["a"], 3) == step
