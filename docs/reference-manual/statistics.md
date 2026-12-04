@@ -442,7 +442,7 @@ replicas, so no interval contains them:
 | The correction potential calibrated on a reference compound | Simulated tripeptides reproduce their reference pKa within 0.08 pK with CHARMM36 (Aho et al., 2022, Table 1) and within 0.21 pK with the Amber and OPLS-AA/M parameters (Aho, 2026, Table 1) | the calibration of your force-field files |
 | The force field and the model | Root-mean-square error against experimental pKa values of six proteins: 0.90 (CHARMM36) to 1.18 (OPLS-AA/M) pK (Aho, 2026) | — |
 | The reference pKa values | Experimental values for model compounds, such as the histidine tautomers of Tanokura (1983) | your force-field files |
-| The histidine tautomers of phbuilder 1.5's Amber files | None for a free histidine; up to 0.39 pK where the protein favours one tautomer | [Which tautomer is which](protonation-states.md#which-tautomer-is-which) |
+| The histidine tautomers of phbuilder 1.5's Amber files | Not measured: the Amber files invert the ratio of the two neutral tautomers of the reference compound | [Which tautomer is which](protonation-states.md#which-tautomer-is-which) |
 
 Only a comparison with experiment, or with another model, can show these.
 

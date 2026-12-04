@@ -125,10 +125,6 @@ file of phbuilder pairs the values as Tanokura does.
 **What this changes.** The protonated fraction depends only on state 1, so
 the tool computes it the same way with either file. Tautomer populations
 depend on the order: with Amber, count HID from state 2 and HIE from state 3.
-The inverted pairing also changes what an Amber simulation samples. For a free
-histidine both pairings give the same macroscopic pKa, but where the protein
-favours one tautomer, the protonated fraction follows that tautomer's reference
-value, which differs between the two pairings by up to 6.92 − 6.53 = 0.39 pK.
 The inversion is reported to phbuilder as
 [issue #51](https://gitlab.com/gromacs-constantph/phbuilder/-/work_items/51).
 

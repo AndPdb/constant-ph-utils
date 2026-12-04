@@ -31,8 +31,7 @@ Nε2, 6.92 for the one on Nδ1 (Nδ1 and Nε2, or Nδ and Nε, are the two nitro
 atoms of the imidazole ring of histidine). phbuilder 1.5's file for the CHARMM
 force field pairs them that way; its file for the Amber force field pairs 6.53
 with HID, the tautomer with its hydrogen on Nδ, which inverts the tautomer
-ratio of the reference compound and can move the protonated fraction of a
-histidine whose protein favours one tautomer by up to 0.39 pK (units of pKa).
+ratio of the reference compound.
 The protonated fraction that the tool computes is not affected, since it
 depends only on state 1.
 
