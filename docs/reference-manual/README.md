@@ -190,5 +190,20 @@ reference 1 describes:
     <https://gitlab.com/gromacs-constantph/constantph>, commit `28807b1`
     (`28807b1162cacd9dc797520bc509d12edca13d1a`).
 
+The reference site of the barrier estimate (`constant_ph_utils.barrier`), the
+same residue alone in water at the reference barrier of 7.5 kJ/mol (kilojoules
+per mole; reference 2), integrates over λ with the composite trapezoidal rule,
+and finds the tilt that sets its populations with Brent's method (computed by
+SciPy, reference 3):
+
+26. NIST Digital Library of Mathematical Functions, §3.5(i), eqs 3.5.2-3.5.3,
+    <https://dlmf.nist.gov/3.5>, release 1.2.8 of 2026-09-15;
+    F. W. J. Olver, A. B. Olde Daalhuis, D. W. Lozier, B. I. Schneider,
+    R. F. Boisvert, C. W. Clark, B. R. Miller, B. V. Saunders, H. S. Cohl and
+    M. A. McClain, eds.
+27. R. P. Brent,
+    *Algorithms for Minimization without Derivatives*, chapter 4
+    (Prentice-Hall, Englewood Cliffs, NJ, 1973).
+
 The [test suite](../../tests/README.md) checks every number the tool writes
 against a separate implementation of these rules.

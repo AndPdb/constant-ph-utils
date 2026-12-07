@@ -17,6 +17,8 @@ modules, each depending only on those before it:
 - ``sampling``: how each site is sampled inside one replica (changes of
   state, dwell times, autocorrelation time);
 - ``stats``: statistics over replicas and convergence;
+- ``barrier``: the barrier estimate: the reference site, the same residue
+  alone in water, against which a site's time at fractional charge is judged;
 - ``export``: replica labels, the tables behind the figures, and the CSV
   and NPZ writers.
 
@@ -59,6 +61,7 @@ from .stats import (avg_se, t_cdf, t_quantile, CHAIN_DIFF_MIN, FEW_SAMPLES, UNAS
                     SLOW_MODES_LEVEL, ResidueStats, fraction_stats,
                     residue_stats, residue_convergence, ConvergenceCurve, convergence_curves,
                     sampled_frames)
+from .barrier import REFERENCE_BARRIER, POPULATION_CLIP, ReferenceSite
 from .export import (replica_labels, check_output_names, running_avg_table,
                      convergence_table, fraction_tables, write_table, save_running_avg_npz,
                      save_fraction_npz)
@@ -80,6 +83,7 @@ __all__ = [
     "avg_se", "t_cdf", "t_quantile", "CHAIN_DIFF_MIN", "FEW_SAMPLES", "UNASSIGNED_MAX",
     "SLOW_MODES_LEVEL", "ResidueStats", "fraction_stats",
     "residue_stats", "residue_convergence", "ConvergenceCurve", "convergence_curves",
+    "REFERENCE_BARRIER", "POPULATION_CLIP", "ReferenceSite",
     "replica_labels", "check_output_names", "sampled_frames", "running_avg_table",
     "convergence_table",
     "fraction_tables", "write_table", "save_running_avg_npz", "save_fraction_npz",

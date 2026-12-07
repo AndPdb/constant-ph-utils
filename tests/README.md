@@ -357,7 +357,7 @@ that prints their results. This module:
 | [`test_findings_histidine_stats.py`](test_findings_histidine_stats.py) | 5 | **Regression tests** for the histidine and statistics bugs F17–F19 and F25, all fixed. |
 | [`test_findings_cli_plots.py`](test_findings_cli_plots.py) | 15 | **Regression tests** for the command-line and plot bugs F01, F28–F31, F34–F38, C03 and C04, all fixed. |
 | [`test_audit_potentials.py`](test_audit_potentials.py) | 15 | **The λ potentials of GROMACS** (`constant_ph_utils.potentials`) against the GROMACS C++ code itself: see below. |
-| [`test_audit_barrier.py`](test_audit_barrier.py) | 15 | **The λ double-well barrier estimate** (`cph-barrier`), at function level: see below. |
+| [`test_audit_barrier.py`](test_audit_barrier.py) | 43 | **The λ double-well barrier estimate** (`cph-barrier`), at function level: see below. |
 | [`test_docs_terms.py`](test_docs_terms.py) | 85 | **The documents**: every Markdown document explains its abbreviations at their first use and writes out Latin abbreviations: see below. |
 
 **`test_harness.py`** checks that:
@@ -488,6 +488,24 @@ that prints their results. This module:
   unknown group type, a wrong number of initial λ, a key given twice, two
   group types with one name, a value that is not a number; and sites that do
   not match the atom sets.
+
+and, through `constant_ph_utils.barrier.ReferenceSite` (the reference site:
+the residue alone in water, its populations set by a tilt of each λ), that:
+- a single-λ site's shares equal those of SciPy's adaptive quadrature (`quad`)
+  within 1e-5 (relative), and a histidine's equal a plain sum over the plane
+  where its three λ add up to 1, within 1e-4, each state summed over its own
+  λ so that the cutoff falls on cell edges; the default grid gives the shares
+  of a five times finer one within 1e-6;
+- the fitted tilts give back the populations within 1e-8, for single-λ sites
+  and histidines, from 50 % to 99.9 %; a histidine's first tilt is 0;
+- a histidine's tilts matter only by their differences: adding the same
+  amount to all three, up to 50 kJ/mol, changes no share;
+- the shares quoted in the documents hold: 16.9 % and 29.9 % unassigned for
+  the double well alone at 7.5 and 5.0 kJ/mol, 13.8 % for a Glu at 50 % at
+  pH 4.5 but 3.9 % at pH 6, 1 to 2.5 % for a histidine at pH 6; the share
+  falls with the barrier and with the distance of the pKa from the pH;
+- stricter cutoffs leave more unassigned; populations of any scale are
+  normalised and clipped to [1e-4, 1 − 1e-4]; and every error.
 
 **`test_audit_potentials.py`** checks, against the GROMACS code compiled by
 `gromacs_harness.py`, that:

@@ -941,7 +941,7 @@ def test_convergence_counts_from_the_start_of_each_replica(tmp_path):
 #: Each module may import only modules of a lower rank: dependencies point one way.
 MODULE_RANK = {"_deprecation": -1, "inputs": 0, "potentials": 0.5, "residues": 1, "mdp": 1.5,
                "protonation": 2,
-               "sampling": 3, "stats": 4, "export": 5, "plotting.style": 6, "plotting.replica": 7,
+               "sampling": 3, "stats": 4, "barrier": 4.5, "export": 5, "plotting.style": 6, "plotting.replica": 7,
                "plotting.convergence": 7, "plotting.bars": 7, "plotting": 8, "cli": 9}
 
 
@@ -964,7 +964,8 @@ def _package_imports(path, package_dir):
 
 def test_modules_depend_only_on_earlier_ones():
     """
-    inputs -> potentials -> residues -> mdp -> protonation -> sampling -> stats -> export -> plotting -> cli:
+    inputs -> potentials -> residues -> mdp -> protonation -> sampling -> stats -> barrier -> export
+    -> plotting -> cli:
     a module imports only modules before it (the private _deprecation helper
     comes first), and the analysis modules never import matplotlib.
     """

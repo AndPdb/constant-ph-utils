@@ -40,3 +40,17 @@ and potential form comes from that version. The tests compile that code and
 check that both give the same
 energies within 2e-5 kJ/mol (kilojoules per mole). The barrier estimate of 0.5
 reweights the frames of a run with it.
+
+## The reference site of the barrier estimate
+
+The new module `constant_ph_utils.barrier` starts with `ReferenceSite`: a
+titratable site alone in water, at the reference barrier of 7.5 kJ/mol, whose
+λ coordinates feel only the GROMACS double well, the pH term and a
+straight-line tilt fitted so that its clean-state populations equal given
+ones. `ReferenceSite(reference_pka, ph, temperature).unassigned_share(populations)`
+gives the share of frames such a site spends with no clean state, computed by
+integrating over λ (over the plane where the three λ of a
+histidine add up to 1). For a Glu at 50 % it is 13.8 % at pH 4.5 but 3.9 %
+at pH 6: how much time at fractional charge is normal depends on how far the
+pKa is from the pH. The barrier estimate of 0.5 judges each site against its
+reference site.
