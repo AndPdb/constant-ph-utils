@@ -3,12 +3,18 @@ The two λ potentials of GROMACS constant-pH that depend on a site's barrier:
 the double well and the pH term, computed as the GROMACS constant-pH build
 computes them.
 
+Source. Every equation, potential form and parameter fit below is taken from
+one version of GROMACS: **GROMACS 2021-beta1 with the constant-pH code**
+(the version string of its ``cmake/gmxVersionInfo.cmake``), at commit
+28807b1162cacd9dc797520bc509d12edca13d1a of
+https://gitlab.com/gromacs-constantph/constantph (folder gromacs-constantph),
+file ``src/gromacs/applied_forces/constant_ph/constant_ph.cpp``. Line numbers
+below are of that file. It is the code of Aho et al., JCTC 2022 (Supporting
+Information eqs S1 and S7, Table S1), which describes the same potentials.
+
 Every λ coordinate of a titratable site (one for an acid or a base, one per
 state for a histidine) feels, besides the force field and the correction
-potential, two potentials of its own (``computeForces`` in
-``src/gromacs/applied_forces/constant_ph/constant_ph.cpp`` of the GROMACS
-constant-pH source, lines 944-972; Aho et al., JCTC 2022, Supporting
-Information eqs S1 and S7, Table S1):
+potential, two potentials of its own (``computeForces``, lines 944-972):
 
 - the **double well** V_dw(λ) (``dwpPotential``, lines 85-109): two Gaussian
   wells at λ = 0 and 1, a Gaussian barrier between them at λ = 0.5, and two
@@ -50,9 +56,10 @@ single precision), so that its parameters and energies are those of GROMACS:
 precision and rounded to single, which can differ from the C library's
 single-precision ones by one unit in the last place.
 
-This module is a translation of GROMACS code, which is licensed under the GNU
-Lesser General Public License (LGPL), version 2.1 or later; the LGPL allows
-its use in this GPL-3.0-or-later program, with this notice:
+This module is a translation of the GROMACS 2021-beta1 constant-pH code named
+above, which is licensed under the GNU Lesser General Public License (LGPL),
+version 2.1 or later; the LGPL allows its use in this GPL-3.0-or-later
+program, with this notice:
 
     This file is part of the GROMACS molecular simulation package.
     Copyright (c) 2021,2022, by the GROMACS development team, led by
@@ -81,7 +88,8 @@ __all__ = ["MOLAR_GAS_CONSTANT", "DoubleWellParameters", "double_well_parameters
            "double_well", "ph_term", "site_energy"]
 
 #: R, the molar gas constant in kJ/(mol K): GROMACS's BOLTZ, BOLTZMANN *
-#: AVOGADRO / KILO (src/gromacs/math/units.h, NIST CODATA 2018).
+#: AVOGADRO / KILO (src/gromacs/math/units.h of GROMACS 2021-beta1 constant-pH,
+#: commit 28807b1; NIST CODATA 2018).
 MOLAR_GAS_CONSTANT = 1.380649e-23 * 6.02214076e23 / 1e3
 
 _F = np.float32
@@ -157,7 +165,7 @@ class DoubleWellParameters:
 
 
 def _double_well32(x, s, f, st, m, a, b, k, d):
-    """dwpPotential (constant_ph.cpp lines 85-109), float by float."""
+    """dwpPotential (GROMACS 2021-beta1 constant-pH, commit 28807b1, constant_ph.cpp lines 85-109), float by float."""
     x = np.asarray(x, dtype=_F)
     s_inv_sq = _ONE / (s * s)
     a_inv_sq = _ONE / (a * a)
@@ -175,7 +183,10 @@ def _double_well32(x, s, f, st, m, a, b, k, d):
 
 @functools.lru_cache(maxsize=None)
 def _parameters(barrier32: float) -> DoubleWellParameters:
-    """init_lambda_dwp (constant_ph.cpp lines 156-365) for a barrier already rounded to float."""
+    """
+    init_lambda_dwp (GROMACS 2021-beta1 constant-pH, commit 28807b1,
+    constant_ph.cpp lines 156-365) for a barrier already rounded to float.
+    """
     s, f = _F(0.3), _F(1000.0)
     e1, e10 = _F(2.185), _F(1.645)
     sig0, eps, vmin0 = _F(0.02), _F(0.005), _F(10.0)
@@ -229,7 +240,8 @@ def _parameters(barrier32: float) -> DoubleWellParameters:
 
 def double_well_parameters(barrier: float) -> DoubleWellParameters:
     """
-    The double-well parameters GROMACS computes for a barrier (kJ/mol).
+    The double-well parameters GROMACS computes for a barrier (kJ/mol)
+    (``init_lambda_dwp`` of GROMACS 2021-beta1 constant-pH, commit 28807b1).
 
     The barrier is first rounded to float, as GROMACS stores it. Results are
     cached: each barrier is computed once (about 0.1 s).
@@ -240,8 +252,9 @@ def double_well_parameters(barrier: float) -> DoubleWellParameters:
 def double_well(lambdas, barrier: float) -> np.ndarray:
     """
     V_dw(λ), the double-well energy (kJ/mol) of a λ coordinate at each value
-    of ``lambdas``, for the given barrier, as GROMACS computes it (float32,
-    returned as float64).
+    of ``lambdas``, for the given barrier, as GROMACS 2021-beta1 constant-pH
+    (commit 28807b1) computes it (``dwpPotential``, constant_ph.cpp lines
+    85-109; float32, returned as float64).
     """
     p = double_well_parameters(barrier)
     v = _double_well32(lambdas, p.s, p.f, p.st, p.m, p.a, p.b, p.k, p.d)
@@ -254,7 +267,8 @@ def ph_term(lambdas, barrier: float, reference_pka: float, ph: float,
     V_pH(λ), the pH term (kJ/mol) of a λ coordinate whose state has
     ``reference_pka``, at each value of ``lambdas``, for the coordinate's
     barrier, the simulation ``ph`` and the reference ``temperature`` (K), as
-    GROMACS computes it (``pHPotential``, constant_ph.cpp lines 137-144).
+    GROMACS 2021-beta1 constant-pH (commit 28807b1) computes it
+    (``pHPotential``, constant_ph.cpp lines 137-144).
 
     It is 0 in the protonated well (λ ≈ 0) and R T ln(10) (pKa − pH) in the
     deprotonated one (λ ≈ 1); its step lies 2a inside the favoured well, with
@@ -282,8 +296,10 @@ def site_energy(lambdas, barrier: float, reference_pka: Sequence[float], ph: flo
                 temperature: float) -> np.ndarray:
     """
     The barrier-dependent energy (kJ/mol) of one site: the sum, over its λ
-    coordinates, of the double well and the pH term, as GROMACS adds them for
-    each coordinate (one barrier per site, one reference pKa per coordinate).
+    coordinates, of the double well and the pH term, as GROMACS 2021-beta1
+    constant-pH (commit 28807b1, ``computeForces``, constant_ph.cpp lines
+    944-972) adds them for each coordinate (one barrier per site, one
+    reference pKa per coordinate).
 
     Args:
         lambdas: λ values of shape (..., n), the last axis the site's n

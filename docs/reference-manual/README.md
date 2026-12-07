@@ -177,13 +177,18 @@ the program that prepares constant-pH simulations for GROMACS, is reported as
 
 The module `constant_ph_utils.potentials` computes the double well and the pH
 term as GROMACS computes them: it translates, in single precision, the
-functions `dwpPotential`, `pHPotential` and `init_lambda_dwp` of the GROMACS
-constant-pH source (licensed under the GNU Lesser General Public License,
-LGPL, version 2.1 or later):
+functions `dwpPotential`, `pHPotential` and `init_lambda_dwp` (lines 85-365 of
+`src/gromacs/applied_forces/constant_ph/constant_ph.cpp`), and the module
+`constant_ph_utils.mdp` reads the mdp file as `constant_ph.cpp` and
+`read_params.cpp` read it. Every equation, potential form and translated
+function is taken from this one version of GROMACS (licensed under the GNU
+Lesser General Public License, LGPL, version 2.1 or later), the code that
+reference 1 describes:
 
-25. The GROMACS constant-pH source,
-    `src/gromacs/applied_forces/constant_ph/constant_ph.cpp`, lines 85-365,
-    <https://gitlab.com/gromacs-constantph/constantph> (commit `28807b1`).
+25. GROMACS 2021-beta1 with the constant-pH code (2021-beta1 is the version
+    string of its `cmake/gmxVersionInfo.cmake`),
+    <https://gitlab.com/gromacs-constantph/constantph>, commit `28807b1`
+    (`28807b1162cacd9dc797520bc509d12edca13d1a`).
 
 The [test suite](../../tests/README.md) checks every number the tool writes
 against a separate implementation of these rules.

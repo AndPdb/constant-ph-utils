@@ -11,7 +11,8 @@ and classes that scripts can import from the package.
 
 The new module `constant_ph_utils.mdp` reads the λ-dynamics settings of a
 GROMACS mdp file (the run parameters, `MD.mdp` or grompp's `mdout.mdp`) as the
-constant-pH build of GROMACS reads them: `read_lambda_dynamics_settings(path)`
+constant-pH build of GROMACS reads them (GROMACS 2021-beta1 with the
+constant-pH code, commit `28807b1`): `read_lambda_dynamics_settings(path)`
 gives the simulation pH, the reference temperature (the first `ref-t`) and
 every atom set, with its group type, barrier, initial λ, buffer flag,
 reference pKa per state (the pH at which the group's model compound is half
@@ -32,7 +33,10 @@ barrier: the double well, `double_well(lambdas, barrier)`, and the pH term,
 `site_energy(...)` adds both over the λ coordinates of one site (three for a
 histidine). `double_well_parameters(barrier)` gives the parameters GROMACS
 fits for a barrier. The module is a single-precision translation of the
-GROMACS code (`constant_ph.cpp`, licensed under the GNU Lesser General Public
-License, LGPL); the tests compile that code and check that both give the same
+code of GROMACS 2021-beta1 with the constant-pH code (`constant_ph.cpp` at
+commit `28807b1` of <https://gitlab.com/gromacs-constantph/constantph>,
+licensed under the GNU Lesser General Public License, LGPL); every equation
+and potential form comes from that version. The tests compile that code and
+check that both give the same
 energies within 2e-5 kJ/mol (kilojoules per mole). The barrier estimate of 0.5
 reweights the frames of a run with it.

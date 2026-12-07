@@ -8,8 +8,12 @@ states) and one atom set per titratable site, with its barrier and initial λ.
 It numbers the λ coordinates by walking the atom sets in order: an atom set
 whose group type has n > 1 states (a histidine) gets n coordinates, one per
 state, and every other atom set gets one (``createCoordinates`` in
-``src/gromacs/applied_forces/constant_ph/constant_ph.cpp``, lines 485-575, of
-the GROMACS constant-pH source). ``lambdareference.dat`` (phbuilder) lists the
+``src/gromacs/applied_forces/constant_ph/constant_ph.cpp``, lines 485-575).
+Every rule here is taken from one version of GROMACS: GROMACS 2021-beta1 with
+the constant-pH code (the version string of its ``cmake/gmxVersionInfo.cmake``),
+commit 28807b1162cacd9dc797520bc509d12edca13d1a of
+https://gitlab.com/gromacs-constantph/constantph; file names and line numbers
+are of that version. ``lambdareference.dat`` (phbuilder) lists the
 same coordinates, the charge buffer excluded, so every site of
 ``residues.build_sites`` belongs to exactly one atom set.
 

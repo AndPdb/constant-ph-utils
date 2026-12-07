@@ -324,9 +324,10 @@ build of GROMACS (the double well and the pH term) into Python. To check the
 translation against the original rather than against a second translation,
 [`gromacs/constant_ph_potentials.cpp`](gromacs/constant_ph_potentials.cpp)
 holds an unmodified copy of the C++ functions (`constant_ph.cpp` lines
-85-365 of the GROMACS constant-pH source, under its GNU Lesser General Public
-License, LGPL) between two `VERBATIM` markers, with a `main()` that prints
-their results. This module:
+85-365 of GROMACS 2021-beta1 with the constant-pH code, commit `28807b1` of
+<https://gitlab.com/gromacs-constantph/constantph>, under its GNU Lesser
+General Public License, LGPL) between two `VERBATIM` markers, with a `main()`
+that prints their results. This module:
 - compiles the copy with the system C++ compiler (`g++`, `c++` or `clang++`),
   with `-O2 -ffp-contract=off`: no fused multiply-add (FMA, a·b + c rounded
   once), which changes GROMACS's own double well by up to 7.5e-4 kJ/mol
@@ -336,7 +337,9 @@ their results. This module:
   audit also runs without a compiler: the double-well parameters for 0 to
   40 kJ/mol every 0.25 and nine barriers off that grid, and the energies at
   66 values of λ for 18 cases (barrier, reference pKa, pH, temperature);
-- records the md5 checksums of the GROMACS source file and of the copied lines.
+- records the GROMACS version and commit, the address of the source file
+  (`SOURCE_URL`), and the md5 checksums of that file and of the copied lines,
+  so that anyone can download the file and check the copy by hand.
 
 `python -m tests.gromacs_harness` rewrites the tables.
 
@@ -489,8 +492,10 @@ their results. This module:
 **`test_audit_potentials.py`** checks, against the GROMACS code compiled by
 `gromacs_harness.py`, that:
 - the copy is GROMACS's code: its block has the md5 of the source's lines and
-  keeps the LGPL notice, and, where the source archive is in `.context/`, it
-  equals those lines one by one;
+  keeps the LGPL notice;
+- the copy, its two tables, the port (the module and each of its functions)
+  and the references page all name the same GROMACS version (2021-beta1) and
+  commit;
 - the parameters of the double well equal GROMACS's table (the four fixed ones
   exactly, the four fitted ones within 1e-7), and the energies equal its table
   within 1e-5 kJ/mol for the double well (−0.1 ≤ λ ≤ 1.1) and 2e-5 kJ/mol for

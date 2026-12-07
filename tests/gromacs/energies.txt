@@ -1,5 +1,6 @@
-# Output of tests/gromacs/constant_ph_potentials.cpp (GROMACS constant-pH
-# constant_ph.cpp lines 85-365, md5 of the file 0f65934c5237b01226cce29b2918aaa4), compiled with
+# Output of tests/gromacs/constant_ph_potentials.cpp (GROMACS 2021-beta1
+# constant-pH, commit 28807b1, constant_ph.cpp lines 85-365, md5 of the
+# file 0f65934c5237b01226cce29b2918aaa4), compiled with
 # -O2 -ffp-contract=off -std=c++14; made by python -m tests.gromacs_harness.
 # barrier pKa pH T lambda dwpPotential pHPotential   (kJ/mol, kJ/mol, K; the double well of init_lambda_dwp(barrier))
 0.3 4.25 6 300 -0.150000006 161.099411 -1.54425426e-30

@@ -1,5 +1,6 @@
-# Output of tests/gromacs/constant_ph_potentials.cpp (GROMACS constant-pH
-# constant_ph.cpp lines 85-365, md5 of the file 0f65934c5237b01226cce29b2918aaa4), compiled with
+# Output of tests/gromacs/constant_ph_potentials.cpp (GROMACS 2021-beta1
+# constant-pH, commit 28807b1, constant_ph.cpp lines 85-365, md5 of the
+# file 0f65934c5237b01226cce29b2918aaa4), compiled with
 # -O2 -ffp-contract=off -std=c++14; made by python -m tests.gromacs_harness.
 # barrier s f st m a b k d   (init_lambda_dwp; kJ/mol for barrier, k, d, f)
 0 0.300000012 1000 13.499999 0.20185186 0.0476432592 -0.0970549807 0 0

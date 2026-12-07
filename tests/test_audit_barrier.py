@@ -86,7 +86,8 @@ def test_keys_match_as_gromacs_matches_them(tmp_path):
 
 def test_gromacs_defaults(tmp_path):
     """
-    As in GROMACS read_params.cpp: no barrier means 7.5; a buffer has barrier 0
+    As in read_params.cpp of GROMACS 2021-beta1 constant-pH (commit 28807b1):
+    no barrier means 7.5; a buffer has barrier 0
     whatever is written; no number of states means 1.
     """
     rows = [("ASPT", 10, "A", 1)]

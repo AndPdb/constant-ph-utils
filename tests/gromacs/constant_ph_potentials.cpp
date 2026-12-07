@@ -37,12 +37,15 @@
  *
  * The block between the two VERBATIM markers below is an unmodified copy of
  * lines 85-365 of src/gromacs/applied_forces/constant_ph/constant_ph.cpp of
- * the GROMACS constant-pH source (https://gitlab.com/gromacs-constantph/constantph,
+ * GROMACS 2021-beta1 with the constant-pH code (2021-beta1 is the version
+ * string of its cmake/gmxVersionInfo.cmake;
+ * https://gitlab.com/gromacs-constantph/constantph,
  * commit 28807b1162cacd9dc797520bc509d12edca13d1a, folder gromacs-constantph;
  * constant_ph.cpp md5 0f65934c5237b01226cce29b2918aaa4): dwpPotential, dwpDvdl, pHPotential,
  * pHDvdl and init_lambda_dwp. Only the lines before the block (the
- * definitions these functions take from GROMACS headers: real, _real,
- * gmx::square, BOLTZ) and main() after it were added. GROMACS is licensed
+ * definitions these functions take from the headers of the same GROMACS
+ * version: real, _real, gmx::square, BOLTZ) and main() after it were added.
+ * GROMACS is licensed
  * under the LGPL 2.1 or later (notice above); this file keeps that licence.
  *
  * Build:  g++ -O2 -o constant_ph_potentials constant_ph_potentials.cpp

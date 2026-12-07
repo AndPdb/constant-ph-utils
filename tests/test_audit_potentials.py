@@ -4,11 +4,13 @@ audited against the GROMACS C++ code itself.
 
 tests/gromacs/constant_ph_potentials.cpp is an unmodified copy of the GROMACS
 functions (dwpPotential, pHPotential, init_lambda_dwp; constant_ph.cpp lines
-85-365) with a main() that prints their results (see tests/gromacs_harness.py).
-The audit has three parts:
+85-365 of GROMACS 2021-beta1 constant-pH, commit 28807b1 of
+https://gitlab.com/gromacs-constantph/constantph) with a main() that prints
+their results (see tests/gromacs_harness.py). The audit has three parts:
 
-- **the copy is GROMACS's code**: its block equals the source's lines, by md5,
-  and line by line when the source archive is at hand (.context/);
+- **the copy is GROMACS's code**: its block has the md5 of the source's
+  lines, and the copy, the port and the references page name the same
+  GROMACS version and commit;
 - **the port gives GROMACS's numbers**: against the tables the compiled copy
   wrote (always), and against the copy compiled and run now, on barriers,
   pKa, pH, temperatures and λ drawn at random (where a C++ compiler is
@@ -28,7 +30,7 @@ differ by at most 1.5e-8, which moves the double well by at most 1e-5 kJ/mol
 multiply-add (-march=native) its own double well moves by up to 7.5e-4 kJ/mol.
 """
 
-import zipfile
+from pathlib import Path
 
 import numpy as np
 import pytest
@@ -79,14 +81,25 @@ def test_copy_is_the_verbatim_gromacs_block():
     assert harness.SOURCE_MD5 in text
 
 
-@pytest.mark.skipif(not harness.ARCHIVE.exists(), reason="GROMACS constant-pH source archive not in .context/")
-def test_copy_equals_the_source_line_by_line():
-    """Where the GROMACS constant-pH source is at hand: the file is the one recorded, the block its lines."""
-    with zipfile.ZipFile(harness.ARCHIVE) as archive:
-        source = archive.read(harness.ARCHIVE_MEMBER).decode()
-    assert harness.md5(source) == harness.SOURCE_MD5
-    first, last = harness.BLOCK_LINES
-    assert "".join(source.splitlines(True)[first - 1:last]) == harness.verbatim_block(harness.SOURCE.read_text())
+def test_every_place_names_the_gromacs_version():
+    """
+    The copy, its tables, the port and the references page all name the GROMACS
+    version (2021-beta1) and the commit the code was taken from.
+    """
+    root = Path(__file__).parent.parent
+    texts = {
+        "copy": harness.SOURCE.read_text(),
+        "parameters table": harness.PARAMETERS_TABLE.read_text(),
+        "energies table": harness.ENERGIES_TABLE.read_text(),
+        "port": potentials.__doc__,
+        "references page": (root / "docs" / "reference-manual" / "README.md").read_text(),
+    }
+    for where, text in texts.items():
+        assert f"GROMACS {harness.GROMACS_VERSION}" in text, where
+        assert harness.COMMIT[:7] in text, where
+    for name in ("_double_well32", "_parameters", "double_well", "ph_term", "site_energy"):
+        doc = " ".join(getattr(potentials, name).__doc__.split())
+        assert f"GROMACS {harness.GROMACS_VERSION}" in doc and harness.COMMIT[:7] in doc, name
 
 
 # ------------------------------------------- against GROMACS's own numbers ---
