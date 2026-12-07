@@ -317,6 +317,29 @@ would, but inside the test process, so the figures can be inspected afterwards:
   tests inspect it. It creates the `--dir-plot` directory, and refuses to reuse
   a name with a different `build` function.
 
+### [`gromacs_harness.py`](gromacs_harness.py): the GROMACS code itself
+
+`constant_ph_utils.potentials` translates two potentials of the constant-pH
+build of GROMACS (the double well and the pH term) into Python. To check the
+translation against the original rather than against a second translation,
+[`gromacs/constant_ph_potentials.cpp`](gromacs/constant_ph_potentials.cpp)
+holds an unmodified copy of the C++ functions (`constant_ph.cpp` lines
+85-365 of the GROMACS constant-pH source, under its GNU Lesser General Public
+License, LGPL) between two `VERBATIM` markers, with a `main()` that prints
+their results. This module:
+- compiles the copy with the system C++ compiler (`g++`, `c++` or `clang++`),
+  with `-O2 -ffp-contract=off`: no fused multiply-add (FMA, a·b + c rounded
+  once), which changes GROMACS's own double well by up to 7.5e-4 kJ/mol
+  (kilojoules per mole) between builds;
+- runs it for parameters (`run_parameters`) or energies (`run_energies`);
+- reads the two tables the copy wrote, kept in [`gromacs/`](gromacs/) so the
+  audit also runs without a compiler: the double-well parameters for 0 to
+  40 kJ/mol every 0.25 and nine barriers off that grid, and the energies at
+  66 values of λ for 18 cases (barrier, reference pKa, pH, temperature);
+- records the md5 checksums of the GROMACS source file and of the copied lines.
+
+`python -m tests.gromacs_harness` rewrites the tables.
+
 ## Test files
 
 | File | Tests | What it checks |
@@ -330,6 +353,7 @@ would, but inside the test process, so the figures can be inspected afterwards:
 | [`test_findings_multichain.py`](test_findings_multichain.py) | 12 | **Regression tests** for the multi-chain bugs F09–F16, F20, F32 and C01, all fixed. |
 | [`test_findings_histidine_stats.py`](test_findings_histidine_stats.py) | 5 | **Regression tests** for the histidine and statistics bugs F17–F19 and F25, all fixed. |
 | [`test_findings_cli_plots.py`](test_findings_cli_plots.py) | 15 | **Regression tests** for the command-line and plot bugs F01, F28–F31, F34–F38, C03 and C04, all fixed. |
+| [`test_audit_potentials.py`](test_audit_potentials.py) | 15 | **The λ potentials of GROMACS** (`constant_ph_utils.potentials`) against the GROMACS C++ code itself: see below. |
 | [`test_audit_barrier.py`](test_audit_barrier.py) | 15 | **The λ double-well barrier estimate** (`cph-barrier`), at function level: see below. |
 | [`test_docs_terms.py`](test_docs_terms.py) | 85 | **The documents**: every Markdown document explains its abbreviations at their first use and writes out Latin abbreviations: see below. |
 
@@ -461,6 +485,31 @@ would, but inside the test process, so the figures can be inspected afterwards:
   unknown group type, a wrong number of initial λ, a key given twice, two
   group types with one name, a value that is not a number; and sites that do
   not match the atom sets.
+
+**`test_audit_potentials.py`** checks, against the GROMACS code compiled by
+`gromacs_harness.py`, that:
+- the copy is GROMACS's code: its block has the md5 of the source's lines and
+  keeps the LGPL notice, and, where the source archive is in `.context/`, it
+  equals those lines one by one;
+- the parameters of the double well equal GROMACS's table (the four fixed ones
+  exactly, the four fitted ones within 1e-7), and the energies equal its table
+  within 1e-5 kJ/mol for the double well (−0.1 ≤ λ ≤ 1.1) and 2e-5 kJ/mol for
+  the pH term;
+- with GROMACS's own parameters, the port's pH term is identical bit for bit
+  and its double well within one unit in the last place (ULP) of the
+  single-precision value: the remaining differences come from the fitted
+  parameters, whose exp and erf are rounded differently;
+- where a C++ compiler is installed (as on GitHub's runners), the committed
+  tables are exactly what the copy prints, and the port agrees with the copy
+  run now on random barriers and on random λ, barriers, pKa, pH and
+  temperatures;
+- the physics: the double well rises by the barrier from its wells to
+  λ = 0.5 and is symmetric; its wells have the Boltzmann mean 0 and width 0.02
+  that the fit aims at; 0.45 kJ/mol and less give no well; it leaves 17 %
+  (7.5 kJ/mol) and 30 % (5.0 kJ/mol) of λ between 0.2 and 0.8 at 300 K; the pH
+  term steps from 0 to R T ln(10) (pKa − pH) (R the gas constant, T the
+  temperature) at 2a or 1 − 2a, so it changes with the barrier; a site's
+  energy sums its coordinates.
 
 **`test_audit_cli.py`** checks that:
 - all outputs are written, the bar charts with their y axis labelled

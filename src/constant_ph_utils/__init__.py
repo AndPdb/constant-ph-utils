@@ -6,6 +6,8 @@ The analysis API is importable from the package itself, e.g.
 modules, each depending only on those before it:
 
 - ``inputs``: the XVG files and ``lambdareference.dat``;
+- ``potentials``: the λ potentials of GROMACS that depend on a site's
+  barrier (the double well and the pH term), as GROMACS computes them;
 - ``residues``: titratable sites, and the residues reported (a site, or the same
   residue of several chains pooled);
 - ``mdp``: the λ-dynamics settings of a GROMACS mdp file (pH, temperature,
@@ -41,6 +43,8 @@ __version__ = "0.5.0"
 
 from .inputs import (load_xvg, xvg_time_span, xvg_path, XVGData, read_lambda_reference,
                      BUFFER_GROUP)
+from .potentials import (MOLAR_GAS_CONSTANT, DoubleWellParameters, double_well_parameters,
+                         double_well, ph_term, site_energy)
 from .residues import (HISTIDINE_GROUPS, Site, build_sites, site_ids, Residue,
                        chain_offsets, build_residues)
 from .mdp import (DEFAULT_BARRIER, AtomSet, LambdaDynamicsSettings, read_mdp,
@@ -63,6 +67,8 @@ __all__ = [
     "__version__",
     "load_xvg", "xvg_time_span", "xvg_path", "XVGData", "read_lambda_reference",
     "HISTIDINE_GROUPS", "BUFFER_GROUP",
+    "MOLAR_GAS_CONSTANT", "DoubleWellParameters", "double_well_parameters", "double_well",
+    "ph_term", "site_energy",
     "Site", "build_sites", "site_ids", "Residue", "chain_offsets", "build_residues",
     "DEFAULT_BARRIER", "AtomSet", "LambdaDynamicsSettings", "read_mdp",
     "read_lambda_dynamics_settings", "site_atom_sets",

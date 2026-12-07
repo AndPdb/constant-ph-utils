@@ -22,3 +22,17 @@ are not of the same system. GROMACS's defaults apply: an atom set without a
 barrier has 7.5 kJ/mol (kilojoules per mole), and a buffer has 0. The pH and
 the reference pKa of every titratable state are required. The barrier estimate
 of 0.5 reads its inputs with it.
+
+## The λ potentials of GROMACS that depend on the barrier
+
+The new module `constant_ph_utils.potentials` computes, as the constant-pH
+build of GROMACS computes them, the two λ potentials that change with a site's
+barrier: the double well, `double_well(lambdas, barrier)`, and the pH term,
+`ph_term(lambdas, barrier, reference_pka, ph, temperature)`.
+`site_energy(...)` adds both over the λ coordinates of one site (three for a
+histidine). `double_well_parameters(barrier)` gives the parameters GROMACS
+fits for a barrier. The module is a single-precision translation of the
+GROMACS code (`constant_ph.cpp`, licensed under the GNU Lesser General Public
+License, LGPL); the tests compile that code and check that both give the same
+energies within 2e-5 kJ/mol (kilojoules per mole). The barrier estimate of 0.5
+reweights the frames of a run with it.

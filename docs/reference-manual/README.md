@@ -175,5 +175,15 @@ and the inverted pairing in the Amber force-field parameters of phbuilder 1.5,
 the program that prepares constant-pH simulations for GROMACS, is reported as
 [phbuilder issue #51](https://gitlab.com/gromacs-constantph/phbuilder/-/work_items/51).
 
+The module `constant_ph_utils.potentials` computes the double well and the pH
+term as GROMACS computes them: it translates, in single precision, the
+functions `dwpPotential`, `pHPotential` and `init_lambda_dwp` of the GROMACS
+constant-pH source (licensed under the GNU Lesser General Public License,
+LGPL, version 2.1 or later):
+
+25. The GROMACS constant-pH source,
+    `src/gromacs/applied_forces/constant_ph/constant_ph.cpp`, lines 85-365,
+    <https://gitlab.com/gromacs-constantph/constantph> (commit `28807b1`).
+
 The [test suite](../../tests/README.md) checks every number the tool writes
 against a separate implementation of these rules.
