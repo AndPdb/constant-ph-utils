@@ -9,7 +9,7 @@ protonated.
 | Page | Contents |
 |---|---|
 | [Protonation states](protonation-states.md) | How each frame is classified, for single-site residues and histidines; which histidine tautomer is which; what the cutoffs count and how sensitive the fractions are to them; the protonated fraction of a replica and its running fraction; how a site is sampled inside one replica. |
-| [Barrier estimation](barrier-estimation.md) | How much time at fractional charge is normal for a site: the λ potentials that depend on the barrier; the reference site, the same residue alone in water; why its share depends on how far the pKa is from the pH; histidines; how the shares are computed; what the reference site assumes; reweighting to other barriers and its limits. The page grows with 0.5. |
+| [Barrier estimation](barrier-estimation.md) | How much time at fractional charge is normal for a site: the λ potentials that depend on the barrier; the reference site, the same residue alone in water; why its share depends on how far the pKa is from the pH; histidines; how the shares are computed; what the reference site assumes; reweighting to other barriers and its limits; the allowance, the verdict, K and the predicted barrier. The page grows with 0.5. |
 | [Statistics over replicas](statistics.md) | How to compute the uncertainty of a constant-pH run, in short; mean, standard error, degrees of freedom and 95 % confidence interval over replicas; why replicas and not frames; how many replicas; chains of a homomer; the chain-difference test; the sampling checks; the convergence curves; discarding the start of each replica; the errors that replicas cannot show; from a fraction to a pKa; what the tool does not offer. |
 
 ## References
@@ -222,6 +222,22 @@ the inverse of his design effect of unequal weights:
 30. L. Kish,
     "Weighting for unequal P<sub>i</sub>",
     *J. Off. Stat.* **8**, 183–200 (1992).
+
+The barrier estimate calibrates K, how much more time at fractional charge
+than its reference site an ordinary site of the run may show, as a robust
+95 % point of the sites' ratios: the median and the median absolute
+deviation (MAD) of their logarithms, the MAD scaled by 1.4826 to estimate a
+standard deviation. Its 5-95 % range comes from bootstrap resamples of the
+sites:
+
+31. P. J. Rousseeuw and C. Croux,
+    "Alternatives to the median absolute deviation",
+    *J. Am. Stat. Assoc.* **88**, 1273–1283 (1993),
+    [doi:10.1080/01621459.1993.10476408](https://doi.org/10.1080/01621459.1993.10476408).
+32. B. Efron,
+    "Bootstrap methods: another look at the jackknife",
+    *Ann. Stat.* **7**, 1–26 (1979),
+    [doi:10.1214/aos/1176344552](https://doi.org/10.1214/aos/1176344552).
 
 The [test suite](../../tests/README.md) checks every number the tool writes
 against a separate implementation of these rules.

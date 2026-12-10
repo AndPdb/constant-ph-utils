@@ -67,3 +67,21 @@ remain. `site_clean_states(site, xvg_data)` gives the clean state of each
 frame: for a histidine it keeps the two neutral tautomers apart, which the
 reference site needs. The tests reweight frames drawn from the reference site
 at 7.5 kJ/mol to 10, 15 and 20 kJ/mol and recover its exact shares there.
+
+## The verdict and the predicted barrier of a site
+
+`constant_ph_utils.barrier` now judges a site and predicts its barrier.
+`check_site` gives PASS or FAIL, clear or borderline: each replica may show
+an unassigned share of max(0.05, K × its reference site's share), the
+replicas count equally, and a verdict is clear when the excess is beyond
+t × its standard error at one-sided 95 % (2.92 for three replicas; 90 % as
+in constantph-barrier-setup is an option). The standard error is the larger
+of the replicas' spread and the error of their correlated frames.
+`calibrate_k` measures K on the run's ordinary sites, robustly (median and
+median absolute deviation of the log ratios), with a bootstrap range; it
+stops with `KCalibrationError` with fewer than 10 such sites or when they do
+not look like their reference sites. `predict_barrier` reads the reweighted
+curves of the replicas: the predicted barrier, its interval, each replica's
+own prediction and the data reach (the highest barrier every replica's frames
+still cover). On the bundled run at K = 1.5 the seven failing sites get
+predictions of 9 to 12.5 kJ/mol.

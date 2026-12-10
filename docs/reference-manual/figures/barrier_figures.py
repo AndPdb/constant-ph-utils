@@ -1,7 +1,8 @@
 """
 The figures of docs/reference-manual/barrier-estimation.md, computed with
-constant_ph_utils itself (potentials, barrier.ReferenceSite and
-barrier.reweight).
+constant_ph_utils itself (potentials, barrier.ReferenceSite,
+barrier.reweight and cph.predict_barrier); the last figure reads the
+bundled replicas of tests/reference_data/GTR1I_IF_cph6.
 
 Regenerate them from the repository root:
 
@@ -23,6 +24,8 @@ from matplotlib.tri import Triangulation  # noqa: E402
 
 HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE.parents[2] / "src"))
+import constant_ph_utils as cph  # noqa: E402
+from constant_ph_utils import mdp  # noqa: E402
 from constant_ph_utils.barrier import ReferenceSite, reweight  # noqa: E402
 from constant_ph_utils.potentials import (MOLAR_GAS_CONSTANT, double_well,  # noqa: E402
                                           double_well_parameters, ph_term)
@@ -255,7 +258,7 @@ def draw(site, tilts, frames, rng):
 
 
 def clean_states(lam):
-    """The clean states of λ (frames, n), by the rule of barrier.site_clean_states."""
+    """The clean states of λ (frames, n), by the rule of cph.site_clean_states."""
     states = np.full(len(lam), -1, dtype=np.int8)
     if lam.shape[1] == 1:
         states[lam[:, 0] < 0.2], states[lam[:, 0] > 0.8] = 0, 1
@@ -298,6 +301,50 @@ def reweighting_figure():
     save(fig, "barrier-reweighting.png")
 
 
+# ---------------------------------------------------------------- figure 7 ---
+def prediction_figure():
+    """Two failing sites of the bundled system, at K = 1.5, the first 5 ns of each replica discarded."""
+    system = HERE.parents[2] / "tests" / "reference_data" / "GTR1I_IF_cph6"
+    table = cph.read_lambda_reference(str(system / "lambdareference.dat"))
+    sites = cph.build_sites(table)
+    settings = mdp.read_lambda_dynamics_settings(str(system / "MD.mdp"))
+    atom_sets = dict(zip((s.index for s in sites), mdp.site_atom_sets(settings, sites)))
+    chosen = [next(s for s in sites if (s.resname, s.resid) == key) for key in (("GLUT", 364), ("GLUT", 472))]
+    coords = [c for s in chosen for c in s.lambda_coords]
+    files = dict(zip(table["coord"], table["coordinateFile"]))
+    replicas = [cph.XVGData(str(system / f"MD{r}" / "analysis"), lambda_coords=coords, num_threads=2,
+                            filenames={c: files[c] for c in coords}, begin_ps=5000.0) for r in (1, 2, 3)]
+    grid = np.arange(7.5, 22.01, 0.5)
+    fig, axes = plt.subplots(1, 2, figsize=(9, 3.5), sharey=True)
+    for ax, site, title in zip(axes, chosen, ("a  Glu364: the replicas agree", "b  Glu472: the replicas disagree")):
+        atom_set = atom_sets[site.index]
+        pka = atom_set.reference_pka
+        curves = [cph.reweight_site(site, data, atom_set.barrier, grid, pka, settings.ph, settings.temperature)
+                  for data in replicas]
+        taus = [cph.unassigned_tau(cph.site_clean_states(site, data)) for data in replicas]
+        allowances = cph.allowance_curves(curves, ReferenceSite(pka, settings.ph, settings.temperature), 1.5)
+        result = cph.predict_barrier(curves, allowances, taus)
+        t = cph.t_quantile(cph.CLEAR_LEVEL, len(curves) - 1)
+        e, se = result.excess.excess, result.excess.standard_error
+        ax.fill_between(grid, e - t * se, e + t * se, color=RAMP[0], alpha=0.45, lw=0)
+        for line in result.excess.by_replica:
+            ax.plot(grid, line, color=SECONDARY, lw=0.9, ls=(0, (3, 2)))
+        ax.plot(grid, e, color=BLUE, lw=2.0)
+        ax.axhline(0, color=TEXT, lw=0.8)
+        low, high = result.interval
+        ax.plot([low, high if np.isfinite(high) else grid[-1]], [-0.11, -0.11], color=ORANGE, lw=2.5,
+                solid_capstyle="butt")
+        ax.plot([result.predicted], [-0.11], marker="o", ms=7, color=ORANGE, mec="white", mew=1.0)
+        ax.text(result.predicted, -0.135, f"predicted {result.predicted:g} kJ/mol (interval {low:g}–{high:g})",
+                ha="center", va="top", color=TEXT, fontsize=8.5)
+        ax.set(xlim=(7.5, 22), ylim=(-0.19, 0.42), xlabel="barrier B (kJ/mol)", title=title)
+    axes[0].set_ylabel("excess over the allowance")
+    axes[0].text(13.5, 0.12, "solid: mean of the replicas\nband: ± t × standard error\ndashed: each replica",
+                 color=TEXT, fontsize=8.5)
+    fig.tight_layout()
+    save(fig, "barrier-prediction.png")
+
+
 if __name__ == "__main__":
     potentials_figure()
     reference_site_figure()
@@ -305,3 +352,4 @@ if __name__ == "__main__":
     histidine_figure()
     numerics_figure()
     reweighting_figure()
+    prediction_figure()

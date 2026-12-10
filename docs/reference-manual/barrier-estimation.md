@@ -8,9 +8,10 @@ its environment. constant-ph-utils 0.5 judges each site against a
 that would bring it back in line.
 
 This page explains the theory. It grows with 0.5: it now covers the
-potentials, the reference site (`constant_ph_utils.barrier.ReferenceSite`)
-and reweighting to other barriers (`constant_ph_utils.barrier.reweight`). The
-allowance of each site and the prediction will follow. The sources are in the [references](README.md#references).
+potentials, the reference site (`constant_ph_utils.barrier.ReferenceSite`),
+reweighting to other barriers (`constant_ph_utils.barrier.reweight`), and the
+verdict and predicted barrier of each site (`check_site`, `calibrate_k`,
+`predict_barrier`). The command that runs them will follow. The sources are in the [references](README.md#references).
 
 ## Symbols and abbreviations
 
@@ -34,7 +35,16 @@ allowance of each site and the prediction will follow. The sources are in the [r
 | *N*, *w* | The number of frames of a replica, and the weight of one frame when it is reweighted |
 | ΔU | The change of a frame's double wells and pH terms from B<sub>0</sub> to another barrier |
 | Kish share | (Σ*w*)<sup>2</sup> / (*N* Σ*w*<sup>2</sup>): the fraction of frames that effectively remain after reweighting |
+| *r*, *n* | A replica, and the number of replicas |
+| *f*<sub>*r*</sub>, A<sub>*r*</sub> | The unassigned share of replica *r*, and its allowance: the share it may show |
+| K | How much more time at fractional charge than its reference site an ordinary site may show |
+| excess, SE | The mean over replicas of *f*<sub>*r*</sub> − A<sub>*r*</sub>, and its standard error |
+| *t* | The one-sided 95 % point of Student's t with *n* − 1 degrees of freedom: 2.92 for three replicas |
+| τ | The autocorrelation time of the unassigned frames: how many frames one independent sample spans |
+| MAD | The median absolute deviation: the median distance of values from their median |
+| B<sub>N</sub> | The data reach: the highest barrier at which every replica keeps a Kish share of at least 10 % |
 | kJ/mol | Kilojoules per mole |
+| ns | Nanoseconds |
 | GROMACS | The molecular-dynamics program that runs the constant-pH simulations; 2021-beta1 is the version of its constant-pH code that constant-ph-utils follows |
 | DLMF | The NIST Digital Library of Mathematical Functions (NIST: the US National Institute of Standards and Technology) |
 
@@ -266,6 +276,95 @@ barriers within four standard errors. Without the pH term they do not.
 - **No kinetics.** A higher barrier slows the changes of state: their rate falls roughly as
   exp(−(B − B<sub>0</sub>)/kT). The weights give the shares at equilibrium, not
   how long a replica needs to reach it.
+
+## The verdict of a site
+
+**The allowance.** Each replica *r* may show
+
+  A<sub>*r*</sub> = max(0.05, K × the reference unassigned share at its own populations).
+
+Each replica is judged at its own populations, because a replica at 50/50
+should cross more often than one at 95/5. The floor of 0.05 lets every site
+spend 5 % of its time at fractional charge: at pH 6 the reference shares of
+most acids are 1 to 4 %, too strict a yardstick on their own.
+
+**The excess** is the mean over replicas of *f*<sub>*r*</sub> − A<sub>*r*</sub>,
+each replica counting the same whatever its length: the replica is the
+independent unit (see [Statistics over replicas](statistics.md)). The site
+passes when the excess is at most 0, and fails otherwise.
+
+**Its standard error** is the larger of two estimates:
+
+- *between*: the spread of the replicas' excesses, *s*/√*n*;
+- *within*: the error of each replica's share from its own frames, which
+  come in correlated runs: (1/*n*) √(Σ *f*<sub>*r*</sub> (1 − *f*<sub>*r*</sub>)
+  2τ<sub>*r*</sub> / *N*<sub>*r*</sub>).
+
+With three replicas the spread can come out small by chance; the second
+estimate keeps three replicas that agree by luck from looking certain.
+
+**Clear or borderline.** A verdict is clear when the excess is more than
+*t* × SE from 0, and borderline otherwise. A clear verdict can overturn
+earlier rounds, a borderline one cannot, so the level is 95 % (*t* = 2.92 for
+three replicas). constantph-barrier-setup used 90 % (*t* = 1.89); the option
+`--clear-level 0.90` will reproduce it.
+
+## K, from the run's ordinary sites
+
+K says how much more fractional charge than its reference site an ordinary
+site of this protein shows. It is measured on the run itself, on its
+**healthy** sites: single-λ sites with at least two replicas that agree
+(their protonated shares within 0.10, their unassigned shares within 0.15),
+between 2 % and 98 % protonated and below 50 % unassigned.
+
+For each healthy site, *r* is its mean unassigned share over its mean
+reference share. K is the point that 95 % of the healthy sites stay below,
+computed robustly (references 31 and 32):
+
+- on the logarithms of *r*, since ratios are skewed;
+- with the median and the MAD instead of the mean and standard deviation, so
+  that a failing site among the healthy ones does not move K. The MAD is
+  scaled by 1.4826 to estimate a standard deviation, and K is
+  exp(median + 1.645 × 1.4826 × MAD).
+
+The range of K, from its 5 % to its 95 % point, comes from 2000 resamples of
+the sites. K is not computed, and the run stops and asks for it, when:
+
+- fewer than 10 sites are healthy, as in the bundled run at pH 6, which has
+  one;
+- the median *r* lies outside 0.75–1.33: then the reference site does not
+  describe the run's ordinary sites, and scaling it by K would hide that.
+
+## The predicted barrier
+
+Each replica is reweighted to a grid of barriers. At each barrier the
+allowance is computed again from the reweighted populations, and the excess
+and its standard error follow as above. Fewer effective frames widen the
+error: *N*<sub>*r*</sub> becomes *N*<sub>*r*</sub> × its Kish share.
+
+- After a **FAIL**, the prediction is the lowest higher barrier at which the
+  excess reaches 0.
+- After a **PASS**, it is the lowest barrier from which every barrier up to
+  the simulated one still passes: how far the barrier could come down.
+- **The interval** is the same search on excess − *t* × SE and on
+  excess + *t* × SE. It needs no slope and stays valid on a curved excess.
+- **Each replica** also gets its own prediction. Replicas that disagree widely
+  are a reason to look at the site, not only at the mean.
+- **The data reach B<sub>N</sub>** is the highest barrier up to which every
+  replica keeps a Kish share of at least 10 %. A replica without any clean
+  frame reaches no further than the simulated barrier. A prediction above
+  B<sub>N</sub> is flagged.
+
+![The excess against the barrier for two failing sites](figures/barrier-prediction.png)
+
+*Two sites of the bundled run (77 sites at pH 6, three replicas, the first
+5 ns of each discarded), at K = 1.5. (a) Glu364: the replicas agree, the
+verdict is a clear FAIL and the interval is narrow. (b) Glu472: its replicas
+predict 7.5, 14 and 9.5 kJ/mol and their mean 11.5, but the verdict
+is borderline and the interval runs from 7.5 to 20.5.*
+
+The prediction is the barrier at which the site *would* pass if only its
+barrier changed. The next round checks it directly.
 
 The figures on this page are computed with constant-ph-utils by
 `figures/barrier_figures.py`.

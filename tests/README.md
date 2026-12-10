@@ -357,7 +357,7 @@ that prints their results. This module:
 | [`test_findings_histidine_stats.py`](test_findings_histidine_stats.py) | 5 | **Regression tests** for the histidine and statistics bugs F17–F19 and F25, all fixed. |
 | [`test_findings_cli_plots.py`](test_findings_cli_plots.py) | 15 | **Regression tests** for the command-line and plot bugs F01, F28–F31, F34–F38, C03 and C04, all fixed. |
 | [`test_audit_potentials.py`](test_audit_potentials.py) | 15 | **The λ potentials of GROMACS** (`constant_ph_utils.potentials`) against the GROMACS C++ code itself: see below. |
-| [`test_audit_barrier.py`](test_audit_barrier.py) | 60 | **The λ double-well barrier estimate** (`cph-barrier`), at function level: see below. |
+| [`test_audit_barrier.py`](test_audit_barrier.py) | 72 | **The λ double-well barrier estimate** (`cph-barrier`), at function level: see below. |
 | [`test_docs_terms.py`](test_docs_terms.py) | 89 | **The documents**: every Markdown document explains its abbreviations at their first use and writes out Latin abbreviations: see below. |
 
 **`test_harness.py`** checks that:
@@ -523,6 +523,27 @@ other barriers), that:
   λ_k alone is above 0.8) and, on every site of MD1–MD3, agrees with
   `site_frame_counts` and `site_states`; `reweight_site` equals `reweight` on
   the replica's λ and states; and every error.
+
+and, through the check, K and the predictions (`barrier.check_site`,
+`calibrate_k`, `predict_barrier`), on hand-computed cases, that:
+- the allowance is max(floor, K × reference share), and the autocorrelation
+  time of the unassigned frames is 0 when they never change, at least 1/2,
+  and Geyer's τ otherwise;
+- the excess weights replicas equally whatever their frames; its standard
+  error is the larger of s/√n and the error of correlated frames, which
+  doubles when the Kish share is 1/4; an excess of 2.5 standard errors is
+  clear at 90 % (t = 1.886) but borderline at 95 % (t = 2.920);
+- each limit of the healthy filter excludes a site, as do a histidine and a
+  single replica;
+- K equals exp(median + 1.645 × 1.4826 × MAD) of the log ratios by hand, is
+  not moved by one outlier, lies within 5 % of the known 95 % point of 2000
+  log-normal ratios, and is the same with the same seed; it stops with fewer
+  than 10 healthy sites or a median ratio outside 0.75–1.33;
+- the predicted barrier up after a FAIL, down after a PASS (to the bottom of
+  the grid), its interval and each replica's prediction, by hand; the data
+  reach is the lowest replica's, and a replica without clean frames reaches
+  only the simulated barrier; the allowance at each barrier follows the
+  reweighted populations; and every error.
 
 **`test_audit_potentials.py`** checks, against the GROMACS code compiled by
 `gromacs_harness.py`, that:
