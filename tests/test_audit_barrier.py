@@ -10,6 +10,14 @@ The reference site (constant_ph_utils.barrier.ReferenceSite): its shares
 against two independent integrals (SciPy's quad for a single-λ site; a plain
 sum over the plane Σλ = 1 for a histidine), the tilt fit and back, the known
 shares of the documentation, and every error.
+
+Reweighting (constant_ph_utils.barrier.reweight): frames drawn at random
+(fixed seeds) from the exact density of the reference site at 7.5 kJ/mol,
+reweighted to 10, 15 and 20, give the shares of the reference site at those
+barriers within four standard errors; weights from the double well alone,
+without the pH term, miss them (the negative control). At the simulated
+barrier the weights are all 1. The clean states of every site of the bundled
+replicas agree with site_frame_counts and site_states; and every error.
 """
 
 import warnings
@@ -20,7 +28,8 @@ from scipy.integrate import IntegrationWarning, quad
 
 import constant_ph_utils as cph
 from constant_ph_utils import mdp
-from constant_ph_utils.barrier import ReferenceSite
+from constant_ph_utils.barrier import (ReferenceSite, reweight, reweight_site, site_clean_states,
+                                       site_lambdas)
 from constant_ph_utils.potentials import MOLAR_GAS_CONSTANT, double_well, ph_term
 from tests.conftest import REFERENCE_DATA
 from tests.synth import basic_rows, mdp_text, table_rows
@@ -320,5 +329,184 @@ def test_reference_site_cutoffs_and_clipping():
     (lambda: ReferenceSite(HIS_PKA, 6.0, 300.0).probabilities([0.0, 1.0]), "tilts needs 3"),
 ])
 def test_reference_site_errors(call, message):
+    with pytest.raises(ValueError, match=message):
+        call()
+
+
+# -------------------------------------------------------------- reweighting ---
+
+def _draw(site, tilts, frames, seed):
+    """
+    Frames drawn from the exact density of the reference site with these tilts:
+    a grid point with probability proportional to exp(−E/kT), then a uniform
+    jitter within its cell. A histidine is drawn on its plane Σλ = 1, from a
+    grid of λ_1 and λ_2 with λ_3 = 1 − λ_1 − λ_2.
+    """
+    rng = np.random.default_rng(seed)
+    h = site.lambdas[1] - site.lambdas[0]
+    factors = site._factors(np.asarray(tilts, dtype=float))
+    if site.n_coordinates == 1:
+        p = factors[0] / factors[0].sum()
+        lam = site.lambdas[rng.choice(p.size, frames, p=p)] + rng.uniform(-h / 2, h / 2, frames)
+        return lam[:, None]
+    n = site.lambdas.size
+    third = site._index_of_one - np.add.outer(np.arange(n), np.arange(n))   # index of λ_3
+    inside = (third >= 0) & (third < n)
+    p = np.where(inside, np.outer(factors[0], factors[1]) * factors[2][np.clip(third, 0, n - 1)], 0.0).ravel()
+    i, j = np.unravel_index(rng.choice(p.size, frames, p=p / p.sum()), (n, n))
+    l1 = site.lambdas[i] + rng.uniform(-h / 2, h / 2, frames)
+    l2 = site.lambdas[j] + rng.uniform(-h / 2, h / 2, frames)
+    return np.column_stack([l1, l2, 1 - l1 - l2])
+
+
+def _states(lambdas):
+    """The clean states of λ (frames, n), by the rule of site_clean_states."""
+    return site_clean_states(tuple(range(lambdas.shape[1])), {k: np.column_stack(
+        [np.zeros(len(lambdas)), lambdas[:, k]]) for k in range(lambdas.shape[1])})
+
+
+REWEIGHT_CASES = [  # reference pKa, pH, populations, grid spacing of the draw
+    ((4.25,), 4.5, (0.5, 0.5), 0.0005),
+    ((4.25,), 6.0, (0.3, 0.7), 0.0005),
+    ((10.4,), 6.0, (0.6, 0.4), 0.0005),
+    (HIS_PKA, 6.0, (0.3, 0.4, 0.3), 0.002),
+]
+
+
+@pytest.mark.parametrize("pka, ph, populations, spacing", REWEIGHT_CASES)
+def test_reweighting_gives_the_reference_site_at_other_barriers(pka, ph, populations, spacing):
+    """
+    200 000 frames of the reference site at 7.5 kJ/mol, reweighted to 10, 15
+    and 20, give its unassigned share and populations at those barriers (same
+    tilts) within four standard errors, with the Kish effective frames.
+    """
+    tilts = ReferenceSite(pka, ph, 300.0).fit_tilts(populations)
+    lam = _draw(ReferenceSite(pka, ph, 300.0, grid_spacing=spacing), tilts, 200_000, seed=11)
+    barriers = [7.5, 10.0, 15.0, 20.0]
+    curve = reweight(lam, _states(lam), 7.5, barriers, pka, ph, 300.0)
+    assert curve.frames == 200_000 and curve.barrier == 7.5
+    for j, barrier in enumerate(barriers):
+        p, unassigned = ReferenceSite(pka, ph, 300.0, barrier=barrier).probabilities(tilts)
+        p = p / p.sum()
+        n_eff = curve.kish_share[j] * curve.frames
+        assert abs(curve.unassigned_share[j] - unassigned) < 4 * np.sqrt(unassigned * (1 - unassigned) / n_eff) + 1e-6
+        se = np.sqrt(p * (1 - p) / (n_eff * (1 - unassigned)))
+        assert np.all(np.abs(curve.populations[j] - p) < 4 * se), (barrier, curve.populations[j], p)
+    assert curve.kish_share[0] == pytest.approx(1.0, abs=1e-12)
+    assert np.all(np.diff(curve.kish_share) < 0)
+
+
+@pytest.mark.parametrize("pka, ph, populations, spacing, frames", [
+    ((4.25,), 6.0, (0.5, 0.5), 0.0005, 100_000),
+    (HIS_PKA, 8.0, (0.3, 0.4, 0.3), 0.002, 400_000),
+])
+def test_reweighting_needs_the_ph_term(pka, ph, populations, spacing, frames):
+    """
+    The negative control: weights from the double well alone, without the pH
+    term, give populations at 15 kJ/mol more than six standard errors from the
+    reference site's; the full weights stay within four.
+    """
+    tilts = ReferenceSite(pka, ph, 300.0).fit_tilts(populations)
+    lam = _draw(ReferenceSite(pka, ph, 300.0, grid_spacing=spacing), tilts, frames, seed=12)
+    states = _states(lam)
+    p, unassigned = ReferenceSite(pka, ph, 300.0, barrier=15.0).probabilities(tilts)
+    p = p / p.sum()
+    curve = reweight(lam, states, 7.5, [15.0], pka, ph, 300.0)
+    se = np.sqrt(p * (1 - p) / (curve.kish_share[0] * frames * (1 - unassigned)))
+    assert np.all(np.abs(curve.populations[0] - p) < 4 * se)
+    log_w = -sum(double_well(lam[:, k], 15.0) - double_well(lam[:, k], 7.5)
+                 for k in range(len(pka))) / (MOLAR_GAS_CONSTANT * 300.0)
+    w = np.exp(log_w - log_w.max())
+    wrong = np.array([w[states == k].sum() for k in range(len(p))])
+    wrong = wrong / wrong.sum()
+    assert np.max(np.abs(wrong - p) / se) > 6
+
+
+def test_reweighting_at_the_simulated_barrier_counts_frames():
+    """
+    At B0 every weight is 1: the shares are plain counts and the Kish share is 1.
+    A state that no frame has gives population 0; a replica with no assigned
+    frame gives NaN populations.
+    """
+    lam = np.array([[0.1], [0.5], [0.9], [0.95], [0.3]])
+    curve = reweight(lam, _states(lam), 7.5, [7.5, 12.0], (4.25,), 6.0, 300.0)
+    assert curve.unassigned_share[0] == pytest.approx(2 / 5, abs=1e-15)
+    np.testing.assert_allclose(curve.populations[0], [1 / 3, 2 / 3], atol=1e-15)
+    assert curve.kish_share[0] == pytest.approx(1.0, abs=1e-15) and curve.kish_share[1] < 1
+    his = np.array([[0.9, 0.05, 0.05], [0.5, 0.5, 0.0], [0.05, 0.9, 0.05]])
+    curve = reweight(his, _states(his), 7.5, [7.5], HIS_PKA, 6.0, 300.0)
+    np.testing.assert_allclose(curve.populations[0], [0.5, 0.5, 0.0], atol=1e-15)
+    middle = np.array([[0.5], [0.6]])
+    curve = reweight(middle, _states(middle), 7.5, [7.5, 10.0], (4.25,), 6.0, 300.0)
+    assert np.all(np.isnan(curve.populations)) and np.all(curve.unassigned_share == 1.0)
+
+
+def test_histidine_clean_states_keep_the_tautomers_apart():
+    """
+    State k − 1 when λ_k alone is above 0.8; unassigned when none is (or, off
+    the plane, two are). Single λ: 0 below 0.2, 1 above 0.8, −1 at the cutoffs.
+    """
+    his = np.array([[0.9, 0.05, 0.05], [0.05, 0.9, 0.05], [0.0, 0.1, 0.9], [0.5, 0.25, 0.25],
+                    [0.85, 0.85, -0.7]])
+    np.testing.assert_array_equal(_states(his), [0, 1, 2, -1, -1])
+    single = np.array([[-0.1], [0.2], [0.5], [0.8], [1.05]])
+    np.testing.assert_array_equal(_states(single), [0, -1, -1, -1, 1])
+    strict = site_clean_states((0,), {0: np.column_stack([np.zeros(3), [0.15, 0.5, 0.85]])}, 0.1, 0.9)
+    np.testing.assert_array_equal(strict, [-1, -1, -1])
+
+
+@pytest.fixture(scope="module")
+def bundled_replicas():
+    table = cph.read_lambda_reference(str(SYSTEM / "lambdareference.dat"))
+    sites = cph.build_sites(table)
+    coords = [c for site in sites for c in site.lambda_coords]
+    files = dict(zip(table["coord"], table["coordinateFile"]))
+    return sites, [cph.XVGData(str(SYSTEM / f"MD{r}" / "analysis"), lambda_coords=coords, num_threads=4,
+                               filenames={c: files[c] for c in coords}) for r in (1, 2, 3)]
+
+
+def test_clean_states_agree_with_the_frame_counts(bundled_replicas):
+    """
+    Every site of MD1-MD3: a frame is assigned exactly where site_states
+    assigns it, the protonated state (0) is the protonated count of
+    site_frame_counts, and a histidine's states 2 and 3 together are its
+    deprotonated count.
+    """
+    sites, replicas = bundled_replicas
+    histidines = 0
+    for data in replicas:
+        for site in sites:
+            states = site_clean_states(site, data)
+            prot, deprot = cph.site_frame_counts(site, data)
+            np.testing.assert_array_equal(states >= 0, cph.site_states(site, data) >= 0)
+            np.testing.assert_array_equal(states == 0, prot == 1)
+            np.testing.assert_array_equal(states >= 1, deprot == 1)
+            assert site_lambdas(site, data).shape == (len(states), len(site.lambda_coords))
+            histidines += site.multistate and bool(np.any(states == 2))
+    assert histidines > 0
+
+
+def test_reweight_site_reads_the_replica(bundled_replicas):
+    """reweight_site equals reweight on site_lambdas and site_clean_states."""
+    sites, replicas = bundled_replicas
+    for site in (sites[0], next(s for s in sites if s.multistate)):
+        pka = HIS_PKA if site.multistate else (10.4,)        # sites[0] is a Lys
+        a = reweight_site(site, replicas[1], 7.5, [7.5, 9.0], pka, 6.0, 300.0)
+        b = reweight(site_lambdas(site, replicas[1]), site_clean_states(site, replicas[1]),
+                     7.5, [7.5, 9.0], pka, 6.0, 300.0)
+        for name in ("unassigned_share", "populations", "kish_share"):
+            np.testing.assert_array_equal(getattr(a, name), getattr(b, name))
+
+
+@pytest.mark.parametrize("call, message", [
+    (lambda: reweight(np.zeros((0, 1)), [], 7.5, [8.0], (4.25,), 6.0, 300.0), "no frames"),
+    (lambda: reweight(np.zeros((3, 1)), [0, 1], 7.5, [8.0], (4.25,), 6.0, 300.0), "one value per frame"),
+    (lambda: reweight(np.zeros((2, 1)), [0, 2], 7.5, [8.0], (4.25,), 6.0, 300.0), "between -1 and 1"),
+    (lambda: reweight(np.zeros((2, 3)), [0, 3], 7.5, [8.0], HIS_PKA, 6.0, 300.0), "between -1 and 2"),
+    (lambda: reweight(np.zeros((2, 1)), [0, 1], 7.5, [8.0], HIS_PKA, 6.0, 300.0), "shape"),
+    (lambda: reweight(np.zeros((2, 1)), [0, 1], 7.5, [8.0], (4.25,), 6.0, 0.0), "positive"),
+    (lambda: site_clean_states((0,), {0: np.zeros((2, 2))}, 0.8, 0.2), "cutoff"),
+])
+def test_reweight_errors(call, message):
     with pytest.raises(ValueError, match=message):
         call()

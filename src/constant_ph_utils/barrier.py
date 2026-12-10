@@ -42,6 +42,15 @@ The tilt of a single-λ site is found by Brent's method (Brent 1973; SciPy's
 ``brentq``), the two tilts of a histidine by least squares (SciPy's
 ``least_squares``).
 
+Reweighting (``reweight``, ``reweight_site``). The frames of a replica run at
+the barrier B0 also tell what the site would do at another barrier B: each
+frame is weighted by exp(−ΔU/kT), with ΔU the change of the site's double
+wells and pH terms from B0 to B at that frame's λ (Zwanzig 1954). Nothing else
+in the simulation depends on the barrier, so the weights are exact in
+equilibrium. Far from B0 a few frames carry most of the weight; the Kish share,
+(Σw)² / (N Σw²) for N frames (Kish 1965), is the fraction of frames that
+effectively remain.
+
 The theory, with figures: docs/reference-manual/barrier-estimation.md.
 
 Copyright (C) 2026  Andrea Pasquadibisceglie
@@ -49,15 +58,17 @@ Licensed under GPL-3.0-or-later; see LICENSE for the full text.
 """
 
 import math
+from dataclasses import dataclass
 from typing import Sequence, Tuple
 
 import numpy as np
 from scipy.optimize import brentq, least_squares
 
-from .potentials import MOLAR_GAS_CONSTANT, double_well, ph_term
-from .protonation import DEPROTONATED_ABOVE, PROTONATED_BELOW
+from .potentials import MOLAR_GAS_CONSTANT, double_well, ph_term, site_energy
+from .protonation import DEPROTONATED_ABOVE, PROTONATED_BELOW, _check_cutoffs, _site_lambda_coords
 
-__all__ = ["REFERENCE_BARRIER", "POPULATION_CLIP", "ReferenceSite"]
+__all__ = ["REFERENCE_BARRIER", "POPULATION_CLIP", "ReferenceSite", "site_lambdas",
+           "site_clean_states", "ReweightedCurve", "reweight", "reweight_site"]
 
 #: The barrier (kJ/mol) of the reference site: the default barrier of GROMACS
 #: and the one of the constant-pH papers (Buslaev et al., JCTC 2022).
@@ -265,3 +276,138 @@ class ReferenceSite:
         no clean state.
         """
         return self.probabilities(self.fit_tilts(populations, clip))[1]
+
+
+# ----------------------------------------------------------------------------
+# Reweighting to other barriers
+# ----------------------------------------------------------------------------
+def site_lambdas(site, xvg_data) -> np.ndarray:
+    """
+    The λ of a site in one replica, shape (frames, n coordinates), in the order
+    of its states.
+
+    Args:
+        site: a Site, or the coordinate ids of its states 1..k.
+        xvg_data: the replica's XVGData, or any mapping coord id -> (n, 2) array.
+    """
+    return np.column_stack([np.asarray(xvg_data[c])[:, 1] for c in _site_lambda_coords(site)])
+
+
+def site_clean_states(site, xvg_data, protonated_below: float = PROTONATED_BELOW,
+                      deprotonated_above: float = DEPROTONATED_ABOVE) -> np.ndarray:
+    """
+    The clean state of a site in each frame of one replica, numbered as the
+    populations of ``ReferenceSite``, or −1 if the frame is unassigned.
+
+    A single-λ site: 0 protonated (λ < 0.2), 1 deprotonated (λ > 0.8). A
+    histidine: k − 1 when state k alone is on (λ_k > 0.8), so its two neutral
+    tautomers stay apart. The frames are those of ``site_frame_counts``.
+
+    Args:
+        site: a Site, or the coordinate ids of its states 1..k.
+        xvg_data: the replica's XVGData, or any mapping coord id -> (n, 2) array.
+        protonated_below, deprotonated_above: the cutoffs; a histidine uses
+            only deprotonated_above.
+
+    Returns:
+        An int8 array, one value per frame.
+    """
+    _check_cutoffs(protonated_below, deprotonated_above)
+    lambdas = site_lambdas(site, xvg_data)
+    states = np.full(lambdas.shape[0], -1, dtype=np.int8)
+    if lambdas.shape[1] == 1:
+        states[lambdas[:, 0] < protonated_below] = 0
+        states[lambdas[:, 0] > deprotonated_above] = 1
+        return states
+    on = lambdas > deprotonated_above
+    alone = on.sum(axis=1) == 1
+    states[alone] = np.argmax(on[alone], axis=1)
+    return states
+
+
+@dataclass(frozen=True)
+class ReweightedCurve:
+    """
+    What one replica of a site predicts at other barriers, by reweighting its
+    frames.
+
+    Attributes:
+        barriers: the barriers (kJ/mol), shape (m,).
+        unassigned_share: the reweighted share of unassigned frames, (m,).
+        populations: the reweighted share of each clean state among the
+            assigned frames, (m, number of states); NaN where no assigned frame
+            keeps any weight.
+        kish_share: (Σw)² / (N Σw²), the fraction of frames that effectively
+            remain, (m,): 1 at the simulated barrier.
+        frames: N, the number of frames.
+        barrier: the barrier the replica was simulated with (kJ/mol).
+    """
+    barriers: np.ndarray
+    unassigned_share: np.ndarray
+    populations: np.ndarray
+    kish_share: np.ndarray
+    frames: int
+    barrier: float
+
+
+def reweight(lambdas, states, barrier: float, barriers: Sequence[float],
+             reference_pka: Sequence[float], ph: float, temperature: float) -> ReweightedCurve:
+    """
+    Reweight one replica of a site from the barrier it was simulated with to
+    each of ``barriers`` (Zwanzig 1954): frame i gets the weight
+    exp(−[U(λ_i; B) − U(λ_i; B0)]/kT), with U the sum of the site's double wells
+    and pH terms (``potentials.site_energy``).
+
+    Args:
+        lambdas: the site's λ, shape (frames, n coordinates), as from
+            ``site_lambdas``.
+        states: the clean state of each frame, as from ``site_clean_states``.
+        barrier: B0, the barrier of the simulation (kJ/mol).
+        barriers: the barriers to reweight to (kJ/mol).
+        reference_pka: the reference pKa of each coordinate.
+        ph, temperature: the simulation pH and reference temperature (K).
+
+    Raises:
+        ValueError: if there are no frames, if ``states`` does not have one
+            value per frame, or if a state is out of range.
+    """
+    lambdas = np.asarray(lambdas, dtype=np.float64)
+    if lambdas.ndim != 2 or lambdas.shape[1] != len(reference_pka):
+        raise ValueError(f"lambdas must have shape (frames, {len(reference_pka)}); got {lambdas.shape}.")
+    frames = lambdas.shape[0]
+    if frames == 0:
+        raise ValueError("there are no frames to reweight.")
+    states = np.asarray(states).reshape(-1)
+    if states.size != frames:
+        raise ValueError(f"states needs one value per frame ({frames}); got {states.size}.")
+    n_states = 2 if lambdas.shape[1] == 1 else lambdas.shape[1]
+    if np.any((states < -1) | (states >= n_states)):
+        raise ValueError(f"states must lie between -1 and {n_states - 1}.")
+    if not temperature > 0:
+        raise ValueError("temperature must be positive.")
+    barriers = np.asarray(barriers, dtype=np.float64).reshape(-1)
+    kT = MOLAR_GAS_CONSTANT * float(temperature)
+
+    start = site_energy(lambdas, barrier, reference_pka, ph, temperature)
+    in_state = [states == k for k in range(n_states)]
+    none = states == -1
+    unassigned = np.empty(barriers.size)
+    populations = np.empty((barriers.size, n_states))
+    kish = np.empty(barriers.size)
+    for j, b in enumerate(barriers):
+        log_w = -(site_energy(lambdas, b, reference_pka, ph, temperature) - start) / kT
+        w = np.exp(log_w - log_w.max())          # largest weight 1: no overflow
+        total = w.sum()
+        by_state = np.array([w[mask].sum() for mask in in_state])
+        assigned = by_state.sum()
+        unassigned[j] = w[none].sum() / total
+        populations[j] = by_state / assigned if assigned > 0 else np.nan
+        kish[j] = total * total / (frames * float(w @ w))
+    return ReweightedCurve(barriers, unassigned, populations, kish, frames, float(barrier))
+
+
+def reweight_site(site, xvg_data, barrier: float, barriers: Sequence[float],
+                  reference_pka: Sequence[float], ph: float, temperature: float) -> ReweightedCurve:
+    """``reweight`` on one replica of a site, its states those of ``site_clean_states``."""
+    return reweight(site_lambdas(site, xvg_data), site_clean_states(site, xvg_data),
+                    barrier, barriers, reference_pka, ph, temperature)

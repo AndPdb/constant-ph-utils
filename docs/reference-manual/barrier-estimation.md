@@ -8,9 +8,9 @@ its environment. constant-ph-utils 0.5 judges each site against a
 that would bring it back in line.
 
 This page explains the theory. It grows with 0.5: it now covers the
-potentials and the reference site (`constant_ph_utils.barrier.ReferenceSite`).
-Reweighting to other barriers, the allowance of each site and the prediction
-will follow. The sources are in the [references](README.md#references).
+potentials, the reference site (`constant_ph_utils.barrier.ReferenceSite`)
+and reweighting to other barriers (`constant_ph_utils.barrier.reweight`). The
+allowance of each site and the prediction will follow. The sources are in the [references](README.md#references).
 
 ## Symbols and abbreviations
 
@@ -30,6 +30,10 @@ will follow. The sources are in the [references](README.md#references).
 | pKa | The pH at which a site is half protonated; the reference pKa of a coordinate is that of the residue alone in water |
 | R, T, kT | The molar gas constant, the reference temperature (K, kelvin) and their product, 2.494 kJ/mol at 300 K |
 | *h* | The spacing of the λ grid on which the shares are computed |
+| B<sub>0</sub> | The barrier a replica was simulated with |
+| *N*, *w* | The number of frames of a replica, and the weight of one frame when it is reweighted |
+| ΔU | The change of a frame's double wells and pH terms from B<sub>0</sub> to another barrier |
+| Kish share | (Σ*w*)<sup>2</sup> / (*N* Σ*w*<sup>2</sup>): the fraction of frames that effectively remain after reweighting |
 | kJ/mol | Kilojoules per mole |
 | GROMACS | The molecular-dynamics program that runs the constant-pH simulations; 2021-beta1 is the version of its constant-pH code that constant-ph-utils follows |
 | DLMF | The NIST Digital Library of Mathematical Functions (NIST: the US National Institute of Standards and Technology) |
@@ -213,6 +217,55 @@ plane for a histidine, within 10<sup>−4</sup> (see
   and 0.8) are choices, not results. A population of 0 or 1 would need an
   infinite tilt, so populations are kept between 10<sup>−4</sup> and
   1 − 10<sup>−4</sup>.
+
+## Reweighting to other barriers
+
+A replica run at one barrier, B<sub>0</sub>, also tells what the site would do
+at another barrier B, without a new simulation. Each frame gets a weight
+
+  *w* = exp(−ΔU/kT),
+
+where ΔU is how much the site's double wells and pH terms change, at that
+frame's λ, from B<sub>0</sub> to B (Zwanzig, 1954, reference 28). A frame in
+the middle, at fractional charge, sits near the top of the barrier, so a
+higher barrier lowers its weight; a frame in a well keeps nearly all of it.
+The reweighted unassigned share is the weight of the unassigned frames over
+the total weight, and each population is the weight of its state over the
+weight of all assigned frames.
+
+The weights are exact in equilibrium, because nothing else in the simulation
+depends on the barrier. Both terms are needed: the pH term moves its step
+with the barrier (see above), and weights from the double well alone get the
+populations wrong.
+
+Far from B<sub>0</sub> a few frames carry most of the weight, and the others
+count for little. The **Kish share** (Kish, 1965 and 1992, references 29 and
+30) measures this: it is 1 when every frame weighs the same, at
+B<sub>0</sub>, and falls as the weights spread. A Kish share of 0.8 means the
+replica counts like 80 % of its frames.
+
+![Reweighting to other barriers](figures/barrier-reweighting.png)
+
+*Frames drawn from three reference sites at 7.5 kJ/mol (100 000 each),
+reweighted to barriers from 5 to 20 kJ/mol. (a) The reweighted unassigned
+share (points) follows the exact one (lines). (b) The Kish share falls away
+from 7.5. It falls faster below 7.5, where the few frames in the middle must
+carry the new, larger share, than above it.*
+
+The tests draw such frames at random and reweight them to 10, 15 and
+20 kJ/mol: the shares and populations agree with the reference site at those
+barriers within four standard errors. Without the pH term they do not.
+
+**Limits.**
+
+- **One site at a time.** The weights change one site's barrier and keep
+  everything else. Two neighbouring sites that change state together may need
+  to be raised together, which this does not predict.
+- **What the frames saw.** Reweighting cannot show states the replica never
+  visited. A site trapped in one state predicts nothing about the other.
+- **No kinetics.** A higher barrier slows the changes of state: their rate falls roughly as
+  exp(−(B − B<sub>0</sub>)/kT). The weights give the shares at equilibrium, not
+  how long a replica needs to reach it.
 
 The figures on this page are computed with constant-ph-utils by
 `figures/barrier_figures.py`.

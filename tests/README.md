@@ -357,8 +357,8 @@ that prints their results. This module:
 | [`test_findings_histidine_stats.py`](test_findings_histidine_stats.py) | 5 | **Regression tests** for the histidine and statistics bugs F17–F19 and F25, all fixed. |
 | [`test_findings_cli_plots.py`](test_findings_cli_plots.py) | 15 | **Regression tests** for the command-line and plot bugs F01, F28–F31, F34–F38, C03 and C04, all fixed. |
 | [`test_audit_potentials.py`](test_audit_potentials.py) | 15 | **The λ potentials of GROMACS** (`constant_ph_utils.potentials`) against the GROMACS C++ code itself: see below. |
-| [`test_audit_barrier.py`](test_audit_barrier.py) | 43 | **The λ double-well barrier estimate** (`cph-barrier`), at function level: see below. |
-| [`test_docs_terms.py`](test_docs_terms.py) | 85 | **The documents**: every Markdown document explains its abbreviations at their first use and writes out Latin abbreviations: see below. |
+| [`test_audit_barrier.py`](test_audit_barrier.py) | 60 | **The λ double-well barrier estimate** (`cph-barrier`), at function level: see below. |
+| [`test_docs_terms.py`](test_docs_terms.py) | 89 | **The documents**: every Markdown document explains its abbreviations at their first use and writes out Latin abbreviations: see below. |
 
 **`test_harness.py`** checks that:
 - the reference implementation reproduces the synthetic truth exactly
@@ -506,6 +506,23 @@ the residue alone in water, its populations set by a tilt of each λ), that:
   falls with the barrier and with the distance of the pKa from the pH;
 - stricter cutoffs leave more unassigned; populations of any scale are
   normalised and clipped to [1e-4, 1 − 1e-4]; and every error.
+
+and, through `constant_ph_utils.barrier.reweight` (a replica reweighted to
+other barriers), that:
+- 200 000 frames drawn at random (fixed seeds) from the exact density of the
+  reference site at 7.5 kJ/mol, reweighted to 10, 15 and 20, give its
+  unassigned share and populations at those barriers within four standard
+  errors (from the Kish effective frames), for a Glu at pH 4.5 and 6, a Lys
+  and a histidine; the Kish share is 1 at 7.5 and falls above it;
+- the negative control: weights from the double well alone, without the pH
+  term, put the populations at 15 kJ/mol more than six standard errors off,
+  for a Glu at pH 6 and a histidine at pH 8 (400 000 frames);
+- at the simulated barrier the shares are plain counts; a state no frame has
+  gets population 0, and a replica with no assigned frame NaN;
+- `site_clean_states` keeps a histidine's tautomers apart (state k − 1 when
+  λ_k alone is above 0.8) and, on every site of MD1–MD3, agrees with
+  `site_frame_counts` and `site_states`; `reweight_site` equals `reweight` on
+  the replica's λ and states; and every error.
 
 **`test_audit_potentials.py`** checks, against the GROMACS code compiled by
 `gromacs_harness.py`, that:

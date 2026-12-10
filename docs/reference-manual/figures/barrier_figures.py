@@ -1,6 +1,7 @@
 """
 The figures of docs/reference-manual/barrier-estimation.md, computed with
-constant_ph_utils itself (potentials and barrier.ReferenceSite).
+constant_ph_utils itself (potentials, barrier.ReferenceSite and
+barrier.reweight).
 
 Regenerate them from the repository root:
 
@@ -22,7 +23,7 @@ from matplotlib.tri import Triangulation  # noqa: E402
 
 HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE.parents[2] / "src"))
-from constant_ph_utils.barrier import ReferenceSite  # noqa: E402
+from constant_ph_utils.barrier import ReferenceSite, reweight  # noqa: E402
 from constant_ph_utils.potentials import (MOLAR_GAS_CONSTANT, double_well,  # noqa: E402
                                           double_well_parameters, ph_term)
 
@@ -231,9 +232,76 @@ def numerics_figure():
     save(fig, "barrier-grid-error.png")
 
 
+# ---------------------------------------------------------------- figure 6 ---
+def draw(site, tilts, frames, rng):
+    """
+    Frames from the exact density of a reference site (as the tests draw
+    them): a grid point by its probability, then a jitter within its cell; a
+    histidine on its plane Σλ = 1.
+    """
+    h = site.lambdas[1] - site.lambdas[0]
+    factors = site._factors(np.asarray(tilts, dtype=float))
+    if site.n_coordinates == 1:
+        p = factors[0] / factors[0].sum()
+        return (site.lambdas[rng.choice(p.size, frames, p=p)] + rng.uniform(-h / 2, h / 2, frames))[:, None]
+    n = site.lambdas.size
+    third = site._index_of_one - np.add.outer(np.arange(n), np.arange(n))
+    inside = (third >= 0) & (third < n)
+    p = np.where(inside, np.outer(factors[0], factors[1]) * factors[2][np.clip(third, 0, n - 1)], 0.0).ravel()
+    i, j = np.unravel_index(rng.choice(p.size, frames, p=p / p.sum()), (n, n))
+    l1 = site.lambdas[i] + rng.uniform(-h / 2, h / 2, frames)
+    l2 = site.lambdas[j] + rng.uniform(-h / 2, h / 2, frames)
+    return np.column_stack([l1, l2, 1 - l1 - l2])
+
+
+def clean_states(lam):
+    """The clean states of λ (frames, n), by the rule of barrier.site_clean_states."""
+    states = np.full(len(lam), -1, dtype=np.int8)
+    if lam.shape[1] == 1:
+        states[lam[:, 0] < 0.2], states[lam[:, 0] > 0.8] = 0, 1
+        return states
+    on = lam > 0.8
+    alone = on.sum(axis=1) == 1
+    states[alone] = np.argmax(on[alone], axis=1)
+    return states
+
+
+def reweighting_figure():
+    rng = np.random.default_rng(5)
+    exact_barriers = np.linspace(5, 20, 61)
+    barriers = np.arange(5.0, 20.01, 1.25)
+    cases = (("Glu at 50 %, pH 4.5", [GLU], 4.5, [0.5, 0.5], 0.0005, RAMP[0]),
+             ("Glu at 50 %, pH 6", [GLU], 6.0, [0.5, 0.5], 0.0005, RAMP[2]),
+             ("His at equal thirds, pH 6", HIS, 6.0, [1 / 3] * 3, 0.002, ORANGE))
+    fig, (left, right) = plt.subplots(1, 2, figsize=(9, 3.4))
+    for name, pka, ph, populations, spacing, colour in cases:
+        tilts = ReferenceSite(pka, ph, T).fit_tilts(populations)
+        exact = [100 * ReferenceSite(pka, ph, T, barrier=b).probabilities(tilts)[1] for b in exact_barriers]
+        lam = draw(ReferenceSite(pka, ph, T, grid_spacing=spacing), tilts, 100_000, rng)
+        curve = reweight(lam, clean_states(lam), 7.5, barriers, pka, ph, T)
+        shown = curve.unassigned_share > 0
+        left.semilogy(exact_barriers, exact, color=colour, label=name)
+        left.semilogy(barriers[shown], 100 * curve.unassigned_share[shown], ls="none", marker="o", ms=5,
+                      mfc=colour, mec="white", mew=1.0)
+        right.plot(barriers, 100 * curve.kish_share, color=colour, marker="o", ms=4, mec="white", mew=0.8)
+        right.text(20.3, 100 * curve.kish_share[-1], name, va="center", color=TEXT, fontsize=8.5)
+    for ax in (left, right):
+        ax.axvline(7.5, color=SECONDARY, lw=0.8, ls=":")
+    left.legend(loc="lower left", fontsize=8.5, handlelength=1.6)
+    left.text(7.7, 20, "simulated: 7.5", color=SECONDARY, fontsize=8)
+    left.set(xlim=(5, 20), ylim=(1e-4, 60), xlabel="barrier B (kJ/mol)", ylabel="unassigned (%)",
+             title="a  Reweighted (points) against exact (lines)")
+    right.text(7.7, 52, "simulated: 7.5", color=SECONDARY, fontsize=8)
+    right.set(xlim=(5, 20), ylim=(50, 101), xlabel="barrier B (kJ/mol)", ylabel="Kish share (%)",
+              title="b  The frames that effectively remain")
+    fig.tight_layout()
+    save(fig, "barrier-reweighting.png")
+
+
 if __name__ == "__main__":
     potentials_figure()
     reference_site_figure()
     reference_share_figure()
     histidine_figure()
     numerics_figure()
+    reweighting_figure()

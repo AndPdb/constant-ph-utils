@@ -13,5 +13,6 @@ GROMACS that depend on the barrier, the reference site (the same residue alone
 in water, with its populations set by a straight-line tilt), why its share of
 unassigned frames depends on how far the pKa (the pH at which the site is half
 protonated) is from the pH, why a histidine feels twice the barrier, how the
-shares are computed, and what the reference site assumes. The page grows with
-each part of the barrier estimate of 0.5.
+shares are computed, what the reference site assumes, and how a replica is
+reweighted to other barriers, with its limits. The page grows with each part
+of the barrier estimate of 0.5.

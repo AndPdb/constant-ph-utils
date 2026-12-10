@@ -54,3 +54,16 @@ histidine add up to 1). For a Glu at 50 % it is 13.8 % at pH 4.5 but 3.9 %
 at pH 6: how much time at fractional charge is normal depends on how far the
 pKa is from the pH. The barrier estimate of 0.5 judges each site against its
 reference site.
+
+## Reweighting a replica to other barriers
+
+`constant_ph_utils.barrier.reweight_site(site, xvg_data, barrier, barriers,
+reference_pka, ph, temperature)` tells what one replica of a site would show at
+other barriers, without new simulations. It reweights each frame by the change
+of the site's double wells and pH terms (Zwanzig 1954) and returns a
+`ReweightedCurve`: at each barrier, the unassigned share, the populations of
+the clean states and the Kish share, the fraction of frames that effectively
+remain. `site_clean_states(site, xvg_data)` gives the clean state of each
+frame: for a histidine it keeps the two neutral tautomers apart, which the
+reference site needs. The tests reweight frames drawn from the reference site
+at 7.5 kJ/mol to 10, 15 and 20 kJ/mol and recover its exact shares there.
