@@ -9,6 +9,7 @@ protonated.
 | Page | Contents |
 |---|---|
 | [Protonation states](protonation-states.md) | How each frame is classified, for single-site residues and histidines; which histidine tautomer is which; what the cutoffs count and how sensitive the fractions are to them; the protonated fraction of a replica and its running fraction; how a site is sampled inside one replica. |
+| [Barrier estimation](barrier-estimation.md) | How much time at fractional charge is normal for a site: the λ potentials that depend on the barrier; the reference site, the same residue alone in water; why its share depends on how far the pKa is from the pH; histidines; how the shares are computed; what the reference site assumes. The page grows with 0.5. |
 | [Statistics over replicas](statistics.md) | How to compute the uncertainty of a constant-pH run, in short; mean, standard error, degrees of freedom and 95 % confidence interval over replicas; why replicas and not frames; how many replicas; chains of a homomer; the chain-difference test; the sampling checks; the convergence curves; discarding the start of each replica; the errors that replicas cannot show; from a fraction to a pKa; what the tool does not offer. |
 
 ## References

@@ -1,0 +1,218 @@
+# Barrier estimation
+
+Every titratable site of a constant-pH run spends part of its time at
+fractional charge, between its protonated and deprotonated states. Some of
+that is normal. Too much means the site's double-well barrier is too low for
+its environment. constant-ph-utils 0.5 judges each site against a
+**reference site**, the same residue alone in water, and predicts the barrier
+that would bring it back in line.
+
+This page explains the theory. It grows with 0.5: it now covers the
+potentials and the reference site (`constant_ph_utils.barrier.ReferenceSite`).
+Reweighting to other barriers, the allowance of each site and the prediction
+will follow. The sources are in the [references](README.md#references).
+
+## Symbols and abbreviations
+
+| Symbol or abbreviation | Meaning |
+|---|---|
+| λ | The λ coordinate of λ-dynamics: 0 is the protonated state and 1 the deprotonated state of a single-λ site; a histidine has one λ per state |
+| λ<sub>1</sub>, λ<sub>2</sub>, λ<sub>3</sub> | The three λ of a histidine, one per state |
+| site, single-λ site | One titratable residue in one chain; a single-λ site (Asp, Glu, Lys, Arg) has one λ |
+| clean state | The state of a frame when it is assigned: protonated (λ < 0.2) or deprotonated (λ > 0.8) for a single-λ site, state *k* on (λ<sub>*k*</sub> > 0.8) for a histidine |
+| unassigned share | The share of frames with no clean state: the time the site spends at fractional charge |
+| population | The share of one clean state among the assigned frames |
+| B | The barrier of the double well, set per site in the mdp file (the run parameters of GROMACS) |
+| V<sub>dw</sub>, V<sub>pH</sub> | The double-well potential and the pH term of a λ coordinate |
+| E<sub>*k*</sub> | The energy of coordinate *k* of the reference site: V<sub>dw</sub> + V<sub>pH</sub> + its tilt |
+| *t*, *t*<sub>*k*</sub> | The tilt of a λ coordinate: an energy *t* λ that rises in a straight line with λ |
+| *a* | A width parameter of the double well, fitted by GROMACS for each barrier; the pH term steps at 2*a* or 1 − 2*a* |
+| pKa | The pH at which a site is half protonated; the reference pKa of a coordinate is that of the residue alone in water |
+| R, T, kT | The molar gas constant, the reference temperature (K, kelvin) and their product, 2.494 kJ/mol at 300 K |
+| *h* | The spacing of the λ grid on which the shares are computed |
+| kJ/mol | Kilojoules per mole |
+| GROMACS | The molecular-dynamics program that runs the constant-pH simulations; 2021-beta1 is the version of its constant-pH code that constant-ph-utils follows |
+| DLMF | The NIST Digital Library of Mathematical Functions (NIST: the US National Institute of Standards and Technology) |
+
+## The question
+
+A site at fractional charge is neither protonated nor deprotonated, so it
+does not count towards either state (see
+[Protonation states](protonation-states.md)). Every site passes through such
+frames when it changes state, and a site changes state often when its two
+states are close in free energy. How much time in between is normal depends
+on three things:
+
+- **the barrier**: a lower barrier is crossed more often, and the site
+  spends more time on it;
+- **the populations**: a site at 50/50 crosses more often than one at 99/1;
+- **the distance between the pKa and the pH**, explained below.
+
+So no single threshold can judge every site. A Glu at 50 % may spend 14 % of
+its time in between at one pH and 4 % at another, with nothing wrong in
+either case. The reference site gives each site its own yardstick.
+
+## The two potentials that depend on the barrier
+
+Each λ coordinate of a site feels the force field, a correction potential
+fitted on the residue in water, and two potentials of its own, computed by
+GROMACS 2021-beta1 (`constant_ph.cpp`) and by
+`constant_ph_utils.potentials` (Aho et al., 2022, reference 1):
+
+- the **double well** V<sub>dw</sub>(λ): two wells, at λ = 0 and 1, with the
+  barrier B between them, and walls that keep λ near [0, 1];
+- the **pH term** V<sub>pH</sub>(λ): a smooth step of height
+  R T ln(10) (pKa − pH). It is 0 in the protonated well and adds that height
+  in the deprotonated one, so it sets how much the pH favours one state.
+
+Both depend on the barrier: the double well directly, and the pH term
+through the position of its step, 2*a* inside the well the pH favours, with
+*a* a width of the wells that GROMACS fits to the barrier. The correction
+potential, the force field and the charge buffer do not depend on the
+barrier.
+
+![The double well and the pH term](figures/barrier-potentials.png)
+
+*(a) The double well at 5, 7.5 and 10 kJ/mol: its wells sit at λ = 0 and 1,
+and the barrier between them sets how high λ must climb. (b) A Glu (reference
+pKa 4.25) at pH 6: the pH term (orange) steps down by 10 kJ/mol at
+λ = 0.913, just inside the deprotonated well, and the sum (blue) makes the
+deprotonated state 10 kJ/mol more stable. The grey band is the unassigned
+region, between the cutoffs 0.2 and 0.8.*
+
+constant-ph-utils computes both potentials as GROMACS does, in single
+precision, and its tests compare them with the GROMACS code itself, compiled
+from its source: they agree within 2 × 10<sup>−5</sup> kJ/mol.
+
+## The reference site
+
+The reference site is the same residue alone in water, at a reference
+barrier of 7.5 kJ/mol, the default barrier of GROMACS and the one of
+Buslaev et al. (2022, reference 2). In water the correction potential cancels
+the force field of the residue, so each λ coordinate *k* feels only
+
+  E<sub>*k*</sub>(λ) = V<sub>dw</sub>(λ) + V<sub>pH</sub>(λ) + *t*<sub>*k*</sub> λ.
+
+The last term is the **tilt**: an energy that rises in a straight line with
+λ. It stands for the protein. GROMACS changes a site's charges in a straight
+line with λ, so the electrostatic energy of the site in a fixed environment
+also changes in a straight line with λ: a tilt (reference 1). The tilt is fitted so that
+the reference site has the same populations as the site in the protein.
+
+![The reference site of a Glu at pH 6](figures/barrier-reference-site.png)
+
+*(a) A Glu at pH 6 is 97 % deprotonated in water (dashed). A tilt of
+9.68 λ kJ/mol (orange) brings it to 50/50 (blue). (b) The probability of
+each λ for a Glu at 50 %, at pH 4.5 (orange) and pH 6 (blue), on a
+logarithmic scale: the unassigned share is the area in the grey band.*
+
+The probability of a value of λ is the Boltzmann factor
+exp(−E/kT). Its integral over each region gives the share of protonated,
+deprotonated and unassigned frames. The **reference unassigned share** is
+what a site with those populations would show if its environment acted on it
+as a fixed environment does. A site that shows much more is in an environment
+that responds to its charge, for example by moving a nearby side chain or
+water, and that response lowers its effective barrier. Raising the barrier is
+the only setting GROMACS offers to compensate for it.
+
+## Why the reference share depends on pKa − pH
+
+The pH term is a **step**, but the tilt that compensates it is a **line**.
+For the Glu at pH 6 the step lowers the deprotonated well by 10 kJ/mol. To
+bring the two wells level, the tilt must raise λ = 1 by about as much, and
+being a line it also raises the barrier top, at λ = 0.5, by half of it. The
+barrier seen from the wells grows from 7.5 to about 12.5 kJ/mol (figure
+above, panel a), and the site spends less time in between.
+
+The farther the pKa from the pH, the bigger the step and the tilt, and the
+smaller the reference unassigned share:
+
+![The reference unassigned share](figures/barrier-reference-share.png)
+
+*(a) A site at 50 %: the reference unassigned share against the distance
+between the pH and the reference pKa, at three barriers. At pKa = pH the
+pH term vanishes and only the double well is left: 30 %, 17 % and 8 % at 5,
+7.5 and 10 kJ/mol. (b) A Glu at 7.5 kJ/mol against its protonated population,
+at pH 4.5 and pH 6: the share is largest near 50 %, and much smaller at pH 6.*
+
+A Glu at 50 % has a reference unassigned share of 13.8 % at pH 4.5 and 3.9 %
+at pH 6. On a run at pH 6, most acids sit far from their reference pKa, so
+their reference shares are small.
+
+## Histidines
+
+A histidine has three λ, one per state (state 1 doubly protonated, states 2
+and 3 the two neutral tautomers), and GROMACS holds their sum at 1. Each λ
+has its own double well and pH term, with the barrier of the site and the
+reference pKa of its state. State *k* is on when λ<sub>*k*</sub> > 0.8, as
+for the [protonated fraction](protonation-states.md); a frame with no state on
+is unassigned.
+
+The points where the three λ add up to 1 form a triangle, with one state at
+each corner. Changing state moves along an edge: from state 1 to state 2, λ<sub>1</sub>
+goes from 1 to 0 while λ<sub>2</sub> goes from 0 to 1. Both cross their
+double well at once, so the histidine climbs **twice** the barrier, 15 kJ/mol
+at 7.5, and spends much less time in between: its reference unassigned share
+is about 2 % at pH 6, against 17 % for a single λ at 50 %.
+
+![A histidine on the plane where its three λ add up to 1](figures/barrier-histidine.png)
+
+*(a) The probability of a histidine at pH 6 over the triangle, on a
+logarithmic scale: nearly all of it sits in the three corners (inside the
+dashed lines, λ<sub>*k*</sub> > 0.8), and what is left lies along the edges,
+where the site changes state. (b) The energy along the change from state 1 to
+state 2 (blue) against that of a single λ (orange), at a barrier of
+7.5 kJ/mol.*
+
+Each λ of a histidine gets a tilt, but only two are needed. Adding the same
+amount to all three tilts adds a constant to the energy, since the three λ
+add up to 1, and changes no probability. The tilt of state 1 is therefore 0,
+and the tilts of states 2 and 3 are fitted to the two ratios of populations.
+
+## How the shares are computed
+
+The shares are integrals of exp(−E/kT) over λ, taken on a grid of λ from
+−0.3 to 1.3 with a spacing *h* of 0.0005:
+
+- **The trapezoid rule** (DLMF, eqs 3.5.2–3.5.3, reference 26) replaces the
+  curve between two grid points by a straight line. A grid point on a cutoff
+  counts half in each region. Its error falls as *h*<sup>2</sup>; without the
+  half weight at the cutoffs, it would fall only as *h*:
+
+  ![Error against the grid spacing](figures/barrier-grid-error.png)
+
+  *The protonated share of a Glu at pH 6, against a grid ten times finer
+  than the default. At the default spacing the error is about 10<sup>−7</sup>
+  (relative).*
+
+- **The plane of a histidine** is summed as a convolution of its three
+  one-coordinate factors, read where their λ add up to 1. All its terms are
+  positive, so the sum is accurate whatever the tilts.
+- **The tilt** of a single-λ site is found by Brent's method (reference 27),
+  which keeps the answer inside an interval that it narrows at each step. The
+  two tilts of a histidine are found by least squares (SciPy, reference 3).
+  Both are checked: the fitted tilts give back the populations within
+  10<sup>−8</sup>.
+
+The tests compare the shares with two independent calculations: adaptive
+quadrature for a single λ, within 10<sup>−5</sup>, and a plain sum over the
+plane for a histidine, within 10<sup>−4</sup> (see
+[tests/README.md](../../tests/README.md)).
+
+## What the reference site assumes
+
+- **Water.** The reference site has no protein around it, only the tilt. An
+  environment that responds to the site's charge is exactly what it is meant
+  to reveal, not to model.
+- **Equilibrium.** The shares are those of a site that has sampled its two
+  states long enough. A site trapped in one state shows few unassigned frames
+  for a reason that has nothing to do with its barrier.
+- **One site at a time.** Neighbouring sites that change state together are
+  not modelled.
+- **Conventions.** The reference barrier (7.5 kJ/mol) and the cutoffs (0.2
+  and 0.8) are choices, not results. A population of 0 or 1 would need an
+  infinite tilt, so populations are kept between 10<sup>−4</sup> and
+  1 − 10<sup>−4</sup>.
+
+The figures on this page are computed with constant-ph-utils by
+`figures/barrier_figures.py`.

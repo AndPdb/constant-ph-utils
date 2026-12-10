@@ -22,6 +22,7 @@ None yet.
 0.5.0 has not been released yet.
 
 - [Changes to the Python API](0.5/major/api.md)
+- [Miscellaneous](0.5/major/miscellaneous.md)
 
 ## constant-ph-utils 0.4 series
 

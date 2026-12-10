@@ -42,6 +42,8 @@ The tilt of a single-λ site is found by Brent's method (Brent 1973; SciPy's
 ``brentq``), the two tilts of a histidine by least squares (SciPy's
 ``least_squares``).
 
+The theory, with figures: docs/reference-manual/barrier-estimation.md.
+
 Copyright (C) 2026  Andrea Pasquadibisceglie
 Licensed under GPL-3.0-or-later; see LICENSE for the full text.
 """
