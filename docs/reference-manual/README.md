@@ -208,9 +208,11 @@ SciPy, reference 3):
 
 The frames of a replica are reweighted from the barrier they were simulated
 with to other barriers by free-energy perturbation (`barrier.reweight`), and
-the fraction of frames that effectively remain is Kish's effective sample
-size over the number of frames, (Σw)² / (N Σw²) for weights w of N frames,
-the inverse of his design effect of unequal weights:
+the fraction of frames that effectively remain, kish_neff, is Kish's
+effective sample size over the number of frames, (Σw)² / (N Σw²) for weights
+w of N frames, the inverse of his design effect of unequal weights. The same
+formula is the usual effective sample size of importance sampling (Kong, Liu
+and Wong); Elvira, Martino and Robert explain it and its limits:
 
 28. R. W. Zwanzig,
     "High-temperature equation of state by a perturbation method. I.
@@ -222,6 +224,14 @@ the inverse of his design effect of unequal weights:
 30. L. Kish,
     "Weighting for unequal P<sub>i</sub>",
     *J. Off. Stat.* **8**, 183–200 (1992).
+31. A. Kong, J. S. Liu and W. H. Wong,
+    "Sequential imputations and Bayesian missing data problems",
+    *J. Am. Stat. Assoc.* **89**, 278–288 (1994),
+    [doi:10.1080/01621459.1994.10476469](https://doi.org/10.1080/01621459.1994.10476469).
+32. V. Elvira, L. Martino and C. P. Robert,
+    "Rethinking the effective sample size",
+    *Int. Stat. Rev.* **90**, 525–550 (2022),
+    [doi:10.1111/insr.12500](https://doi.org/10.1111/insr.12500).
 
 The barrier estimate calibrates K, how much more time at fractional charge
 than its reference site an ordinary site of the run may show, as a robust
@@ -230,11 +240,11 @@ deviation (MAD) of their logarithms, the MAD scaled by 1.4826 to estimate a
 standard deviation. Its 5-95 % range comes from bootstrap resamples of the
 sites:
 
-31. P. J. Rousseeuw and C. Croux,
+33. P. J. Rousseeuw and C. Croux,
     "Alternatives to the median absolute deviation",
     *J. Am. Stat. Assoc.* **88**, 1273–1283 (1993),
     [doi:10.1080/01621459.1993.10476408](https://doi.org/10.1080/01621459.1993.10476408).
-32. B. Efron,
+34. B. Efron,
     "Bootstrap methods: another look at the jackknife",
     *Ann. Stat.* **7**, 1–26 (1979),
     [doi:10.1214/aos/1176344552](https://doi.org/10.1214/aos/1176344552).

@@ -386,7 +386,7 @@ def test_reweighting_gives_the_reference_site_at_other_barriers(pka, ph, populat
     """
     200 000 frames of the reference site at 7.5 kJ/mol, reweighted to 10, 15
     and 20, give its unassigned share and populations at those barriers (same
-    tilts) within four standard errors, with the Kish effective frames.
+    tilts) within four standard errors, with Kish's effective frames (kish_neff × frames).
     """
     tilts = ReferenceSite(pka, ph, 300.0).fit_tilts(populations)
     lam = _draw(ReferenceSite(pka, ph, 300.0, grid_spacing=spacing), tilts, 200_000, seed=11)
@@ -396,12 +396,12 @@ def test_reweighting_gives_the_reference_site_at_other_barriers(pka, ph, populat
     for j, barrier in enumerate(barriers):
         p, unassigned = ReferenceSite(pka, ph, 300.0, barrier=barrier).probabilities(tilts)
         p = p / p.sum()
-        n_eff = curve.kish_share[j] * curve.frames
+        n_eff = curve.kish_neff[j] * curve.frames
         assert abs(curve.unassigned_share[j] - unassigned) < 4 * np.sqrt(unassigned * (1 - unassigned) / n_eff) + 1e-6
         se = np.sqrt(p * (1 - p) / (n_eff * (1 - unassigned)))
         assert np.all(np.abs(curve.populations[j] - p) < 4 * se), (barrier, curve.populations[j], p)
-    assert curve.kish_share[0] == pytest.approx(1.0, abs=1e-12)
-    assert np.all(np.diff(curve.kish_share) < 0)
+    assert curve.kish_neff[0] == pytest.approx(1.0, abs=1e-12)
+    assert np.all(np.diff(curve.kish_neff) < 0)
 
 
 @pytest.mark.parametrize("pka, ph, populations, spacing, frames", [
@@ -420,7 +420,7 @@ def test_reweighting_needs_the_ph_term(pka, ph, populations, spacing, frames):
     p, unassigned = ReferenceSite(pka, ph, 300.0, barrier=15.0).probabilities(tilts)
     p = p / p.sum()
     curve = reweight(lam, states, 7.5, [15.0], pka, ph, 300.0)
-    se = np.sqrt(p * (1 - p) / (curve.kish_share[0] * frames * (1 - unassigned)))
+    se = np.sqrt(p * (1 - p) / (curve.kish_neff[0] * frames * (1 - unassigned)))
     assert np.all(np.abs(curve.populations[0] - p) < 4 * se)
     log_w = -sum(double_well(lam[:, k], 15.0) - double_well(lam[:, k], 7.5)
                  for k in range(len(pka))) / (MOLAR_GAS_CONSTANT * 300.0)
@@ -432,7 +432,7 @@ def test_reweighting_needs_the_ph_term(pka, ph, populations, spacing, frames):
 
 def test_reweighting_at_the_simulated_barrier_counts_frames():
     """
-    At B0 every weight is 1: the shares are plain counts and the Kish share is 1.
+    At B0 every weight is 1: the shares are plain counts and kish_neff is 1.
     A state that no frame has gives population 0; a replica with no assigned
     frame gives NaN populations.
     """
@@ -440,7 +440,7 @@ def test_reweighting_at_the_simulated_barrier_counts_frames():
     curve = reweight(lam, _states(lam), 7.5, [7.5, 12.0], (4.25,), 6.0, 300.0)
     assert curve.unassigned_share[0] == pytest.approx(2 / 5, abs=1e-15)
     np.testing.assert_allclose(curve.populations[0], [1 / 3, 2 / 3], atol=1e-15)
-    assert curve.kish_share[0] == pytest.approx(1.0, abs=1e-15) and curve.kish_share[1] < 1
+    assert curve.kish_neff[0] == pytest.approx(1.0, abs=1e-15) and curve.kish_neff[1] < 1
     his = np.array([[0.9, 0.05, 0.05], [0.5, 0.5, 0.0], [0.05, 0.9, 0.05]])
     curve = reweight(his, _states(his), 7.5, [7.5], HIS_PKA, 6.0, 300.0)
     np.testing.assert_allclose(curve.populations[0], [0.5, 0.5, 0.0], atol=1e-15)
@@ -502,7 +502,7 @@ def test_reweight_site_reads_the_replica(bundled_replicas):
         a = reweight_site(site, replicas[1], 7.5, [7.5, 9.0], pka, 6.0, 300.0)
         b = reweight(site_lambdas(site, replicas[1]), site_clean_states(site, replicas[1]),
                      7.5, [7.5, 9.0], pka, 6.0, 300.0)
-        for name in ("unassigned_share", "populations", "kish_share"):
+        for name in ("unassigned_share", "populations", "kish_neff"):
             np.testing.assert_array_equal(getattr(a, name), getattr(b, name))
 
 
@@ -674,7 +674,7 @@ def test_prediction_down_after_a_pass():
 
 def test_data_reach_and_replicas_without_clean_frames():
     """
-    B_N is the lowest replica's reach (Kish share >= 0.10 from 7.5 up); a
+    B_N is the lowest replica's reach (kish_neff >= 0.10 from 7.5 up); a
     replica without any clean frame reaches only 7.5; a prediction above the
     reach, or none on the grid, is flagged.
     """

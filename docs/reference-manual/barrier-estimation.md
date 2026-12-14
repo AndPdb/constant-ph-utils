@@ -34,14 +34,15 @@ verdict and predicted barrier of each site (`check_site`, `calibrate_k`,
 | B<sub>0</sub> | The barrier a replica was simulated with |
 | *N*, *w* | The number of frames of a replica, and the weight of one frame when it is reweighted |
 | ΔU | The change of a frame's double wells and pH terms from B<sub>0</sub> to another barrier |
-| Kish share | (Σ*w*)<sup>2</sup> / (*N* Σ*w*<sup>2</sup>): the fraction of frames that effectively remain after reweighting |
+| kish_neff | Kish's effective sample size divided by the number of frames, (Σ*w*)<sup>2</sup> / (*N* Σ*w*<sup>2</sup>): the fraction of frames that effectively remain after reweighting |
+| CV | The coefficient of variation of the weights: their standard deviation over their mean |
 | *r*, *n* | A replica, and the number of replicas |
 | *f*<sub>*r*</sub>, A<sub>*r*</sub> | The unassigned share of replica *r*, and its allowance: the share it may show |
 | K | How much more time at fractional charge than its reference site an ordinary site may show |
 | excess, SE | The mean over replicas of *f*<sub>*r*</sub> − A<sub>*r*</sub>, and its standard error |
 | *t* | The one-sided 95 % point of Student's t with *n* − 1 degrees of freedom: 2.92 for three replicas |
 | MAD | The median absolute deviation: the median distance of values from their median |
-| B<sub>N</sub> | The data reach: the highest barrier at which every replica keeps a Kish share of at least 10 % |
+| B<sub>N</sub> | The data reach: the highest barrier at which every replica keeps a kish_neff of at least 10 % |
 | kJ/mol | Kilojoules per mole |
 | ns | Nanoseconds |
 | GROMACS | The molecular-dynamics program that runs the constant-pH simulations; 2021-beta1 is the version of its constant-pH code that constant-ph-utils follows |
@@ -248,16 +249,28 @@ with the barrier (see above), and weights from the double well alone get the
 populations wrong.
 
 Far from B<sub>0</sub> a few frames carry most of the weight, and the others
-count for little. The **Kish share** (Kish, 1965 and 1992, references 29 and
-30) measures this: it is 1 when every frame weighs the same, at
-B<sub>0</sub>, and falls as the weights spread. A Kish share of 0.8 means the
-replica counts like 80 % of its frames.
+count for little. **kish_neff** measures how many still count. It is Kish's
+effective sample size, (Σ*w*)<sup>2</sup> / Σ*w*<sup>2</sup> (Kish, 1965 and
+1992, references 29 and 30), divided by the number of frames *N*. The same
+formula is the usual effective sample size of reweighted samples (Kong, Liu
+and Wong, 1994, reference 31). It can also be written
+
+  kish_neff = 1 / (1 + CV<sup>2</sup>).
+
+With equal weights, at B<sub>0</sub>, CV = 0 and kish_neff = 1: every frame
+counts. As the weights spread, it falls. With CV = 3, kish_neff = 0.1: the
+replica counts like a tenth of its frames.
+
+kish_neff looks at the weights only, not at the share being estimated, so it
+is a rough guide and not an error bar (Elvira, Martino and Robert, 2022,
+reference 32). Here it only marks how far the frames reach (see the predicted
+barrier below).
 
 ![Reweighting to other barriers](figures/barrier-reweighting.png)
 
 *Frames drawn from three reference sites at 7.5 kJ/mol (100 000 each),
 reweighted to barriers from 5 to 20 kJ/mol. (a) The reweighted unassigned
-share (points) follows the exact one (lines). (b) The Kish share falls away
+share (points) follows the exact one (lines). (b) kish_neff falls away
 from 7.5. It falls faster below 7.5, where the few frames in the middle must
 carry the new, larger share, than above it.*
 
@@ -317,7 +330,7 @@ between 2 % and 98 % protonated and below 50 % unassigned.
 
 For each healthy site, *r* is its mean unassigned share over its mean
 reference share. K is the point that 95 % of the healthy sites stay below,
-computed robustly (references 31 and 32):
+computed robustly (references 33 and 34):
 
 - on the logarithms of *r*, since ratios are skewed;
 - with the median and the MAD instead of the mean and standard deviation, so
@@ -364,7 +377,8 @@ and its standard error follow as above.
 - **Each replica** also gets its own prediction. Replicas that disagree widely
   are a reason to look at the site, not only at the mean.
 - **The data reach B<sub>N</sub>** is the highest barrier up to which every
-  replica keeps a Kish share of at least 10 %. A replica without any clean
+  replica keeps a kish_neff of at least 10 %. The 10 % is a convention, as
+  in constantph-barrier-setup, not a derived value. A replica without any clean
   frame reaches no further than the simulated barrier. A prediction above
   B<sub>N</sub> is flagged.
 

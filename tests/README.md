@@ -513,7 +513,7 @@ other barriers), that:
   reference site at 7.5 kJ/mol, reweighted to 10, 15 and 20, give its
   unassigned share and populations at those barriers within four standard
   errors (from the Kish effective frames), for a Glu at pH 4.5 and 6, a Lys
-  and a histidine; the Kish share is 1 at 7.5 and falls above it;
+  and a histidine; kish_neff is 1 at 7.5 and falls above it;
 - the negative control: weights from the double well alone, without the pH
   term, put the populations at 15 kJ/mol more than six standard errors off,
   for a Glu at pH 6 and a histidine at pH 8 (400 000 frames);

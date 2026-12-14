@@ -47,9 +47,14 @@ the barrier B0 also tell what the site would do at another barrier B: each
 frame is weighted by exp(−ΔU/kT), with ΔU the change of the site's double
 wells and pH terms from B0 to B at that frame's λ (Zwanzig 1954). Nothing else
 in the simulation depends on the barrier, so the weights are exact in
-equilibrium. Far from B0 a few frames carry most of the weight; the Kish share,
-(Σw)² / (N Σw²) for N frames (Kish 1965), is the fraction of frames that
-effectively remain.
+equilibrium. Far from B0 a few frames carry most of the weight. kish_neff
+measures how many still count: Kish's effective sample size (Σw)² / Σw²
+(Kish 1965; Kong, Liu & Wong 1994) divided by the N frames, that is
+(Σw)² / (N Σw²) = 1 / (1 + CV²) with CV the coefficient of variation of the
+weights. It is 1 when all weights are equal and 0.1 when the frames count
+like a tenth of them. It looks at the weights only, not at the quantity
+estimated, so it marks how far the data reach, not an error (Elvira, Martino
+& Robert 2022).
 
 The verdict (``check_site``) and the prediction (``predict_barrier``). Each
 replica r may show an unassigned share A_r = max(floor 0.05, K × its reference
@@ -85,7 +90,7 @@ __all__ = ["REFERENCE_BARRIER", "POPULATION_CLIP", "ReferenceSite", "site_lambda
            "FLOOR", "CLEAR_LEVEL", "MIN_REPLICAS", "MIN_REPLICA_NS", "allowance",
            "SiteExcess", "site_excess", "SiteCheck", "check_site",
            "HEALTHY_LIMITS", "is_healthy", "KCalibration", "KCalibrationError", "calibrate_k",
-           "KISH_SHARE_MIN", "allowance_curves", "BarrierPrediction", "predict_barrier"]
+           "KISH_NEFF_MIN", "allowance_curves", "BarrierPrediction", "predict_barrier"]
 
 #: The barrier (kJ/mol) of the reference site: the default barrier of GROMACS
 #: and the one of the constant-pH papers (Buslaev et al., JCTC 2022).
@@ -354,7 +359,8 @@ class ReweightedCurve:
         populations: the reweighted share of each clean state among the
             assigned frames, (m, number of states); NaN where no assigned frame
             keeps any weight.
-        kish_share: (Σw)² / (N Σw²), the fraction of frames that effectively
+        kish_neff: (Σw)² / (N Σw²), Kish's effective sample size as a
+            fraction of the frames: the fraction of frames that effectively
             remain, (m,): 1 at the simulated barrier.
         frames: N, the number of frames.
         barrier: the barrier the replica was simulated with (kJ/mol).
@@ -362,7 +368,7 @@ class ReweightedCurve:
     barriers: np.ndarray
     unassigned_share: np.ndarray
     populations: np.ndarray
-    kish_share: np.ndarray
+    kish_neff: np.ndarray
     frames: int
     barrier: float
 
@@ -647,8 +653,8 @@ def calibrate_k(ratios, *, quantile: float = 0.95, min_sites: int = 10,
 # The predicted barrier
 # ----------------------------------------------------------------------------
 #: The data reach B_N: the highest barrier up to which every replica keeps at
-#: least this Kish share. A project choice, as constantph-barrier-setup's.
-KISH_SHARE_MIN = 0.10
+#: least this kish_neff. A project choice, as constantph-barrier-setup's.
+KISH_NEFF_MIN = 0.10
 
 
 def allowance_curves(curves: Sequence[ReweightedCurve], reference: ReferenceSite, k: float,
@@ -707,7 +713,7 @@ class BarrierPrediction:
             excess + t SE (NaN where none).
         by_replica: the same search on each replica's own excess.
         reach: B_N, the highest barrier >= B0 up to which every replica keeps
-            a Kish share >= ``kish_share_min``; a replica without any clean
+            a kish_neff >= ``kish_neff_min``; a replica without any clean
             frame reaches only B0.
         reach_by_replica: each replica's own reach.
         beyond_reach: the prediction lies above the reach, or (after a FAIL)
@@ -727,7 +733,7 @@ class BarrierPrediction:
 
 
 def predict_barrier(curves: Sequence[ReweightedCurve], allowances, level: float = CLEAR_LEVEL,
-                    kish_share_min: float = KISH_SHARE_MIN) -> BarrierPrediction:
+                    kish_neff_min: float = KISH_NEFF_MIN) -> BarrierPrediction:
     """
     The predicted barrier of a site from its replicas' reweighted curves.
 
@@ -736,7 +742,7 @@ def predict_barrier(curves: Sequence[ReweightedCurve], allowances, level: float 
             from the same simulated barrier, which must be on the grid.
         allowances: (replicas, barriers), as from ``allowance_curves``.
         level: the one-sided level of the interval (t with n − 1 degrees of freedom).
-        kish_share_min: the Kish share that defines the reach.
+        kish_neff_min: the kish_neff that defines the reach.
 
     Raises:
         ValueError: if the curves disagree on the barriers or on B0, or B0 is
@@ -756,7 +762,7 @@ def predict_barrier(curves: Sequence[ReweightedCurve], allowances, level: float 
         raise ValueError(f"the simulated barrier {simulated} is not on the grid of barriers.")
     i0 = int(at[0])
     shares = np.array([c.unassigned_share for c in curves])
-    kish = np.array([c.kish_share for c in curves])
+    kish = np.array([c.kish_neff for c in curves])
     excess = site_excess(shares, allowances)
     t = t_quantile(level, len(curves) - 1)
     fails = bool(excess.excess[i0] > 0)
@@ -772,7 +778,7 @@ def predict_barrier(curves: Sequence[ReweightedCurve], allowances, level: float 
             reach_by_replica.append(float(simulated))
             continue
         i = i0
-        while i + 1 < barriers.size and share[i + 1] >= kish_share_min:
+        while i + 1 < barriers.size and share[i + 1] >= kish_neff_min:
             i += 1
         reach_by_replica.append(float(barriers[i]))
     reach = min(reach_by_replica)

@@ -62,8 +62,8 @@ reference_pka, ph, temperature)` tells what one replica of a site would show at
 other barriers, without new simulations. It reweights each frame by the change
 of the site's double wells and pH terms (Zwanzig 1954) and returns a
 `ReweightedCurve`: at each barrier, the unassigned share, the populations of
-the clean states and the Kish share, the fraction of frames that effectively
-remain. `site_clean_states(site, xvg_data)` gives the clean state of each
+the clean states and `kish_neff`, Kish's effective sample size as a fraction
+of the frames: the fraction of frames that effectively remain. `site_clean_states(site, xvg_data)` gives the clean state of each
 frame: for a histidine it keeps the two neutral tautomers apart, which the
 reference site needs. The tests reweight frames drawn from the reference site
 at 7.5 kJ/mol to 10, 15 and 20 kJ/mol and recover its exact shares there.

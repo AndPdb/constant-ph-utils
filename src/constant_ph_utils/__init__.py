@@ -63,7 +63,7 @@ from .stats import (avg_se, t_cdf, t_quantile, CHAIN_DIFF_MIN, FEW_SAMPLES, UNAS
                     sampled_frames)
 from .barrier import (REFERENCE_BARRIER, POPULATION_CLIP, ReferenceSite, ReweightedCurve,
                       reweight, reweight_site, site_clean_states, site_lambdas, FLOOR, CLEAR_LEVEL,
-                      MIN_REPLICAS, MIN_REPLICA_NS, KISH_SHARE_MIN, HEALTHY_LIMITS, allowance,
+                      MIN_REPLICAS, MIN_REPLICA_NS, KISH_NEFF_MIN, HEALTHY_LIMITS, allowance,
                       SiteExcess, site_excess, SiteCheck, check_site, is_healthy,
                       KCalibration, KCalibrationError, calibrate_k, allowance_curves,
                       BarrierPrediction, predict_barrier)
@@ -90,7 +90,7 @@ __all__ = [
     "residue_stats", "residue_convergence", "ConvergenceCurve", "convergence_curves",
     "REFERENCE_BARRIER", "POPULATION_CLIP", "ReferenceSite", "ReweightedCurve",
     "reweight", "reweight_site", "site_clean_states", "site_lambdas", "FLOOR", "CLEAR_LEVEL",
-    "MIN_REPLICAS", "MIN_REPLICA_NS", "KISH_SHARE_MIN", "HEALTHY_LIMITS", "allowance",
+    "MIN_REPLICAS", "MIN_REPLICA_NS", "KISH_NEFF_MIN", "HEALTHY_LIMITS", "allowance",
     "SiteExcess", "site_excess", "SiteCheck", "check_site", "is_healthy",
     "KCalibration", "KCalibrationError", "calibrate_k", "allowance_curves", "BarrierPrediction",
     "predict_barrier",

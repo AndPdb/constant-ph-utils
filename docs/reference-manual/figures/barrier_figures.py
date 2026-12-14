@@ -286,8 +286,8 @@ def reweighting_figure():
         left.semilogy(exact_barriers, exact, color=colour, label=name)
         left.semilogy(barriers[shown], 100 * curve.unassigned_share[shown], ls="none", marker="o", ms=5,
                       mfc=colour, mec="white", mew=1.0)
-        right.plot(barriers, 100 * curve.kish_share, color=colour, marker="o", ms=4, mec="white", mew=0.8)
-        right.text(20.3, 100 * curve.kish_share[-1], name, va="center", color=TEXT, fontsize=8.5)
+        right.plot(barriers, 100 * curve.kish_neff, color=colour, marker="o", ms=4, mec="white", mew=0.8)
+        right.text(20.3, 100 * curve.kish_neff[-1], name, va="center", color=TEXT, fontsize=8.5)
     for ax in (left, right):
         ax.axvline(7.5, color=SECONDARY, lw=0.8, ls=":")
     left.legend(loc="lower left", fontsize=8.5, handlelength=1.6)
@@ -295,7 +295,7 @@ def reweighting_figure():
     left.set(xlim=(5, 20), ylim=(1e-4, 60), xlabel="barrier B (kJ/mol)", ylabel="unassigned (%)",
              title="a  Reweighted (points) against exact (lines)")
     right.text(7.7, 52, "simulated: 7.5", color=SECONDARY, fontsize=8)
-    right.set(xlim=(5, 20), ylim=(50, 101), xlabel="barrier B (kJ/mol)", ylabel="Kish share (%)",
+    right.set(xlim=(5, 20), ylim=(50, 101), xlabel="barrier B (kJ/mol)", ylabel="kish_neff (% of frames)",
               title="b  The frames that effectively remain")
     fig.tight_layout()
     save(fig, "barrier-reweighting.png")
