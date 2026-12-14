@@ -64,7 +64,7 @@ from .stats import (avg_se, t_cdf, t_quantile, CHAIN_DIFF_MIN, FEW_SAMPLES, UNAS
 from .barrier import (REFERENCE_BARRIER, POPULATION_CLIP, ReferenceSite, ReweightedCurve,
                       reweight, reweight_site, site_clean_states, site_lambdas, FLOOR, CLEAR_LEVEL,
                       MIN_REPLICAS, MIN_REPLICA_NS, KISH_SHARE_MIN, HEALTHY_LIMITS, allowance,
-                      unassigned_tau, SiteExcess, site_excess, SiteCheck, check_site, is_healthy,
+                      SiteExcess, site_excess, SiteCheck, check_site, is_healthy,
                       KCalibration, KCalibrationError, calibrate_k, allowance_curves,
                       BarrierPrediction, predict_barrier)
 from .export import (replica_labels, check_output_names, running_avg_table,
@@ -91,7 +91,7 @@ __all__ = [
     "REFERENCE_BARRIER", "POPULATION_CLIP", "ReferenceSite", "ReweightedCurve",
     "reweight", "reweight_site", "site_clean_states", "site_lambdas", "FLOOR", "CLEAR_LEVEL",
     "MIN_REPLICAS", "MIN_REPLICA_NS", "KISH_SHARE_MIN", "HEALTHY_LIMITS", "allowance",
-    "unassigned_tau", "SiteExcess", "site_excess", "SiteCheck", "check_site", "is_healthy",
+    "SiteExcess", "site_excess", "SiteCheck", "check_site", "is_healthy",
     "KCalibration", "KCalibrationError", "calibrate_k", "allowance_curves", "BarrierPrediction",
     "predict_barrier",
     "replica_labels", "check_output_names", "sampled_frames", "running_avg_table",

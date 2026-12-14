@@ -55,8 +55,8 @@ The verdict (``check_site``) and the prediction (``predict_barrier``). Each
 replica r may show an unassigned share A_r = max(floor 0.05, K × its reference
 site's share at its own populations). The excess is the mean over replicas,
 weighted equally, of (share − A_r): PASS if <= 0, else FAIL; clear when it is
-beyond t SE (one-sided 95 %), SE the larger of the replicas' spread s/√n and
-the error of their correlated frames. K is calibrated on the run's healthy
+beyond t SE (one-sided 95 %), SE = s/√n over the replicas, the independent
+unit. K is calibrated on the run's healthy
 sites (``calibrate_k``): exp(median + 1.645 × 1.4826 × MAD) of the logarithms
 of their ratios to their reference sites (Rousseeuw and Croux 1993), with a
 bootstrap range (Efron 1979). Reweighted to a grid of barriers, the excess
@@ -78,12 +78,11 @@ from scipy.optimize import brentq, least_squares
 
 from .potentials import MOLAR_GAS_CONSTANT, double_well, ph_term, site_energy
 from .protonation import DEPROTONATED_ABOVE, PROTONATED_BELOW, _check_cutoffs, _site_lambda_coords
-from .sampling import integrated_autocorrelation_time
 from .stats import t_quantile
 
 __all__ = ["REFERENCE_BARRIER", "POPULATION_CLIP", "ReferenceSite", "site_lambdas",
            "site_clean_states", "ReweightedCurve", "reweight", "reweight_site",
-           "FLOOR", "CLEAR_LEVEL", "MIN_REPLICAS", "MIN_REPLICA_NS", "allowance", "unassigned_tau",
+           "FLOOR", "CLEAR_LEVEL", "MIN_REPLICAS", "MIN_REPLICA_NS", "allowance",
            "SiteExcess", "site_excess", "SiteCheck", "check_site",
            "HEALTHY_LIMITS", "is_healthy", "KCalibration", "KCalibrationError", "calibrate_k",
            "KISH_SHARE_MIN", "allowance_curves", "BarrierPrediction", "predict_barrier"]
@@ -456,21 +455,6 @@ def allowance(reference_share, k: float, floor: float = FLOOR) -> np.ndarray:
     return np.maximum(floor, k * np.asarray(reference_share, dtype=float))
 
 
-def unassigned_tau(states) -> float:
-    """
-    The integrated autocorrelation time (frames) of the unassigned indicator
-    (1 in an unassigned frame, else 0) of one replica: Geyer's τ
-    (``sampling.integrated_autocorrelation_time``), at least 1/2, the value of
-    independent frames; 0 when the indicator never changes (it has no
-    variance).
-    """
-    indicator = (np.asarray(states).reshape(-1) == -1).astype(float)
-    if indicator.size < 2 or np.all(indicator == indicator[0]):
-        return 0.0
-    tau, _ = integrated_autocorrelation_time(indicator)
-    return max(tau, 0.5) if np.isfinite(tau) else 0.5
-
-
 @dataclass(frozen=True)
 class SiteExcess:
     """
@@ -479,28 +463,21 @@ class SiteExcess:
     Attributes:
         excess: the mean over replicas of (unassigned share − allowance).
         by_replica: each replica's unassigned share − allowance.
-        standard_error: the larger of ``between`` and ``within``.
-        between: the standard deviation of ``by_replica`` over √n.
-        within: (1/n) √(Σ_r f_r (1 − f_r) 2 τ_r / (N_r × Kish share)): the
-            error of each replica's share from its correlated frames.
+        standard_error: s/√n, the standard deviation of ``by_replica`` over
+            the square root of the number of replicas.
     """
     excess: np.ndarray
     by_replica: np.ndarray
     standard_error: np.ndarray
-    between: np.ndarray
-    within: np.ndarray
 
 
-def site_excess(unassigned_share, allowances, tau_frames, frames, kish_share=None) -> SiteExcess:
+def site_excess(unassigned_share, allowances) -> SiteExcess:
     """
-    The excess of a site over its allowance, its replicas weighted equally.
+    The excess of a site over its allowance, its replicas weighted equally,
+    and its standard error over replicas (the replica is the independent unit).
 
     Args:
         unassigned_share, allowances: shape (replicas,) or (replicas, barriers).
-        tau_frames: each replica's ``unassigned_tau`` (frames), (replicas,).
-        frames: each replica's number of frames, (replicas,).
-        kish_share: the Kish share of each replica at each barrier, the shape
-            of ``unassigned_share``; 1 (the simulated barrier) if None.
 
     Raises:
         ValueError: with fewer than MIN_REPLICAS replicas or mismatched shapes.
@@ -508,26 +485,19 @@ def site_excess(unassigned_share, allowances, tau_frames, frames, kish_share=Non
     f = np.asarray(unassigned_share, dtype=float)
     single = f.ndim == 1
     f = f.reshape(f.shape[0], -1)
-    a = np.asarray(allowances, dtype=float).reshape(f.shape[0], -1) if np.ndim(allowances) else None
-    if a is None or a.shape != f.shape:
+    a = np.asarray(allowances, dtype=float)
+    if a.size != f.size:
         raise ValueError("allowances must have the shape of unassigned_share.")
+    a = a.reshape(f.shape)
     n = f.shape[0]
     if n < MIN_REPLICAS:
         raise ValueError(f"a verdict needs at least {MIN_REPLICAS} replicas; got {n}.")
-    tau = np.asarray(tau_frames, dtype=float).reshape(-1)
-    count = np.asarray(frames, dtype=float).reshape(-1)
-    if tau.size != n or count.size != n or np.any(count <= 0) or np.any(tau < 0):
-        raise ValueError("tau_frames and frames need one value per replica (frames > 0, tau >= 0).")
-    kish = np.ones_like(f) if kish_share is None else np.asarray(kish_share, dtype=float).reshape(f.shape)
     by_replica = f - a
     excess = by_replica.mean(axis=0)
-    between = by_replica.std(axis=0, ddof=1) / math.sqrt(n)
-    variance = f * (1 - f) * 2 * tau[:, None] / (count[:, None] * np.maximum(kish, 1e-300))
-    within = np.sqrt(variance.sum(axis=0)) / n
-    se = np.fmax(between, within)
+    se = by_replica.std(axis=0, ddof=1) / math.sqrt(n)
     if single:
-        excess, se, between, within, by_replica = excess[0], se[0], between[0], within[0], by_replica[:, 0]
-    return SiteExcess(excess, by_replica, se, between, within)
+        excess, se, by_replica = excess[0], se[0], by_replica[:, 0]
+    return SiteExcess(excess, by_replica, se)
 
 
 @dataclass(frozen=True)
@@ -549,16 +519,16 @@ class SiteCheck:
     clear: bool
 
 
-def check_site(unassigned_share, allowances, tau_frames, frames,
-               level: float = CLEAR_LEVEL) -> SiteCheck:
+def check_site(unassigned_share, allowances, level: float = CLEAR_LEVEL) -> SiteCheck:
     """
     PASS or FAIL, clear or borderline, from each replica's unassigned share
-    and allowance at the simulated barrier (see ``site_excess``).
+    and allowance at the simulated barrier (see ``site_excess``): clear when
+    |excess| > t × SE.
     """
     if not 0.5 < level < 1:
         raise ValueError(f"level must lie between 0.5 and 1; got {level}.")
     result = site_excess(np.asarray(unassigned_share, dtype=float).reshape(-1),
-                         np.asarray(allowances, dtype=float).reshape(-1), tau_frames, frames)
+                         np.asarray(allowances, dtype=float).reshape(-1))
     t = t_quantile(level, len(result.by_replica) - 1)
     verdict = "PASS" if result.excess <= 0 else "FAIL"
     return SiteCheck(result, t, level, verdict, bool(abs(result.excess) > t * result.standard_error))
@@ -756,8 +726,7 @@ class BarrierPrediction:
     beyond_reach: bool
 
 
-def predict_barrier(curves: Sequence[ReweightedCurve], allowances, tau_frames,
-                    level: float = CLEAR_LEVEL,
+def predict_barrier(curves: Sequence[ReweightedCurve], allowances, level: float = CLEAR_LEVEL,
                     kish_share_min: float = KISH_SHARE_MIN) -> BarrierPrediction:
     """
     The predicted barrier of a site from its replicas' reweighted curves.
@@ -766,7 +735,6 @@ def predict_barrier(curves: Sequence[ReweightedCurve], allowances, tau_frames,
         curves: one ReweightedCurve per replica, all on the same barriers and
             from the same simulated barrier, which must be on the grid.
         allowances: (replicas, barriers), as from ``allowance_curves``.
-        tau_frames: each replica's ``unassigned_tau`` at the simulated barrier.
         level: the one-sided level of the interval (t with n − 1 degrees of freedom).
         kish_share_min: the Kish share that defines the reach.
 
@@ -789,7 +757,7 @@ def predict_barrier(curves: Sequence[ReweightedCurve], allowances, tau_frames,
     i0 = int(at[0])
     shares = np.array([c.unassigned_share for c in curves])
     kish = np.array([c.kish_share for c in curves])
-    excess = site_excess(shares, allowances, tau_frames, [c.frames for c in curves], kish)
+    excess = site_excess(shares, allowances)
     t = t_quantile(level, len(curves) - 1)
     fails = bool(excess.excess[i0] > 0)
     search = _lowest_passing_from if fails else _lowest_passing_below

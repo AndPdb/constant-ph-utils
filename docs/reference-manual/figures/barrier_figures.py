@@ -1,7 +1,7 @@
 """
 The figures of docs/reference-manual/barrier-estimation.md, computed with
 constant_ph_utils itself (potentials, barrier.ReferenceSite,
-barrier.reweight and cph.predict_barrier); the last figure reads the
+barrier.reweight and barrier.predict_barrier); the last figure reads the
 bundled replicas of tests/reference_data/GTR1I_IF_cph6.
 
 Regenerate them from the repository root:
@@ -325,9 +325,8 @@ def prediction_figure():
         pka = atom_set.reference_pka
         curves = [cph.reweight_site(site, data, atom_set.barrier, grid, pka, settings.ph, settings.temperature)
                   for data in replicas]
-        taus = [cph.unassigned_tau(cph.site_clean_states(site, data)) for data in replicas]
         allowances = cph.allowance_curves(curves, ReferenceSite(pka, settings.ph, settings.temperature), 1.5)
-        result = cph.predict_barrier(curves, allowances, taus)
+        result = cph.predict_barrier(curves, allowances)
         t = cph.t_quantile(cph.CLEAR_LEVEL, len(curves) - 1)
         e, se = result.excess.excess, result.excess.standard_error
         ax.fill_between(grid, e - t * se, e + t * se, color=RAMP[0], alpha=0.45, lw=0)

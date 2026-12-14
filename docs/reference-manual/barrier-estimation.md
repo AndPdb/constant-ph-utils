@@ -40,7 +40,6 @@ verdict and predicted barrier of each site (`check_site`, `calibrate_k`,
 | K | How much more time at fractional charge than its reference site an ordinary site may show |
 | excess, SE | The mean over replicas of *f*<sub>*r*</sub> − A<sub>*r*</sub>, and its standard error |
 | *t* | The one-sided 95 % point of Student's t with *n* − 1 degrees of freedom: 2.92 for three replicas |
-| τ | The autocorrelation time of the unassigned frames: how many frames one independent sample spans |
 | MAD | The median absolute deviation: the median distance of values from their median |
 | B<sub>N</sub> | The data reach: the highest barrier at which every replica keeps a Kish share of at least 10 % |
 | kJ/mol | Kilojoules per mole |
@@ -293,15 +292,14 @@ each replica counting the same whatever its length: the replica is the
 independent unit (see [Statistics over replicas](statistics.md)). The site
 passes when the excess is at most 0, and fails otherwise.
 
-**Its standard error** is the larger of two estimates:
-
-- *between*: the spread of the replicas' excesses, *s*/√*n*;
-- *within*: the error of each replica's share from its own frames, which
-  come in correlated runs: (1/*n*) √(Σ *f*<sub>*r*</sub> (1 − *f*<sub>*r*</sub>)
-  2τ<sub>*r*</sub> / *N*<sub>*r*</sub>).
-
-With three replicas the spread can come out small by chance; the second
-estimate keeps three replicas that agree by luck from looking certain.
+**Its standard error** is *s*/√*n*, with *s* the standard deviation of the
+replicas' excesses. It comes from the replicas only. An error computed from
+the frames of each replica, with their autocorrelation time, would be too
+small: that time misses the slow changes of the protein that make whole
+replicas disagree (see
+[Sampling inside one replica](protonation-states.md#sampling-inside-one-replica)).
+constantph-barrier-setup took the larger of the two; on the bundled run that
+changed no verdict and no predicted barrier, only made some intervals wider.
 
 **Clear or borderline.** A verdict is clear when the excess is more than
 *t* × SE from 0, and borderline otherwise. A clear verdict can overturn
@@ -355,8 +353,7 @@ yourself (`--barrier-k`):
 
 Each replica is reweighted to a grid of barriers. At each barrier the
 allowance is computed again from the reweighted populations, and the excess
-and its standard error follow as above. Fewer effective frames widen the
-error: *N*<sub>*r*</sub> becomes *N*<sub>*r*</sub> × its Kish share.
+and its standard error follow as above.
 
 - After a **FAIL**, the prediction is the lowest higher barrier at which the
   excess reaches 0.
@@ -379,7 +376,7 @@ so K = 1.5 was chosen for illustration. It matters only for Glu364, near
 50 %, whose allowance is 1.5 × 3.9 % ≈ 6 % instead of the 0.05 floor. (a) Glu364: the replicas agree, the
 verdict is a clear FAIL and the interval is narrow. (b) Glu472: its replicas
 predict 7.5, 14 and 9.5 kJ/mol and their mean 11.5, but the verdict
-is borderline and the interval runs from 7.5 to 20.5.*
+is borderline and the interval runs from 7.5 to 14.5.*
 
 The prediction is the barrier at which the site *would* pass if only its
 barrier changed. The next round checks it directly.

@@ -357,7 +357,7 @@ that prints their results. This module:
 | [`test_findings_histidine_stats.py`](test_findings_histidine_stats.py) | 5 | **Regression tests** for the histidine and statistics bugs F17–F19 and F25, all fixed. |
 | [`test_findings_cli_plots.py`](test_findings_cli_plots.py) | 15 | **Regression tests** for the command-line and plot bugs F01, F28–F31, F34–F38, C03 and C04, all fixed. |
 | [`test_audit_potentials.py`](test_audit_potentials.py) | 15 | **The λ potentials of GROMACS** (`constant_ph_utils.potentials`) against the GROMACS C++ code itself: see below. |
-| [`test_audit_barrier.py`](test_audit_barrier.py) | 72 | **The λ double-well barrier estimate** (`cph-barrier`), at function level: see below. |
+| [`test_audit_barrier.py`](test_audit_barrier.py) | 71 | **The λ double-well barrier estimate** (`cph-barrier`), at function level: see below. |
 | [`test_docs_terms.py`](test_docs_terms.py) | 89 | **The documents**: every Markdown document explains its abbreviations at their first use and writes out Latin abbreviations: see below. |
 
 **`test_harness.py`** checks that:
@@ -526,12 +526,9 @@ other barriers), that:
 
 and, through the check, K and the predictions (`barrier.check_site`,
 `calibrate_k`, `predict_barrier`), on hand-computed cases, that:
-- the allowance is max(floor, K × reference share), and the autocorrelation
-  time of the unassigned frames is 0 when they never change, at least 1/2,
-  and Geyer's τ otherwise;
-- the excess weights replicas equally whatever their frames; its standard
-  error is the larger of s/√n and the error of correlated frames, which
-  doubles when the Kish share is 1/4; an excess of 2.5 standard errors is
+- the allowance is max(floor, K × reference share);
+- the excess weights replicas equally and its standard error is s/√n over
+  replicas, at one barrier or several; an excess of 2.5 standard errors is
   clear at 90 % (t = 1.886) but borderline at 95 % (t = 2.920);
 - each limit of the healthy filter excludes a site, as do a histidine and a
   single replica;

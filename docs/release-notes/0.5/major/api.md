@@ -75,8 +75,10 @@ at 7.5 kJ/mol to 10, 15 and 20 kJ/mol and recover its exact shares there.
 an unassigned share of max(0.05, K × its reference site's share), the
 replicas count equally, and a verdict is clear when the excess is beyond
 t × its standard error at one-sided 95 % (2.92 for three replicas; 90 % as
-in constantph-barrier-setup is an option). The standard error is the larger
-of the replicas' spread and the error of their correlated frames.
+in constantph-barrier-setup is an option). The standard error is the
+replicas' spread, s/√n: an error from the autocorrelation time of each
+replica's frames would be too small, so unlike constantph-barrier-setup it is
+not used.
 `calibrate_k` measures K on the run's ordinary sites, robustly (median and
 median absolute deviation of the log ratios), with a bootstrap range; it
 stops with `KCalibrationError` with fewer than 10 such sites or when they do

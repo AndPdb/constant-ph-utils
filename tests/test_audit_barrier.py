@@ -21,8 +21,8 @@ replicas agree with site_frame_counts and site_states; and every error.
 
 The check, K and the predictions (cph.allowance, check_site,
 calibrate_k, predict_barrier): hand-computed cases of the allowance and its
-floor, the excess with replicas weighted equally, the larger of the two
-standard errors, both clear levels, the healthy filter, K against a known
+floor, the excess with replicas weighted equally and its standard error over
+replicas, both clear levels, the healthy filter, K against a known
 distribution and both of its stops, the predicted barrier up and down, its
 interval and per-replica values, and the data reach (including a replica
 without clean frames).
@@ -530,38 +530,20 @@ def test_allowance_is_k_times_the_reference_share_above_the_floor():
             cph.allowance([0.1], k, floor)
 
 
-def test_unassigned_tau():
-    """
-    0 for an indicator that never changes, 1/2 (independent frames) at least,
-    and Geyer's τ of the indicator for a slow one.
-    """
-    assert cph.unassigned_tau([0, 1, 0, 1]) == 0.0 and cph.unassigned_tau([-1, -1]) == 0.0
-    assert cph.unassigned_tau([-1, 0, -1, 0, -1, 0]) == 0.5
-    slow = np.repeat(np.tile([-1, 0, 1, 0], 50), 20)
-    expected, _ = cph.integrated_autocorrelation_time((slow == -1).astype(float))
-    assert cph.unassigned_tau(slow) == pytest.approx(expected) and expected > 5
-
-
 def test_site_excess_by_hand():
     """
-    Replicas weighted equally whatever their frames; between = s/√n; within =
-    (1/n) √(Σ f (1 − f) 2τ / (N × Kish share)); the standard error is the larger.
+    Replicas weighted equally; the standard error is s/√n over replicas;
+    several barriers at once give one excess per barrier.
     """
     f, a = [0.20, 0.10, 0.12], [0.05, 0.06, 0.05]
     e = np.array([0.15, 0.04, 0.07])
-    result = cph.site_excess(f, a, [0.0, 0.0, 0.0], [100, 10_000, 1000])
+    result = cph.site_excess(f, a)
     assert result.excess == pytest.approx(e.mean())
-    assert result.between == pytest.approx(e.std(ddof=1) / np.sqrt(3))
-    assert result.within == 0.0 and result.standard_error == result.between
-    tau, frames = np.array([400.0, 50.0, 10.0]), np.array([1000.0, 2000.0, 500.0])
-    within = np.sqrt(np.sum(np.array(f) * (1 - np.array(f)) * 2 * tau / frames)) / 3
-    result = cph.site_excess(f, a, tau, frames)
-    assert result.within == pytest.approx(within) and within > result.between
-    assert result.standard_error == result.within
+    assert result.standard_error == pytest.approx(e.std(ddof=1) / np.sqrt(3))
     np.testing.assert_allclose(result.by_replica, e)
-    halved = cph.site_excess(np.array(f)[:, None], np.array(a)[:, None], tau, frames,
-                                 kish_share=np.full((3, 1), 0.25))
-    assert halved.within[0] == pytest.approx(2 * within)
+    two = cph.site_excess(np.column_stack([f, f]), np.column_stack([a, np.full(3, 0.2)]))
+    np.testing.assert_allclose(two.excess, [e.mean(), e.mean() + np.mean(a) - 0.2])
+    np.testing.assert_allclose(two.standard_error, [e.std(ddof=1) / np.sqrt(3), np.std(f, ddof=1) / np.sqrt(3)])
 
 
 def test_check_site_verdicts_and_levels():
@@ -572,22 +554,20 @@ def test_check_site_verdicts_and_levels():
     f = np.array([0.10, 0.12, 0.14])
     se = np.std(f, ddof=1) / np.sqrt(3)
     allowance = f.mean() - 2.5 * se
-    strict = cph.check_site(f, [allowance] * 3, [0, 0, 0], [500] * 3)
-    loose = cph.check_site(f, [allowance] * 3, [0, 0, 0], [500] * 3, level=0.90)
+    strict = cph.check_site(f, [allowance] * 3)
+    loose = cph.check_site(f, [allowance] * 3, level=0.90)
     assert strict.verdict == loose.verdict == "FAIL"
     assert strict.t == pytest.approx(2.920, abs=1e-3) and loose.t == pytest.approx(1.886, abs=1e-3)
     assert not strict.clear and loose.clear
-    passing = cph.check_site([0.01, 0.02, 0.015], [0.05] * 3, [0, 0, 0], [500] * 3)
+    passing = cph.check_site([0.01, 0.02, 0.015], [0.05] * 3)
     assert passing.verdict == "PASS" and passing.clear
-    assert cph.check_site([0.05, 0.05], [0.05, 0.05], [0, 0], [10, 10]).verdict == "PASS"
+    assert cph.check_site([0.05, 0.05], [0.05, 0.05]).verdict == "PASS"
     with pytest.raises(ValueError, match="at least 2 replicas"):
-        cph.check_site([0.2], [0.05], [0], [10])
+        cph.check_site([0.2], [0.05])
     with pytest.raises(ValueError, match="level"):
-        cph.check_site(f, [0.05] * 3, [0] * 3, [10] * 3, level=0.4)
-    with pytest.raises(ValueError, match="one value per replica"):
-        cph.check_site(f, [0.05] * 3, [0] * 2, [10] * 3)
+        cph.check_site(f, [0.05] * 3, level=0.4)
     with pytest.raises(ValueError, match="shape"):
-        cph.check_site(f, [0.05] * 2, [0] * 3, [10] * 3)
+        cph.check_site(f, [0.05] * 2)
 
 
 # ------------------------------------------------------------------------- K ---
@@ -660,12 +640,12 @@ def test_prediction_up_after_a_fail():
     and 0.19 at 7.5, against an allowance of 0.051 (so that no crossing falls
     on a grid point): the mean excess, 0.119 at 7.5, reaches 0 at 10.5; each
     replica's at 10, 10.5 and 11; the interval is the same search on
-    excess ∓ t SE (SE = s/√n = 0.02/√3, τ = 0).
+    excess ∓ t SE (SE = s/√n = 0.02/√3).
     """
     slope = 0.04 * (GRID - 7.5)
     curves = [_curve(np.clip(start - slope, 0, 1)) for start in (0.15, 0.17, 0.19)]
     allowances = np.full((3, GRID.size), 0.051)
-    result = cph.predict_barrier(curves, allowances, [0, 0, 0])
+    result = cph.predict_barrier(curves, allowances)
     assert result.verdict == "FAIL" and result.simulated == 7.5
     assert result.excess.excess[5] == pytest.approx(0.119)
     assert result.predicted == 10.5 and result.by_replica == (10.0, 10.5, 11.0)
@@ -684,10 +664,10 @@ def test_prediction_down_after_a_pass():
     """
     shares = 0.03 + 0.02 * np.maximum(0, 6.0 - GRID) / 0.5 * 2
     curves = [_curve(shares + d) for d in (-0.001, 0.0, 0.001)]
-    result = cph.predict_barrier(curves, np.full((3, GRID.size), 0.05), [0, 0, 0])
+    result = cph.predict_barrier(curves, np.full((3, GRID.size), 0.05))
     assert result.verdict == "PASS" and result.predicted == 6.0 and result.by_replica == (6.0,) * 3
     near = [_curve(np.full(GRID.size, x)) for x in (0.03, 0.06, 0.055)]
-    result = cph.predict_barrier(near, np.full((3, GRID.size), 0.05), [0, 0, 0])
+    result = cph.predict_barrier(near, np.full((3, GRID.size), 0.05))
     assert result.verdict == "PASS" and np.isnan(result.interval[1])
     assert result.predicted == 5.0                       # passes down to the bottom of the grid
 
@@ -701,12 +681,12 @@ def test_data_reach_and_replicas_without_clean_frames():
     falling = np.where(GRID <= 9.0, 1.0, 0.05)
     curves = [_curve(np.full(GRID.size, 0.2)), _curve(np.full(GRID.size, 0.2), kish=falling),
               _curve(np.full(GRID.size, 0.2))]
-    result = cph.predict_barrier(curves, np.full((3, GRID.size), 0.05), [0, 0, 0])
+    result = cph.predict_barrier(curves, np.full((3, GRID.size), 0.05))
     assert result.reach_by_replica == (12.0, 9.0, 12.0) and result.reach == 9.0
     assert np.isnan(result.predicted) and result.beyond_reach
     unassigned = _curve(np.full(GRID.size, 1.0), populations=(np.nan, np.nan))
     late = [_curve(np.clip(0.2 - 0.05 * (GRID - 7.5), 0, 1)) for _ in range(2)] + [unassigned]
-    result = cph.predict_barrier(late, np.full((3, GRID.size), 0.051), [0, 0, 0])
+    result = cph.predict_barrier(late, np.full((3, GRID.size), 0.051))
     assert result.reach_by_replica == (12.0, 12.0, 7.5) and result.reach == 7.5
     assert result.by_replica[:2] == (10.5, 10.5)        # the two replicas with clean frames
     assert np.isnan(result.predicted) and result.beyond_reach   # 100 % unassigned: never passes
@@ -730,9 +710,9 @@ def test_prediction_errors():
     good = _curve(np.full(GRID.size, 0.2))
     allowances = np.full((2, GRID.size), 0.05)
     with pytest.raises(ValueError, match="at least 2 replicas"):
-        cph.predict_barrier([good], allowances[:1], [0])
+        cph.predict_barrier([good], allowances[:1])
     with pytest.raises(ValueError, match="same barrier"):
-        cph.predict_barrier([good, _curve(np.full(GRID.size, 0.2), b0=8.0)], allowances, [0, 0])
+        cph.predict_barrier([good, _curve(np.full(GRID.size, 0.2), b0=8.0)], allowances)
     off = ReweightedCurve(GRID, np.full(GRID.size, 0.2), np.full((GRID.size, 2), 0.5), np.ones(GRID.size), 10, 7.7)
     with pytest.raises(ValueError, match="not on the grid"):
-        cph.predict_barrier([off, off], allowances, [0, 0])
+        cph.predict_barrier([off, off], allowances)
