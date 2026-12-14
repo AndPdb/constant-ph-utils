@@ -335,6 +335,22 @@ the sites. K is not computed, and the run stops and asks for it, when:
 - the median *r* lies outside 0.75–1.33: then the reference site does not
   describe the run's ordinary sites, and scaling it by K would hide that.
 
+The tool never falls back to a K of its own: a K that was not measured
+would decide verdicts without anyone noticing. When the run stops, give K
+yourself (`--barrier-k`):
+
+- **Best:** measure it on another run of the same system that has enough
+  healthy sites, for example one at a pH nearer the pKa of its acids, and pass
+  that value.
+- **Otherwise,** choose it and say so wherever the results are reported. K = 1
+  judges every site against its reference site itself, the strictest choice;
+  a larger K tolerates more.
+- **Check how much K matters.** Where K × the reference share is below
+  0.05, the floor sets the allowance and K changes nothing. At a pH far from
+  most pKa values this holds for most sites: in the bundled run, at K = 1.5,
+  the floor sets the allowance of 74 of its 77 sites at the simulated
+  barrier, and only three acids near 50 % depend on K.
+
 ## The predicted barrier
 
 Each replica is reweighted to a grid of barriers. At each barrier the
@@ -358,7 +374,9 @@ error: *N*<sub>*r*</sub> becomes *N*<sub>*r*</sub> × its Kish share.
 ![The excess against the barrier for two failing sites](figures/barrier-prediction.png)
 
 *Two sites of the bundled run (77 sites at pH 6, three replicas, the first
-5 ns of each discarded), at K = 1.5. (a) Glu364: the replicas agree, the
+5 ns of each discarded). The run has one healthy site, too few to measure K,
+so K = 1.5 was chosen for illustration. It matters only for Glu364, near
+50 %, whose allowance is 1.5 × 3.9 % ≈ 6 % instead of the 0.05 floor. (a) Glu364: the replicas agree, the
 verdict is a clear FAIL and the interval is narrow. (b) Glu472: its replicas
 predict 7.5, 14 and 9.5 kJ/mol and their mean 11.5, but the verdict
 is borderline and the interval runs from 7.5 to 20.5.*

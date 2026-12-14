@@ -303,7 +303,11 @@ def reweighting_figure():
 
 # ---------------------------------------------------------------- figure 7 ---
 def prediction_figure():
-    """Two failing sites of the bundled system, at K = 1.5, the first 5 ns of each replica discarded."""
+    """
+    Two failing sites of the bundled system, the first 5 ns of each replica
+    discarded. The run has too few healthy sites to measure K, so K = 1.5 is
+    chosen for illustration.
+    """
     system = HERE.parents[2] / "tests" / "reference_data" / "GTR1I_IF_cph6"
     table = cph.read_lambda_reference(str(system / "lambdareference.dat"))
     sites = cph.build_sites(table)
