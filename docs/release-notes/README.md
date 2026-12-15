@@ -21,6 +21,7 @@ None yet.
 
 0.5.0 has not been released yet.
 
+- [New and improved features](0.5/major/features.md)
 - [Changes to the Python API](0.5/major/api.md)
 - [Miscellaneous](0.5/major/miscellaneous.md)
 

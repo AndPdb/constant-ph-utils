@@ -45,7 +45,7 @@ they appear.
 ```bash
 pip install -e ".[test]"                 # the package and pytest (or: pip install -r requirements-dev.txt)
 pytest                                   # whole suite, a few minutes
-pytest -m "not slow"                     # skip the two slowest end-to-end runs
+pytest -m "not slow"                     # skip the slowest end-to-end runs
 pytest tests/test_audit_cli.py -v        # one file, verbose
 ```
 
@@ -105,8 +105,9 @@ The pytest options:
 - `xfail_strict = true` makes a test marked "expected to fail" that unexpectedly passes fail the suite (see [Known bugs](#known-bugs)).
 - `--strict-markers` turns a misspelt marker (a pytest label on a test, such as
   `slow`) into an error.
-- The `slow` marker labels the two slowest runs: the end-to-end run on the
-  bundled reference data and the bar-chart run with 80 lysines.
+- The `slow` marker labels the slowest runs: the end-to-end runs of
+  `cph-analysis` and `cph-barrier check` on the bundled reference data, and
+  the bar-chart run with 80 lysines.
 
 ## Tooling
 
@@ -175,7 +176,10 @@ right fraction is already known.
 ### [`reference.py`](reference.py): the independent reference implementation
 
 A deliberately simple, separately written version of the analysis. It imports
-nothing from the tool. Its docstring states where each rule comes from:
+nothing from the tool, except, for the barrier estimate, the two λ potentials
+of GROMACS (`constant_ph_utils.potentials`), which `test_audit_potentials.py`
+checks against the GROMACS code itself. Its docstring states where each rule
+comes from:
 
 - **Published** (Aho et al., JCTC 2022, eqs 18–19; Buslaev et al., JCTC 2022,
   eqs 2–3):
@@ -240,6 +244,13 @@ nothing from the tool. Its docstring states where each rule comes from:
   (initial positive and monotone sequences) and `tau_sokal` (automatic
   window) by plain loops, and `sampling`, every field of
   `ReplicaSampling` from its definition.
+- **Barrier estimate:** `read_mdp_sites` reads the mdp file by hand;
+  `OracleReference` integrates the reference site by the midpoint rule (the
+  tool uses the trapezoid rule), a histidine by a direct sum over its plane
+  (the tool convolves), and fits its tilts with SciPy's `root` (the tool:
+  least squares); `barrier_check` reweights each replica, computes the
+  allowances, the excess, the verdicts, the predictions and the reach by
+  plain loops.
 
 ### [`outputs.py`](outputs.py): reading what the tool wrote
 
@@ -358,7 +369,8 @@ that prints their results. This module:
 | [`test_findings_cli_plots.py`](test_findings_cli_plots.py) | 15 | **Regression tests** for the command-line and plot bugs F01, F28–F31, F34–F38, C03 and C04, all fixed. |
 | [`test_audit_potentials.py`](test_audit_potentials.py) | 15 | **The λ potentials of GROMACS** (`constant_ph_utils.potentials`) against the GROMACS C++ code itself: see below. |
 | [`test_audit_barrier.py`](test_audit_barrier.py) | 71 | **The λ double-well barrier estimate** (`cph-barrier`), at function level: see below. |
-| [`test_docs_terms.py`](test_docs_terms.py) | 91 | **The documents**: every Markdown document explains its abbreviations at their first use and writes out Latin abbreviations: see below. |
+| [`test_audit_barrier_cli.py`](test_audit_barrier_cli.py) (5 `slow`) | 36 | **`cph-barrier check` end to end**, on synthetic systems and on the reference system, and the two shortcuts that make it fast: see below. |
+| [`test_docs_terms.py`](test_docs_terms.py) | 95 | **The documents**: every Markdown document explains its abbreviations at their first use and writes out Latin abbreviations: see below. |
 
 **`test_harness.py`** checks that:
 - the reference implementation reproduces the synthetic truth exactly
@@ -439,7 +451,7 @@ that prints their results. This module:
   width parameter of the potential (Table S1);
 - the package layout: each module imports only the modules before it
   (`inputs` → `residues` → `protonation` → `sampling` → `stats` → `export` →
-  `plotting` → `cli`), and the analysis modules never import matplotlib;
+  `plotting` → `cli` → `barrier_cli`), and the analysis modules never import matplotlib;
 - the coordinate-based functions of version 0.1, deprecated in version 0.2, are gone.
 
 **`test_audit_sampling.py`** checks, through `constant_ph_utils.sampling`:
@@ -541,6 +553,43 @@ and, through the check, K and the predictions (`barrier.check_site`,
   reach is the lowest replica's, and a replica without clean frames reaches
   only the simulated barrier; the allowance at each barrier follows the
   reweighted populations; and every error.
+
+**`test_audit_barrier_cli.py`** checks the two shortcuts of the barrier
+estimate:
+- the histidine's sum read at Σλ = 1 equals the full last convolution within
+  1e-13 (relative), on random arrays and on tilted factors;
+- `max_unassigned_share` bounds the share at 40 random populations, and comes
+  within 0.1 % of their largest (2 % for a histidine); it is 2.1 % for a
+  histidine at pH 6 and 16.9 % for a Glu at its pKa;
+- `allowance_curves` gives the same allowances with and without skipping the
+  fits;
+
+and `cph-barrier check` (through `barrier_cli.main`, as `run_cli` runs
+`cph-analysis`) on synthetic systems with their mdp file (`synth.mdp_text`,
+frames of 2 ps so that every replica has 12 ns):
+- `--version`, and that a command (`check`) is required;
+- its outputs: one row per site, one curve row per site, replica and barrier,
+  a column per replica, the round and K in the table and in `barrier_k.json`,
+  the populations of a histidine's three states;
+- 10 % unassigned frames at 50/50: each allowance is max(0.05, K × the
+  reference share), the excess 0.1 minus it, the verdicts follow, and the
+  failing sites get a figure; a floor of 0.2 passes every site;
+- twelve Glu at their pKa with 17 % unassigned: all healthy, and K their
+  common ratio; without enough healthy sites the run stops and still writes
+  `barrier_k.json`; one mdp file per replica gives the same outputs;
+- every input error (one replica, mdp files that disagree on a barrier or the
+  pH, a missing mdp file, a bad grid, clear level, kish_neff, floor, round or
+  K) stops the run before anything is written, and replicas shorter than
+  10 ns stop it after loading;
+
+and, on the reference system with K = 1.5 (`slow`), against `barrier_check`
+of `reference.py`: the seven failing sites (Glu78, Asp333, Glu363, Glu364,
+Glu472, Glu513, His559) with their figures; for every site the shares and
+transitions exactly, the verdict and its clearness, the excess and the
+allowances within 1e-5, the reference shares within 0.5 %; for the failing
+sites the predicted barrier, its interval, each replica's prediction and the
+reach exactly, and their curves; without `--barrier-k` the run stops and
+names its two healthy sites, Lys79 and Asp127.
 
 **`test_audit_potentials.py`** checks, against the GROMACS code compiled by
 `gromacs_harness.py`, that:

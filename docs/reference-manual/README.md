@@ -258,5 +258,14 @@ summed with NumPy's convolution:
     *Nature* **585**, 357–362 (2020),
     [doi:10.1038/s41586-020-2649-2](https://doi.org/10.1038/s41586-020-2649-2).
 
+The largest share a reference site can reach, which lets the barrier estimate
+skip fits that cannot change an allowance, is found by the simplex method of
+Nelder and Mead (computed by SciPy, reference 3):
+
+36. J. A. Nelder and R. Mead,
+    "A simplex method for function minimization",
+    *Comput. J.* **7**, 308–313 (1965),
+    [doi:10.1093/comjnl/7.4.308](https://doi.org/10.1093/comjnl/7.4.308).
+
 The [test suite](../../tests/README.md) checks every number the tool writes
 against a separate implementation of these rules.

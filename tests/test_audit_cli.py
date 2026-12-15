@@ -1134,13 +1134,16 @@ def test_entry_points_run_the_command_line(tmp_path, command):
 
 def test_pyproject_command_and_version_resolve():
     """
-    The cph-analysis entry point and the version that pyproject.toml declares
-    name real objects, so that an installed package has a working command.
+    The cph-analysis and cph-barrier entry points and the version that
+    pyproject.toml declares name real objects, so that an installed package
+    has working commands.
     """
     tomllib = pytest.importorskip("tomllib")                  # Python >= 3.11
     project = tomllib.loads((ROOT / "pyproject.toml").read_text())
-    module, _, func = project["project"]["scripts"]["cph-analysis"].partition(":")
-    assert callable(getattr(importlib.import_module(module), func))
+    assert set(project["project"]["scripts"]) == {"cph-analysis", "cph-barrier"}
+    for command in project["project"]["scripts"].values():
+        module, _, func = command.partition(":")
+        assert callable(getattr(importlib.import_module(module), func))
     module, _, name = project["tool"]["setuptools"]["dynamic"]["version"]["attr"].rpartition(".")
     assert getattr(importlib.import_module(module), name) == cph.__version__
 

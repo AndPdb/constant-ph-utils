@@ -40,7 +40,11 @@ it stays accurate whatever the tilts, where a fast Fourier transform loses the
 small products to rounding.
 The tilt of a single-λ site is found by Brent's method (Brent 1973; SciPy's
 ``brentq``), the two tilts of a histidine by least squares (SciPy's
-``least_squares``).
+``least_squares``). Only the entry at Σλ = 1 of the last convolution is
+computed. The largest share a reference site can reach is found once by a
+scan of its tilts and the Nelder-Mead method (Nelder and Mead 1965), so that
+``allowance_curves`` can skip the fits of a site whose allowance is the floor
+whatever its populations.
 
 Reweighting (``reweight``, ``reweight_site``). The frames of a replica run at
 the barrier B0 also tell what the site would do at another barrier B: each
@@ -90,7 +94,7 @@ __all__ = ["REFERENCE_BARRIER", "POPULATION_CLIP", "ReferenceSite", "site_lambda
            "FLOOR", "CLEAR_LEVEL", "MIN_REPLICAS", "MIN_REPLICA_NS", "allowance",
            "SiteExcess", "site_excess", "SiteCheck", "check_site",
            "HEALTHY_LIMITS", "is_healthy", "KCalibration", "KCalibrationError", "calibrate_k",
-           "KISH_NEFF_MIN", "allowance_curves", "BarrierPrediction", "predict_barrier"]
+           "KISH_NEFF_MIN", "MAX_SHARE_MARGIN", "allowance_curves", "BarrierPrediction", "predict_barrier"]
 
 #: The barrier (kJ/mol) of the reference site: the default barrier of GROMACS
 #: and the one of the constant-pH papers (Buslaev et al., JCTC 2022).
@@ -170,6 +174,7 @@ class ReferenceSite:
         self._below[low] = 0.5
         self._above = np.where(np.arange(last + 1) > high, self._weights, 0.0)
         self._above[high] = 0.5
+        self._max_share = None
         if self.n_coordinates > 1:
             # the convolution of n factors at Σλ = 1
             self._index_of_one = _grid_index(1.0 - (self.n_coordinates - 1) * _GRID_START,
@@ -184,12 +189,17 @@ class ReferenceSite:
     def _at_sum_one(self, arrays) -> float:
         """
         The integral over the plane Σλ = 1 of the product of the arrays (one per
-        coordinate): their convolution read at Σλ = 1.
+        coordinate): their convolution read at Σλ = 1. All but the last are
+        convolved in full; of the last convolution only the entry at Σλ = 1 is
+        needed, the sum over m of pairs[m] × last[k − m], k the grid position of
+        Σλ = 1 (docs/reference-manual/barrier-estimation-histidines.md).
         """
-        out = arrays[0]
-        for other in arrays[1:]:
-            out = np.convolve(out, other)
-        return float(out[self._index_of_one])
+        pairs = arrays[0]
+        for other in arrays[1:-1]:
+            pairs = np.convolve(pairs, other)
+        last, k = arrays[-1], self._index_of_one
+        m = np.arange(max(0, k - (last.size - 1)), min(k, pairs.size - 1) + 1)
+        return float(pairs[m] @ last[k - m])
 
     def probabilities(self, tilts) -> Tuple[np.ndarray, float]:
         """
@@ -298,6 +308,39 @@ class ReferenceSite:
         no clean state.
         """
         return self.probabilities(self.fit_tilts(populations, clip))[1]
+
+    def max_unassigned_share(self) -> float:
+        """
+        The largest unassigned share of the reference site over all
+        populations, that is over all tilts (computed once, then kept): a scan
+        of the tilts around those that make the clean states equally likely,
+        ±30 kJ/mol in steps of 3 (of 1 for a single-λ site), refined by the
+        Nelder-Mead method (Nelder and Mead 1965; SciPy's ``minimize``).
+        ``allowance_curves`` uses it to skip fits that cannot raise an
+        allowance above the floor.
+        """
+        if self._max_share is None:
+            from scipy.optimize import minimize
+
+            def share(free):
+                return self.probabilities(np.concatenate([[0.0], free])
+                                          if self.n_coordinates > 1 else free)[1]
+
+            if self.n_coordinates == 1:
+                p, _ = self.probabilities([0.0])
+                centre = np.array([-self.kT * math.log(max(p[0], 1e-300) / max(p[1], 1e-300))])
+                offsets = np.arange(-30.0, 30.5, 1.0)[:, None]
+            else:
+                centre = self._start(np.zeros(self.n_coordinates - 1))
+                axis = np.arange(-30.0, 30.5, 3.0)
+                offsets = np.stack(np.meshgrid(*[axis] * (self.n_coordinates - 1)), -1).reshape(
+                    -1, self.n_coordinates - 1)
+            values = [share(centre + o) for o in offsets]
+            best = centre + offsets[int(np.argmax(values))]
+            fit = minimize(lambda x: -share(x), best, method="Nelder-Mead",
+                           options=dict(xatol=1e-3, fatol=1e-9))
+            self._max_share = max(float(np.max(values)), float(-fit.fun))
+        return self._max_share
 
 
 # ----------------------------------------------------------------------------
@@ -657,16 +700,27 @@ def calibrate_k(ratios, *, quantile: float = 0.95, min_sites: int = 10,
 KISH_NEFF_MIN = 0.10
 
 
+#: ``allowance_curves`` skips the fits of a site when K × its reference site's
+#: largest unassigned share, times this margin, stays below the floor.
+MAX_SHARE_MARGIN = 1.1
+
+
 def allowance_curves(curves: Sequence[ReweightedCurve], reference: ReferenceSite, k: float,
                      floor: float = FLOOR) -> np.ndarray:
     """
     Each replica's allowance at each barrier of its curve, from its reweighted
     populations: shape (replicas, barriers). A barrier at which a replica keeps
     no assigned weight takes equal populations. The reference site is fitted
-    once per distinct set of populations.
+    once per distinct set of populations, and not at all when no population
+    can lift the allowance above the floor: K × the largest share of the
+    reference site × MAX_SHARE_MARGIN < floor (a histidine at the usual K).
     """
-    memo = {}
     out = np.empty((len(curves), len(curves[0].barriers)))
+    allowance(0.0, k, floor)                                     # checks k and floor
+    if k * reference.max_unassigned_share() * MAX_SHARE_MARGIN < floor:
+        out.fill(floor)
+        return out
+    memo = {}
     for i, curve in enumerate(curves):
         for j, populations in enumerate(curve.populations):
             if not np.all(np.isfinite(populations)):

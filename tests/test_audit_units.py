@@ -942,7 +942,8 @@ def test_convergence_counts_from_the_start_of_each_replica(tmp_path):
 MODULE_RANK = {"_deprecation": -1, "inputs": 0, "potentials": 0.5, "residues": 1, "mdp": 1.5,
                "protonation": 2,
                "sampling": 3, "stats": 4, "barrier": 4.5, "export": 5, "plotting.style": 6, "plotting.replica": 7,
-               "plotting.convergence": 7, "plotting.bars": 7, "plotting": 8, "cli": 9}
+               "plotting.convergence": 7, "plotting.bars": 7, "plotting.barrier": 7, "plotting": 8, "cli": 9,
+               "barrier_cli": 10}
 
 
 def _package_imports(path, package_dir):
@@ -980,7 +981,7 @@ def test_modules_depend_only_on_earlier_ones():
                 wrong.append(f"{module} imports matplotlib")
             if target in MODULE_RANK and MODULE_RANK[target] >= MODULE_RANK[module]:
                 wrong.append(f"{module} imports {target}")
-            if target == "" and module != "cli":
+            if target == "" and module not in ("cli", "barrier_cli"):
                 wrong.append(f"{module} imports the package __init__")
     assert not wrong, wrong
 

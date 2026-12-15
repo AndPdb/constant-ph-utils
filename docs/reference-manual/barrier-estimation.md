@@ -11,7 +11,8 @@ This page explains the theory. It grows with 0.5: it now covers the
 potentials, the reference site (`constant_ph_utils.barrier.ReferenceSite`),
 reweighting to other barriers (`constant_ph_utils.barrier.reweight`), and the
 verdict and predicted barrier of each site (`check_site`, `calibrate_k`,
-`predict_barrier`). The command that runs them will follow. The sources are in the [references](README.md#references).
+`predict_barrier`). The command `cph-barrier check` runs them on one round
+of replicas ([user guide](../user-guide/barrier.md)). The sources are in the [references](README.md#references).
 
 ## Symbols and abbreviations
 
@@ -205,7 +206,15 @@ The shares are integrals of exp(−E/kT) over λ, taken on a grid of λ from
 
 - **The plane of a histidine** is summed as a convolution of its three
   one-coordinate factors, read where their λ add up to 1. All its terms are
-  positive, so the sum is accurate whatever the tilts.
+  positive, so the sum is accurate whatever the tilts. Only that one value
+  of the last convolution is computed
+  ([the reference histidine, line by line](barrier-estimation-histidines.md)).
+- **Fits that cannot matter are skipped.** The largest share a reference
+  site can reach, over all populations, is found once by a scan of its tilts
+  refined by the Nelder-Mead method (references 36 and 3). When K times that
+  share, times a margin of 1.1, stays below the floor, every allowance of the
+  site is the floor and no fit is needed. For a histidine at pH 6 the largest
+  share is 2.1 %, so this holds up to K = 2.1.
 - **The tilt** of a single-λ site is found by Brent's method (reference 27),
   which keeps the answer inside an interval that it narrows at each step. The
   two tilts of a histidine are found by least squares (SciPy, reference 3).
@@ -346,7 +355,7 @@ The range of K, from its 5 % to its 95 % point, comes from 2000 resamples of
 the sites. K is not computed, and the run stops and asks for it, when:
 
 - fewer than 10 sites are healthy, as in the bundled run at pH 6, which has
-  one;
+  two (Lys79 and Asp127);
 - the median *r* lies outside 0.75–1.33: then the reference site does not
   describe the run's ordinary sites, and scaling it by K would hide that.
 
@@ -389,7 +398,7 @@ and its standard error follow as above.
 ![The excess against the barrier for two failing sites](figures/barrier-prediction.png)
 
 *Two sites of the bundled run (77 sites at pH 6, three replicas, the first
-5 ns of each discarded). The run has one healthy site, too few to measure K,
+5 ns of each discarded). The run has two healthy sites, too few to measure K,
 so K = 1.5 was chosen for illustration. It matters only for Glu364, near
 50 %, whose allowance is 1.5 × 3.9 % ≈ 6 % instead of the 0.05 floor. (a) Glu364: the replicas agree, the
 verdict is a clear FAIL and the interval is narrow. (b) Glu472: its replicas

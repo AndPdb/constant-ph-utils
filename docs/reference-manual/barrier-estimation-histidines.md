@@ -10,7 +10,7 @@ first 5 nanoseconds dropped). It covers:
 - what the reference histidine is;
 - how the code computes it, line by line, with the actual numbers at every
   step;
-- where the time goes, and a faster way to do the same sum.
+- where the time goes, and how the code computes the same sum quickly.
 
 All code is from `src/constant_ph_utils/barrier.py`. All numbers were printed
 by running that code on His559. The figures and the numbers are made by
@@ -35,6 +35,7 @@ sources are in the [references](README.md#references).
 | a, b, c | The weight curves of λ₁, λ₂ and λ₃ on the grid |
 | P, P[m] | The list returned by the first convolution; P[m] is the weight of λ₁ and λ₂ having positions that add up to m |
 | x[n] | Entry number n of the list x |
+| K, floor, allowance | A replica may show an unassigned share of max(floor, K × its reference share), its allowance; the floor is 0.05 ([Barrier estimation](barrier-estimation.md)) |
 
 ---
 
@@ -431,10 +432,15 @@ return p, float(1.0 - p.sum())                                   # (e)
 
 Each call to `probabilities` therefore calls `_at_sum_one` **four times**.
 
-### 4.4 Adding up the triangle: `_at_sum_one`
+### 4.4 Adding up the triangle: the idea, with two full convolutions
+
+The simplest way to write `_at_sum_one` is with two full convolutions. It
+shows clearly what the sum is, and it was the first version of the code.
+Section 6 shows the code as it is now, which gets the same number faster.
 
 ```python
-def _at_sum_one(self, arrays) -> float:
+def _at_sum_one(self, arrays) -> float:          # the first version
+
     out = arrays[0]
     for other in arrays[1:]:
         out = np.convolve(out, other)
@@ -556,27 +562,23 @@ simulation against 1.99 % for the reference histidine.
 ## 5. Where the time goes
 
 One `unassigned_share` call for His559 makes 44 calls to `_at_sum_one` (40 in
-the fit and 4 at the end). Each call does two full convolutions, about 30
-million multiplications, and takes about 5 ms (milliseconds). In total that is
+the fit and 4 at the end). With two full convolutions, each call does about 30
+million multiplications and takes about 5 ms (milliseconds). In total that is
 0.16–0.18 s per call, nearly all of it in `_at_sum_one`.
 
 The tool repeats this for every histidine, every replica and every barrier it
 tries, because reweighting changes the populations at each barrier. The bundled
 run has 4 histidines (His160, His313, His559 and His564), 3 replicas and 46
 barriers (7.5 to 30 kJ/mol in steps of 0.5), which makes **552** calls and
-about 100 s. The whole check of the bundled run (every site, replica and
-barrier, with the functions of `constant_ph_utils.barrier`) takes about 110 s.
+about 100 s. With two full convolutions, the whole check of the bundled run
+(`cph-barrier check`: every site, replica and barrier) took about 110 s.
 
 Most of that work is the second pass of 4.4. It computes 9601 entries, 20
 million multiplications, and only entry 3800 is used.
 
 ---
 
-## 6. A faster way: compute only entry 3800
-
-The code in section 4 still runs both passes. This section shows that one
-short sum gives the same number; the code will switch to it with the
-`cph-barrier` command.
+## 6. The code as it is: compute only entry 3800
 
 The idea is to keep the first pass and replace the second pass with a short
 sum. Here it is in five steps, with the numbers of His559 in MD1 at step (c).
@@ -586,7 +588,7 @@ multiplication.
 **Step 1. What the first pass gives.**
 
 The first pass, `np.convolve(a, b)`, returns a list of 6401 numbers. Call it P
-(the faster code below calls it `pairs`). As 4.4 explained, P[m] is the total weight of
+(the code below calls it `pairs`). As 4.4 explained, P[m] is the total weight of
 all the ways λ₁ and λ₂ can sit so that their positions add up to m. With the
 rule of 4.1, positions adding up to m means
 
@@ -683,11 +685,11 @@ Then:
 
 None of these steps uses any entry other than 3800. The other 9600 entries
 describe λ values that don't add up to 1. No histidine can be at such a point,
-so they never belong in the answer. The faster `_at_sum_one` returns the same
-four numbers as the old one, through the same code in `probabilities`, so the
+so they never belong in the answer. The short sum returns the same
+four numbers as the two full convolutions, through the same code in `probabilities`, so the
 unassigned share comes out the same.
 
-The faster `_at_sum_one`:
+`_at_sum_one` as it is in `barrier.py`:
 
 ```python
 def _at_sum_one(self, arrays) -> float:
@@ -695,7 +697,7 @@ def _at_sum_one(self, arrays) -> float:
     for other in arrays[1:-1]:
         pairs = np.convolve(pairs, other)          # first pass, as in 4.4: λ₁ + λ₂
     last, k = arrays[-1], self._index_of_one       # c, and 3800
-    m = np.arange(max(0, k - (last.size - 1)), k + 1)   # m = 600, 601, …, 3800
+    m = np.arange(max(0, k - (last.size - 1)), min(k, pairs.size - 1) + 1)   # m = 600, …, 3800
     return float(pairs[m] @ last[k - m])           # P[600]·c[3200] + … + P[3800]·c[0]
 ```
 
@@ -706,7 +708,8 @@ Line by line:
 2. `last` is c, and `k` is 3800.
 3. `m` lists the positions of λ₁ + λ₂ that leave λ₃ on the grid:
    `k - (last.size - 1)` = 3800 − 3200 = 600, up to 3800. That is 3201
-   positions.
+   positions. The upper end is also kept inside `pairs`:
+   `min(k, pairs.size - 1)` = min(3800, 6400) = 3800.
 4. `last[k - m]` is c at positions 3200, 3199, …, 0: for each m, the one λ₃ that
    makes the sum 1.
 5. `pairs[m] @ last[k - m]` multiplies the two lists entry by entry and adds the
@@ -731,9 +734,21 @@ reports nothing anywhere near that precision.
 
 ### Time
 
-| | both passes | short sum |
+| | two full convolutions | short sum |
 |---|---|---|
 | one `_at_sum_one` | about 5 ms | about 1 ms |
 | one `unassigned_share` for His559 | 0.18 s | 0.04 s |
 | the 552 histidine calls of the bundled run | about 100 s | about 20 s |
-| the whole check of the bundled run | about 110 s | about 30 s |
+| the whole check of the bundled run | about 110 s | 34 s |
+
+### A second shortcut: fits that cannot matter
+
+The allowance of a replica is max(0.05, K × its reference share). So when
+K × the reference share stays below 0.05 whatever the populations, the
+allowance is 0.05 and the fit is not needed. `max_unassigned_share` finds,
+once per reference site, the largest share it can reach over all
+populations: for the histidines of the bundled run, at pH 6, it is 2.1 %.
+`allowance_curves` skips every fit of a site when K × that share × 1.1 (a
+safety margin) is below the floor, which holds for these histidines up to
+K = 2.1. At K = 1.5 none of the 552 histidine fits is run, the whole check
+takes 13 s, and its output files are the same, byte for byte.

@@ -87,3 +87,9 @@ curves of the replicas: the predicted barrier, its interval, each replica's
 own prediction and the data reach (the highest barrier every replica's frames
 still cover). On the bundled run at K = 1.5 the seven failing sites get
 predictions of 9 to 12.5 kJ/mol.
+`allowance_curves` skips the fits of a site whose allowance is the floor
+whatever its populations: `ReferenceSite.max_unassigned_share()` gives the
+largest share the reference site can reach, and when K × that share × 1.1
+(`MAX_SHARE_MARGIN`) is below the floor, no fit is run. The allowances are
+the same. `constant_ph_utils.plotting.plot_barrier_curves` draws a site's
+curves, as `cph-barrier check` does for every failing site.

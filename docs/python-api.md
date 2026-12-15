@@ -49,11 +49,12 @@ from constant_ph_utils.plotting import PlotOptions, plot_protonation_fraction
 | `constant_ph_utils.sampling` | How each site is sampled inside one replica: changes of state, dwell times, autocorrelation time. |
 | `constant_ph_utils.stats` | Statistics over replicas, the chain-difference test, convergence. |
 | `constant_ph_utils.export` | Everything written to disk except figures: replica labels, the tables behind the figures, CSV and NPZ writers. |
-| `constant_ph_utils.plotting` | The figures: `replica`, `convergence` and `bars`, with the shared `style`. |
+| `constant_ph_utils.plotting` | The figures: `replica`, `convergence`, `bars` and `barrier`, with the shared `style`. |
 | `constant_ph_utils.cli` | The command line, `cph-analysis`. |
+| `constant_ph_utils.barrier_cli` | The command line of the barrier estimate, `cph-barrier`. |
 
 Each module imports only the modules above it in this table, and only
-`plotting` and `cli` need matplotlib. How the numbers are computed is described
+`plotting`, `cli` and `barrier_cli` need matplotlib. How the numbers are computed is described
 in the [reference manual](reference-manual/README.md).
 
 ## Example

@@ -496,3 +496,240 @@ def convergence_elapsed(series: Dict[str, tuple]) -> tuple:
             out.append(f[j] if j >= 0 else float("nan"))
         values[label] = np.array(out)
     return grid, values
+
+
+# ------------------------------------------------------- barrier estimate ---
+#
+# The barrier estimate of cph-barrier check (docs/reference-manual/
+# barrier-estimation.md), written again from its definitions. The two λ
+# potentials of GROMACS, the double well and the pH term, are taken from
+# constant_ph_utils.potentials: they are audited on their own against the
+# GROMACS C++ code (tests/test_audit_potentials.py). Everything else is
+# separate: the mdp file is read by hand, the reference site is integrated
+# with the midpoint rule (the tool uses the trapezoid rule), a histidine by a
+# direct sum over its plane (the tool convolves), its tilts are found by
+# SciPy's root (the tool: least squares), and K, the verdict and the
+# predictions are plain loops.
+
+R_KJ = 0.0083144626181532    # molar gas constant, kJ/(mol K) (CODATA 2018)
+
+
+def read_mdp_sites(path) -> dict:
+    """
+    pH, temperature and, per atom set in order, (barrier, reference pKa of each
+    state, is buffer): keys compared lower case with '-' and '_' removed.
+    """
+    kv = {}
+    for line in Path(path).read_text().splitlines():
+        line = line.split(";")[0]
+        if "=" in line:
+            k, v = line.split("=", 1)
+            kv[k.strip().lower().replace("-", "").replace("_", "")] = v.strip()
+    types = {}
+    for n in range(1, int(kv["lambdadynamicsnumberlambdagrouptypes"]) + 1):
+        p = f"lambdadynamicsgrouptype{n}"
+        k = int(kv.get(p + "nstates", "1"))
+        types[kv[p + "name"]] = tuple(float(kv.get(f"{p}state{s}referencepka", "nan")) for s in range(1, k + 1))
+    sets = []
+    for n in range(1, int(kv["lambdadynamicsnumberatomcollections"]) + 1):
+        p = f"lambdadynamicsatomset{n}"
+        buffer = kv.get(p + "bufferresidue", "no").lower() in ("yes", "true", "on")
+        barrier = 0.0 if buffer else float(kv.get(p + "barrier", "7.5").split()[0])
+        sets.append(dict(barrier=barrier, pka=types[kv[p + "name"]], buffer=buffer))
+    return dict(ph=float(kv["lambdadynamicssimulationph"].split()[0]),
+                temperature=float(kv["reft"].split()[0]), sets=sets)
+
+
+def _energy(lam, barrier, pka, ph, temperature):
+    from constant_ph_utils.potentials import double_well, ph_term
+    return double_well(lam, barrier) + ph_term(lam, barrier, pka, ph, temperature)
+
+
+class OracleReference:
+    """
+    The reference site by the midpoint rule on [-0.3, 1.3]: a single λ on
+    16000 cells, a histidine on a 800 × 800 grid of (λ1, λ2) with λ3 = 1 − λ1 − λ2.
+    State k on: λ_k > 0.8; single λ: protonated λ < 0.2, deprotonated λ > 0.8.
+    """
+
+    def __init__(self, pka, ph, temperature, barrier=7.5):
+        self.kT = R_KJ * temperature
+        self.n = len(pka)
+        if self.n == 1:
+            h = 1.6 / 16000
+            self.lam = -0.3 + h * (np.arange(16000) + 0.5)
+            self.energy = _energy(self.lam, barrier, pka[0], ph, temperature)
+        else:
+            h = 1.6 / 800
+            axis = -0.3 + h * (np.arange(800) + 0.5)
+            l1, l2 = np.meshgrid(axis, axis, indexing="ij")
+            l3 = 1.0 - l1 - l2
+            inside = (l3 >= -0.3) & (l3 <= 1.3)
+            self.lams = [l1[inside], l2[inside], l3[inside]]
+            self.energy = sum(_energy(x, barrier, p, ph, temperature) for x, p in zip(self.lams, pka))
+        self.memo = {}
+
+    def shares(self, tilts):
+        """(probability of each clean state, unassigned share)."""
+        if self.n == 1:
+            e = self.energy + tilts[0] * self.lam
+            w = np.exp(-(e - e.min()) / self.kT)
+            p = np.array([w[self.lam < 0.2].sum(), w[self.lam > 0.8].sum()]) / w.sum()
+        else:
+            e = self.energy + sum(t * x for t, x in zip(tilts, self.lams))
+            w = np.exp(-(e - e.min()) / self.kT)
+            p = np.array([w[x > 0.8].sum() for x in self.lams]) / w.sum()
+        return p, 1.0 - p.sum()
+
+    def share_at(self, populations):
+        """The unassigned share of the reference site with these populations."""
+        from scipy.optimize import brentq, root
+        p = np.asarray(populations, dtype=float)
+        if not np.all(np.isfinite(p)):
+            p = np.full(p.size, 1.0 / p.size)
+        p = np.clip(p / p.sum(), 1e-4, 1 - 1e-4)
+        p = p / p.sum()
+        key = tuple(np.round(p, 12))
+        if key not in self.memo:
+            goal = np.log(p[1:] / p[0])
+
+            def gap(free):
+                q, _ = self.shares(np.concatenate([[0.0] * (self.n > 1), np.atleast_1d(free)]))
+                q = np.maximum(q, 1e-300)
+                return np.log(q[1:] / q[0]) - goal
+
+            if self.n == 1:
+                tilt = [brentq(lambda t: gap(t)[0], -200.0, 200.0, xtol=1e-12)]
+            else:
+                q0, _ = self.shares(np.zeros(3))
+                start = -self.kT * (goal - np.log(q0[1:] / q0[0]))
+                sol = root(gap, start, tol=1e-12)
+                assert np.max(np.abs(gap(sol.x))) < 1e-8, sol
+                tilt = [0.0, *sol.x]
+            self.memo[key] = self.shares(np.array(tilt, dtype=float))[1]
+        return self.memo[key]
+
+
+def _clean_states(lam: List[np.ndarray]) -> np.ndarray:
+    """0/1 protonated/deprotonated (single λ) or k − 1 (state k alone on), −1 unassigned."""
+    if len(lam) == 1:
+        x = lam[0]
+        return np.where(x < 0.2, 0, np.where(x > 0.8, 1, -1))
+    on = np.array([x > 0.8 for x in lam])
+    out = np.full(lam[0].size, -1)
+    for i in range(lam[0].size):
+        if on[:, i].sum() == 1:
+            out[i] = int(np.flatnonzero(on[:, i])[0])
+    return out
+
+
+def _reweighted(lam, states, b0, barriers, pka, ph, temperature):
+    """Per barrier: (unassigned share, populations, kish_neff), frame weights exp(−ΔU/kT)."""
+    kT = R_KJ * temperature
+    n_states = 2 if len(lam) == 1 else len(lam)
+    start = sum(_energy(x, b0, p, ph, temperature) for x, p in zip(lam, pka))
+    out = []
+    for b in barriers:
+        du = sum(_energy(x, b, p, ph, temperature) for x, p in zip(lam, pka)) - start
+        w = np.exp(-(du - du.min()) / kT)
+        by_state = np.array([w[states == k].sum() for k in range(n_states)])
+        assigned = by_state.sum()
+        out.append((w[states == -1].sum() / w.sum(),
+                    by_state / assigned if assigned > 0 else np.full(n_states, np.nan),
+                    w.sum() ** 2 / (w.size * (w ** 2).sum())))
+    return out
+
+
+def _excess(shares, allowances):
+    """Mean over replicas of share − allowance, and s/√n."""
+    d = [s - a for s, a in zip(shares, allowances)]
+    m, se = mean_se(d)
+    return m, se, d
+
+
+def _first_passing_up(barriers, values, i0):
+    for i in range(i0, len(barriers)):
+        if values[i] <= 0:
+            return barriers[i]
+    return float("nan")
+
+
+def _first_passing_down(barriers, values, i0):
+    if not values[i0] <= 0:
+        return float("nan")
+    i = i0
+    while i > 0 and values[i - 1] <= 0:
+        i -= 1
+    return barriers[i]
+
+
+def barrier_check(table_path, replica_dirs: Dict[str, Path], mdp_path, k: float, begin_ps: float = 5000.0,
+                  grid=(7.5, 30.0, 0.5), floor: float = 0.05, level: float = 0.95, kish_min: float = 0.10,
+                  only=None) -> Dict[tuple, dict]:
+    """
+    cph-barrier check with a given K. Every site gets its verdict at the
+    simulated barrier; the sites named in ``only`` ((resname, resid) pairs;
+    all if None) also get their curves and predictions.
+    """
+    from scipy.stats import t as student_t
+    table = read_table(table_path)
+    mdp = read_mdp_sites(mdp_path)
+    titratable = [s for s in mdp["sets"] if not s["buffer"]]
+    ph, temperature = mdp["ph"], mdp["temperature"]
+    data = {}
+    for label, d in replica_dirs.items():
+        arrays = {row["coord"]: read_xvg(Path(d) / row["file"]) for row in table}
+        time = arrays[table[0]["coord"]][:, 0]
+        keep = time - time[0] >= begin_ps - 1e-6
+        data[label] = ({c: a[keep, 1] for c, a in arrays.items()}, list(time[keep]))
+    start, stop, step = grid
+    references, out = {}, {}
+    t = float(student_t.ppf(level, len(replica_dirs) - 1))
+    for site, atom_set in zip(sites(table), titratable):
+        b0, pka = atom_set["barrier"], atom_set["pka"]
+        reference = references.setdefault(pka, OracleReference(pka, ph, temperature))
+        full = only is None or (site["resname"], site["resid"]) in only
+        barriers = sorted({round(start + step * i, 9) for i in range(int((stop - start) / step + 1e-9) + 1)} | {b0}) \
+            if full else [b0]
+        i0 = barriers.index(b0)
+        curves, trans = {}, {}
+        for label, (lam, time) in data.items():
+            x = [lam[c] for c in site["coords"]]
+            curves[label] = _reweighted(x, _clean_states(x), b0, barriers, pka, ph, temperature)
+            samp = sampling(site, lam, time)
+            trans[label] = samp["transitions"] + (samp["tautomer_transitions"] or 0)
+        labels = list(curves)
+        allowances = {label: [max(floor, k * reference.share_at(c[j][1])) for j in range(len(barriers))]
+                      for label, c in curves.items()}
+        shares = {label: [c[j][0] for j in range(len(barriers))] for label, c in curves.items()}
+        excess, se = [], []
+        for j in range(len(barriers)):
+            m, s, _ = _excess([shares[r][j] for r in labels], [allowances[r][j] for r in labels])
+            excess.append(m)
+            se.append(s)
+        verdict = "PASS" if excess[i0] <= 0 else "FAIL"
+        row = dict(verdict=verdict, clear=abs(excess[i0]) > t * se[i0], excess=excess[i0], excess_se=se[i0],
+                   shares={r: shares[r][i0] for r in labels},
+                   reference={r: reference.share_at(curves[r][i0][1]) for r in labels},
+                   allowance={r: allowances[r][i0] for r in labels}, transitions=trans)
+        if full:
+            search = _first_passing_up if verdict == "FAIL" else _first_passing_down
+            row["predicted"] = search(barriers, excess, i0)
+            row["interval"] = (search(barriers, [e - t * s for e, s in zip(excess, se)], i0),
+                               search(barriers, [e + t * s for e, s in zip(excess, se)], i0))
+            row["by_replica"] = {r: search(barriers, [shares[r][j] - allowances[r][j] for j in range(len(barriers))], i0)
+                                 for r in labels}
+            reach = {}
+            for r in labels:
+                if not np.all(np.isfinite(curves[r][i0][1])):
+                    reach[r] = b0
+                    continue
+                i = i0
+                while i + 1 < len(barriers) and curves[r][i + 1][2] >= kish_min:
+                    i += 1
+                reach[r] = barriers[i]
+            row["reach"], row["reach_by_replica"] = min(reach.values()), reach
+            row["curves"] = dict(barriers=barriers, shares=shares, allowances=allowances,
+                                 kish={r: [c[j][2] for j in range(len(barriers))] for r, c in curves.items()})
+        out[(site["chain"], site["resname"], site["resid"])] = row
+    return out
