@@ -25,6 +25,7 @@ None yet.
 - [New and improved features](0.5/major/features.md)
 - [Changes to the Python API](0.5/major/api.md)
 - [Removed functionality](0.5/major/removed-functionality.md)
+- [Portability](0.5/major/portability.md)
 - [Miscellaneous](0.5/major/miscellaneous.md)
 
 ## constant-ph-utils 0.4 series
