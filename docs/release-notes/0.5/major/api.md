@@ -114,3 +114,12 @@ names (`beta_carbons`), and gives the pairs within a cutoff under the
 minimum-image convention of the periodic box (`neighbour_pairs`,
 `minimum_image_distance`). `AtomSet` gains `index_group`, the
 `lambda-dynamics-atom-set<n>-index-group-name` of the mdp file.
+
+## Writing the mdp file of the next round
+
+`constant_ph_utils.mdp.replace_barriers(text, barriers, header=None)` returns
+an mdp file with new barriers for the atom sets given by number. Only the
+values of their `lambda-dynamics-atom-set<n>-barrier` lines change: the key
+as written, the spacing, comments and every other line stay. An atom set
+without a barrier line gets one. `cph-barrier check` uses it to write
+`next_round.mdp`.

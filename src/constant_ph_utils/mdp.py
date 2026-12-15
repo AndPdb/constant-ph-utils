@@ -29,12 +29,12 @@ is not a constant-pH run. A ``mdout.mdp`` written by grompp holds every key.
 
 import re
 from dataclasses import dataclass
-from typing import Dict, List, Sequence, Tuple
+from typing import Dict, List, Mapping, Optional, Sequence, Tuple
 
 from .residues import Site
 
 __all__ = ["DEFAULT_BARRIER", "AtomSet", "LambdaDynamicsSettings", "read_mdp",
-           "read_lambda_dynamics_settings", "site_atom_sets"]
+           "read_lambda_dynamics_settings", "site_atom_sets", "replace_barriers"]
 
 #: Barrier (kJ/mol) of an atom set whose mdp entry gives none (GROMACS
 #: read_params.cpp, lines 271-272).
@@ -224,3 +224,62 @@ def site_atom_sets(settings: LambdaDynamicsSettings, sites: Sequence[Site]) -> L
             f"{settings.path}: {len(by_coords)} titratable atom sets, but {len(sites)} sites in "
             f"lambdareference.dat.")
     return out
+
+
+_ATOM_SET_KEY = re.compile(r"lambdadynamicsatomset(\d+)(.*)")
+
+
+def replace_barriers(text: str, barriers: Mapping[int, float], header: Optional[str] = None) -> str:
+    """
+    An mdp file with new barriers, everything else kept as it was.
+
+    For each atom set number n in ``barriers``, the value of its
+    ``lambda-dynamics-atom-set<n>-barrier`` line is replaced; the key as
+    written, the spaces around '=' and any comment after ';' stay. An atom
+    set without a barrier line (GROMACS's 7.5) gets one, after its last line.
+    Every other line, the atom sets not in ``barriers`` included, is copied
+    unchanged. Keys match as GROMACS matches them (``read_mdp``).
+
+    Args:
+        text: the mdp file, as read.
+        barriers: the new barrier (kJ/mol) of each atom set, by number.
+        header: a comment line put first (without its ';'), or None.
+
+    Raises:
+        ValueError: if a number of ``barriers`` has no atom set in the file,
+            or a barrier line is given twice or has no value.
+    """
+    lines = text.splitlines(keepends=True)
+    newline = "\r\n" if lines and lines[0].endswith("\r\n") else "\n"
+    if lines and not lines[-1].endswith(("\n", "\r")):
+        lines[-1] += newline
+    last_line: Dict[int, int] = {}
+    replaced: Dict[int, int] = {}
+    for i, line in enumerate(lines):
+        body = line.split(";", 1)[0]
+        if "=" not in body:
+            continue
+        name, value = body.split("=", 1)
+        match = _ATOM_SET_KEY.fullmatch(_key(name))
+        if not match:
+            continue
+        n = int(match.group(1))
+        last_line[n] = i
+        if match.group(2) != "barrier" or n not in barriers:
+            continue
+        if n in replaced:
+            raise ValueError(f"line {i + 1}: the barrier of atom set {n} is given twice.")
+        if not value.strip():
+            raise ValueError(f"line {i + 1}: the barrier of atom set {n} has no value.")
+        start = len(name) + 1 + (len(value) - len(value.lstrip()))
+        end = len(name) + 1 + len(value.rstrip())
+        lines[i] = line[:start] + f"{barriers[n]:g}" + line[end:]
+        replaced[n] = i
+    missing = sorted(set(barriers) - set(last_line))
+    if missing:
+        raise ValueError(f"no atom set {', '.join(map(str, missing))} in the mdp file.")
+    for n in sorted(set(barriers) - set(replaced), key=lambda n: -last_line[n]):
+        lines.insert(last_line[n] + 1, f"lambda-dynamics-atom-set{n}-barrier = {barriers[n]:g}{newline}")
+    if header is not None:
+        lines.insert(0, f"; {header}{newline}")
+    return "".join(lines)

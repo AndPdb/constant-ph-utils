@@ -61,8 +61,10 @@ if `--out` holds anything, the run stops before reading the data.
 A search for the right barriers takes a few rounds:
 
 1. Run round 1 at the barriers you start with, as above.
-2. Copy the lines of `round1/barriers_next.mdp` into the mdp file of round 2,
-   and run its replicas.
+2. Run the replicas of round 2 with `round1/next_round.mdp`: the mdp file
+   of round 1 with the new barriers, and nothing else changed. Check it
+   before you run: only the barrier lines differ, and a comment on top says
+   where the file comes from.
 3. Check round 2, giving the folders of the earlier rounds with
    `--previous`:
 
@@ -222,6 +224,14 @@ those whose barrier changes.
 **`barriers_next.mdp`**, after a search round: the line
 `lambda-dynamics-atom-set<n>-barrier = …` of every site, to copy into the
 mdp file of the next round. The buffer keeps its own.
+
+**`next_round.mdp`**, after a search round: the mdp file given with `--mdp`,
+with the barrier of every site set to its next barrier. Every other line is
+kept as it was, the buffer, comments and spacing included; the first line
+is a comment that says which round set the barriers. A site whose atom set
+has no barrier line (GROMACS then uses 7.5) gets one. With one mdp file per
+replica, each gets its own copy: `next_round_<replica>.mdp`, named after the
+replica folders.
 
 **`next_round.json`**: the number and kind of this round, the kind of the
 next one (`search`, `confirmation`, or `none` after the confirmation round)

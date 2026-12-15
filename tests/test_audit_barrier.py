@@ -165,6 +165,71 @@ def test_sites_must_match_their_atom_sets(tmp_path):
         mdp.site_atom_sets(s, _sites(swapped))
 
 
+def test_replace_barriers_changes_only_the_barrier_values(tmp_path):
+    """
+    The named atom sets get their new barrier; every other line, the buffer
+    and the atom sets not named included, stays byte for byte; reading the
+    result back gives the new barriers.
+    """
+    rows = basic_rows("A")
+    text = mdp_text(rows)
+    out = mdp.replace_barriers(text, {1: 9.0, 3: 12.5}, header="round 2")
+    old_lines, new_lines = text.splitlines(), out.splitlines()
+    assert new_lines[0] == "; round 2" and len(new_lines) == len(old_lines) + 1
+    changed = [(a, b) for a, b in zip(old_lines, new_lines[1:]) if a != b]
+    assert changed == [("lambda-dynamics-atom-set1-barrier = 7.5", "lambda-dynamics-atom-set1-barrier = 9"),
+                       ("lambda-dynamics-atom-set3-barrier = 7.5", "lambda-dynamics-atom-set3-barrier = 12.5")]
+    s = _settings(tmp_path, out)
+    assert [a.barrier for a in s.atom_sets] == [9.0, 7.5, 12.5, 7.5, 7.5, 0.0]
+    assert mdp.replace_barriers(text, {}) == text
+
+
+def test_replace_barriers_keeps_how_the_line_is_written():
+    """The key as written, the spaces, a comment, CRLF line ends; atom set 1 is not atom set 10."""
+    text = ("Lambda_Dynamics_Atom_Set1_Barrier   =   7.5   ; first\r\n"
+            "lambda-dynamics-atom-set10-barrier = 3\r\n")
+    out = mdp.replace_barriers(text, {1: 10.0})
+    assert out == ("Lambda_Dynamics_Atom_Set1_Barrier   =   10   ; first\r\n"
+                   "lambda-dynamics-atom-set10-barrier = 3\r\n")
+    assert mdp.replace_barriers("lambda-dynamics-atom-set2-barrier=5", {2: 6}) == \
+        "lambda-dynamics-atom-set2-barrier=6\n"
+
+
+def test_replace_barriers_adds_a_missing_barrier_line(tmp_path):
+    """An atom set without a barrier (GROMACS's 7.5) gets one after its last line."""
+    rows = basic_rows("A")
+    text = mdp_text(rows).replace("lambda-dynamics-atom-set2-barrier = 7.5\n", "")
+    out = mdp.replace_barriers(text, {2: 11.0})
+    lines = out.splitlines()
+    i = lines.index("lambda-dynamics-atom-set2-barrier = 11")
+    assert lines[i - 1] == "lambda-dynamics-atom-set2-index-group-name = LAMBDA2"
+    assert lines[i + 1].startswith("lambda-dynamics-atom-set3-")
+    assert _settings(tmp_path, out).atom_sets[1].barrier == 11.0
+
+
+@pytest.mark.parametrize("text, barriers, message", [
+    ("lambda-dynamics-atom-set1-barrier = 7.5\n", {2: 9.0}, "no atom set 2"),
+    ("lambda-dynamics-atom-set1-barrier =\n", {1: 9.0}, "line 1: the barrier of atom set 1 has no value"),
+    ("lambda-dynamics-atom-set1-barrier = 7.5\nlambda_dynamics_atom_set1_barrier = 8\n", {1: 9.0},
+     "line 2: the barrier of atom set 1 is given twice"),
+])
+def test_replace_barriers_errors(text, barriers, message):
+    with pytest.raises(ValueError, match=message):
+        mdp.replace_barriers(text, barriers)
+
+
+def test_replace_barriers_on_the_bundled_mdp(tmp_path):
+    """Seven new barriers in the bundled MD.mdp: seven lines change, and read back."""
+    text = (SYSTEM / "MD.mdp").read_text()
+    new = {5: 12.5, 34: 11.0, 42: 9.0, 43: 11.5, 56: 11.5, 64: 11.0, 69: 9.0}
+    out = mdp.replace_barriers(text, new)
+    changed = [(a, b) for a, b in zip(text.splitlines(), out.splitlines()) if a != b]
+    assert len(changed) == 7 and len(out.splitlines()) == len(text.splitlines())
+    s = _settings(tmp_path, out)
+    assert {a.number: a.barrier for a in s.atom_sets if a.number in new} == new
+    assert all(a.barrier == 7.5 for a in s.atom_sets if a.number not in new and not a.is_buffer)
+
+
 # ----------------------------------------------------------- reference site ---
 
 HIS_PKA = (6.0, 6.53, 6.92)   # bundled MD.mdp, states 1-3 of HSPT

@@ -56,7 +56,7 @@ from .potentials import (MOLAR_GAS_CONSTANT, DoubleWellParameters, double_well_p
 from .residues import (HISTIDINE_GROUPS, Site, build_sites, site_ids, Residue,
                        chain_offsets, build_residues)
 from .mdp import (DEFAULT_BARRIER, AtomSet, LambdaDynamicsSettings, read_mdp,
-                  read_lambda_dynamics_settings, site_atom_sets)
+                  read_lambda_dynamics_settings, site_atom_sets, replace_barriers)
 from .neighbours import (NEIGHBOUR_CUTOFF, GroStructure, read_gro, read_index, index_group,
                          beta_carbons, minimum_image_distance, neighbour_pairs, neighbour_map)
 from .protonation import (PROTONATED_BELOW, DEPROTONATED_ABOVE, STRICT_CUTOFFS, calculate_fractions,
@@ -87,7 +87,7 @@ __all__ = [
     "ph_term", "site_energy",
     "Site", "build_sites", "site_ids", "Residue", "chain_offsets", "build_residues",
     "DEFAULT_BARRIER", "AtomSet", "LambdaDynamicsSettings", "read_mdp",
-    "read_lambda_dynamics_settings", "site_atom_sets",
+    "read_lambda_dynamics_settings", "site_atom_sets", "replace_barriers",
     "NEIGHBOUR_CUTOFF", "GroStructure", "read_gro", "read_index", "index_group", "beta_carbons",
     "minimum_image_distance", "neighbour_pairs", "neighbour_map",
     "PROTONATED_BELOW", "DEPROTONATED_ABOVE", "STRICT_CUTOFFS", "calculate_fractions", "calculate_histidine_fractions",

@@ -184,6 +184,7 @@ order, three for a histidine and one for any other site, so each site of
 |---|---|
 | `read_lambda_dynamics_settings(path)` | A `LambdaDynamicsSettings`: `ph`, `temperature` (the first `ref-t`, in K, as the constant-pH code uses it) and `atom_sets`, one `AtomSet` per atom set in mdp order, the charge buffer included. Raises `ValueError` if λ-dynamics is off, or if the pH, `ref-t`, a group type's name or a titratable state's reference pKa is missing, an atom set names an unknown group type, or its number of initial λ differs from its number of states. |
 | `site_atom_sets(settings, sites)` | The `AtomSet` of each site, in the order of `sites`. Raises `ValueError` when a site has no atom set with its λ coordinates, the two name different group types, or the numbers of titratable atom sets and sites differ. |
+| `replace_barriers(text, barriers, header=None)` | The text of an mdp file with new barriers: `barriers` maps an atom set's number to its barrier (kJ/mol). Only the values of those atom sets' barrier lines change; an atom set without one gets one after its last line; `header` is put first as a comment. Raises `ValueError` for an atom set that is not in the file, or a barrier line given twice or without a value. |
 | `read_mdp(path)` | Every `key = value` of an mdp file, keyed as GROMACS matches them: lower case, without `-` and `_`. Text after `;` is a comment. Raises `ValueError` for a key given twice. |
 
 An `AtomSet` has `number` (the n of `lambda-dynamics-atom-set<n>-…`),

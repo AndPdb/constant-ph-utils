@@ -372,9 +372,9 @@ that prints their results. This module:
 | [`test_findings_histidine_stats.py`](test_findings_histidine_stats.py) | 5 | **Regression tests** for the histidine and statistics bugs F17–F19 and F25, all fixed. |
 | [`test_findings_cli_plots.py`](test_findings_cli_plots.py) | 15 | **Regression tests** for the command-line and plot bugs F01, F28–F31, F34–F38, C03 and C04, all fixed. |
 | [`test_audit_potentials.py`](test_audit_potentials.py) | 15 | **The λ potentials of GROMACS** (`constant_ph_utils.potentials`) against the GROMACS C++ code itself: see below. |
-| [`test_audit_barrier.py`](test_audit_barrier.py) | 71 | **The λ double-well barrier estimate** (`cph-barrier`), at function level: see below. |
+| [`test_audit_barrier.py`](test_audit_barrier.py) | 78 | **The λ double-well barrier estimate** (`cph-barrier`), at function level: see below. |
 | [`test_audit_barrier_cli.py`](test_audit_barrier_cli.py) (5 `slow`) | 35 | **`cph-barrier check` end to end**, on synthetic systems and on the reference system, and the two shortcuts that make it fast: see below. |
-| [`test_audit_barrier_record.py`](test_audit_barrier_record.py) | 50 | **The barrier search across rounds** (`constant_ph_utils.barrier_record`), **the neighbours of every site** (`constant_ph_utils.neighbours`), and both through `cph-barrier check --previous`: see below. |
+| [`test_audit_barrier_record.py`](test_audit_barrier_record.py) | 51 | **The barrier search across rounds** (`constant_ph_utils.barrier_record`), **the neighbours of every site** (`constant_ph_utils.neighbours`), and both through `cph-barrier check --previous`: see below. |
 | [`test_docs_terms.py`](test_docs_terms.py) | 97 | **The documents**: every Markdown document explains its abbreviations at their first use and writes out Latin abbreviations: see below. |
 
 **`test_harness.py`** checks that:
@@ -505,7 +505,13 @@ that prints their results. This module:
 - every error: λ-dynamics off, a missing pH, `ref-t` or reference pKa, an
   unknown group type, a wrong number of initial λ, a key given twice, two
   group types with one name, a value that is not a number; and sites that do
-  not match the atom sets.
+  not match the atom sets;
+- `replace_barriers`: only the named atom sets' barrier values change, every
+  other line stays byte for byte and reads back with the new barriers (also
+  on the bundled `MD.mdp`); the key as written, spaces, a comment and CRLF
+  line ends (Windows-style, carriage return and line feed) are kept; atom set
+  1 is not atom set 10; a missing barrier line is added after its atom set;
+  and its errors (an unknown atom set, an empty value, a barrier given twice).
 
 and, through `constant_ph_utils.barrier.ReferenceSite` (the reference site:
 the residue alone in water, its populations set by a tilt of each λ), that:
@@ -633,8 +639,9 @@ and, through `constant_ph_utils.neighbours`, on small `.gro` and index files:
   an empty group;
 
 and, end to end on a synthetic system with three replicas, three rounds of
-`cph-barrier check`, each run at the barriers of the previous round's
-`barriers_next.mdp`: round 1 fails every site and proposes its upward
+`cph-barrier check`: round 2 runs on the `next_round.mdp` that round 1 wrote
+(its mdp file with the barrier lines changed, and nothing else), round 3 at
+round 2's barriers with one changed; round 1 fails every site and proposes its upward
 predictions, with one pair of neighbours 6 Å apart; round 2 (`--floor 0.2`,
 one site `--seeded`) passes every site, builds an eight-row record with
 "raised" and "seeded", and, with `--max-search-rounds 2`, proposes the
@@ -642,7 +649,8 @@ confirmation round at B_pass; round 3, with one site 0.5 kJ/mol above its
 proposal (noted), gives the final verdicts and no next barriers; no round
 follows it; every input error of the new options stops the run before
 anything is written; and an `--out` folder that is not empty, an earlier
-round's included, is never overwritten.
+round's included, is never overwritten; with one mdp file per replica, each
+replica gets its own `next_round_<replica>.mdp`, which keeps its other settings.
 
 **`test_audit_potentials.py`** checks, against the GROMACS code compiled by
 `gromacs_harness.py`, that:

@@ -496,7 +496,7 @@ def three_rounds(tmp_path_factory):
     (fx.root / "index.ndx").write_text(ndx)
     structure = ["--structure", fx.root / "start.gro", "--index", fx.root / "index.ndx"]
     one = _run(fx, "round1", *structure, "--max-search-rounds", 2).check()
-    _mdp_from_fragment(fx, "round1", "MD2.mdp")
+    (fx.root / "MD2.mdp").write_text((base / "round1/next_round.mdp").read_text())   # as written by round 1
     two = _run(fx, "round2", *structure, "--max-search-rounds", 2, "--floor", 0.2, "--previous", "round1",
                "--seeded", "A:GLUT:20", mdp="MD2.mdp").check()
     nxt = pd.read_csv(base / "round2/barriers_next.csv")
@@ -521,6 +521,10 @@ def test_round_one_proposes_the_upward_predictions(three_rounds):
     lines = (base / "round1/barriers_next.mdp").read_text().splitlines()
     assert lines[0].startswith("; Barriers of round 2 (search)")
     assert lines[2:] == [f"lambda-dynamics-atom-set{i + 1}-barrier = {b:g}" for i, b in enumerate(nxt.next_barrier)]
+    full = (base / "round1/next_round.mdp").read_text().splitlines()
+    assert full[0].startswith("; Barriers of round 2 (search) set by cph-barrier check of round 1")
+    assert full[0].endswith("the rest as in MD.mdp")
+    assert full[1:] == mdp_text(ROWS, barrier=lambda i, row: f"{nxt.next_barrier.iloc[i]:g}").splitlines()
     summary = json.loads((base / "round1/next_round.json").read_text())
     assert (summary["round"], summary["next_kind"], summary["neighbours"]) == (1, "search", True)
     pairs = pd.read_csv(base / "round1/neighbours.csv")
@@ -555,7 +559,8 @@ def test_round_three_gives_the_final_verdicts(three_rounds):
     fx, base, (_, _, three), third = three_rounds
     final = pd.read_csv(base / "round3/confirmation.csv")
     assert list(final.final) == ["confirmed"] * 4 and list(final.barrier) == third
-    assert not (base / "round3/barriers_next.csv").exists() and not (base / "round3/barriers_next.mdp").exists()
+    assert not any((base / "round3" / name).exists()
+                   for name in ("barriers_next.csv", "barriers_next.mdp", "next_round.mdp"))
     summary = json.loads((base / "round3/next_round.json").read_text())
     assert (summary["round_kind"], summary["next_kind"]) == ("confirmation", "none")
     assert len(pd.read_csv(base / "round3/pass_fail_record.csv")) == 12
@@ -597,3 +602,28 @@ def test_results_are_never_overwritten(three_rounds):
     assert (base / "round2/barrier_check.csv").read_bytes() == before
     (base / "empty").mkdir()
     _run(fx, "empty").check()                                    # an empty folder is fine
+
+
+def test_one_mdp_per_replica_gives_one_next_mdp_per_replica(tmp_path):
+    """
+    With one --mdp per replica, each gets its own next_round_<replica>.mdp,
+    which keeps that replica's other settings (here its ref-t comment).
+    """
+    fx = make_fixture(tmp_path / "system", ROWS, dt=2.0, n_frames=6000, frac=lambda s, chain, r: 0.5)
+    paths = []
+    for label in fx.replicas:
+        path = fx.root / f"{label}.mdp"
+        path.write_text(mdp_text(ROWS).replace("ref-t = 300.0", f"ref-t = 300.0 ; {label}"))
+        paths.append(path)
+    args = ["check", "--lambdaref-path", fx.root, "--paths-md", *fx.replica_dirs.values(),
+            "--mdp", *paths, "--out", "out", "--begin", 0, "--grid", 7.5, 10, 0.5,
+            "--threads", 2, "--barrier-k", 1]
+    res = run_cli([str(a) for a in args], fx.root.parent, main=barrier_main).check()
+    out = res.cwd / "out"
+    nxt = pd.read_csv(out / "barriers_next.csv")
+    assert not (out / "next_round.mdp").exists()
+    for label in fx.replicas:
+        lines = (out / f"next_round_{label}.mdp").read_text().splitlines()
+        assert lines[0].endswith(f"the rest as in {label}.mdp")
+        expected = mdp_text(ROWS, barrier=lambda i, row: f"{nxt.next_barrier.iloc[i]:g}")
+        assert lines[1:] == expected.replace("ref-t = 300.0", f"ref-t = 300.0 ; {label}").splitlines()

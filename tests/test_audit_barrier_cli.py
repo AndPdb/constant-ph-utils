@@ -139,7 +139,7 @@ def test_synthetic_outputs(synthetic):
     assert (record["k"], record["source"], record["round"], record["round_kind"]) == (1.0, "given", 1, "search")
     assert sorted(p.name for p in (res.cwd / "out").iterdir()) == [
         "barrier_check.csv", "barrier_curves.csv", "barrier_k.json", "barriers_next.csv",
-        "barriers_next.mdp", "figures", "next_round.json", "pass_fail_record.csv"]
+        "barriers_next.mdp", "figures", "next_round.json", "next_round.mdp", "pass_fail_record.csv"]
     his = curves[curves.resid == 30]
     assert his[["population_1", "population_2", "population_3"]].notna().all().all()
     assert curves[curves.resid == 10].population_3.isna().all()

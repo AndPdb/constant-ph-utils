@@ -36,7 +36,7 @@ from .barrier_record import BLIND_RAISE, MAX_SEARCH_ROUNDS, SEARCH, Grid, next_b
 from .cli import _name_list, check_begin, report_begin
 from .export import replica_labels, write_table
 from .inputs import XVGData, read_lambda_reference
-from .mdp import AtomSet, read_lambda_dynamics_settings, site_atom_sets
+from .mdp import AtomSet, read_lambda_dynamics_settings, replace_barriers, site_atom_sets
 from .neighbours import NEIGHBOUR_CUTOFF, beta_carbons, neighbour_pairs, read_gro, read_index
 from .plotting.barrier import plot_barrier_curves
 from .residues import Site, build_sites
@@ -444,6 +444,29 @@ def mdp_fragment(table: pd.DataFrame, atom_sets: Dict[tuple, AtomSet], summary: 
     return "\n".join(lines) + "\n"
 
 
+def next_mdp_files(paths: List[str], labels: List[str], table: pd.DataFrame,
+                   atom_sets: Dict[tuple, AtomSet], summary: dict) -> Dict[str, str]:
+    """
+    The mdp files of the next round, by output name: each --mdp file with the
+    next barrier of every site (``replace_barriers``). One file gives
+    next_round.mdp; one per replica gives next_round_<replica>.mdp.
+    """
+    numbers = {atom_sets[(c, r, int(i))].number: float(b)
+               for c, r, i, b in zip(table.chain, table.resname, table.resid, table.next_barrier)}
+    header = (f"Barriers of round {summary['round'] + 1} ({summary['next_kind']}) set by cph-barrier "
+              f"check of round {summary['round']} (constant-ph-utils {__version__}); the rest as in ")
+    names = ["next_round.mdp"] if len(paths) == 1 else [f"next_round_{label}.mdp" for label in labels]
+    out = {}
+    for name, path in zip(names, paths):
+        with open(path, encoding="utf-8", errors="replace") as fh:
+            text = fh.read()
+        try:
+            out[name] = replace_barriers(text, numbers, header + os.path.basename(path))
+        except ValueError as e:
+            raise ValueError(f"--mdp: {path}: {e}") from None
+    return out
+
+
 def report_record(summary: dict, table: pd.DataFrame, names: Dict[tuple, str]) -> None:
     """The state of the search after this round, and what comes next."""
     what = f"Round {summary['round']} ({summary['round_kind']})"
@@ -550,6 +573,9 @@ def run_check(args) -> None:
                    neighbours=args.structure is not None, version=__version__)
     report_record(summary, nxt, by_key)
 
+    by_site = {site_key(s): a for s, a in zip(sites, atom_sets)}
+    mdp_files = {} if summary["next_kind"] == "none" else next_mdp_files(args.mdp, labels, nxt, by_site, summary)
+
     os.makedirs(args.out, exist_ok=True)
     write_table(checks, os.path.join(args.out, "barrier_check.csv"))
     write_table(curves_table(rounds, labels), os.path.join(args.out, "barrier_curves.csv"))
@@ -563,7 +589,10 @@ def run_check(args) -> None:
     else:
         write_table(nxt, os.path.join(args.out, "barriers_next.csv"))
         with open(os.path.join(args.out, "barriers_next.mdp"), "w", encoding="utf-8") as fh:
-            fh.write(mdp_fragment(nxt, {site_key(s): a for s, a in zip(sites, atom_sets)}, summary))
+            fh.write(mdp_fragment(nxt, by_site, summary))
+    for name, text in mdp_files.items():
+        with open(os.path.join(args.out, name), "w", encoding="utf-8") as fh:
+            fh.write(text)
     _write_json(summary, os.path.join(args.out, "next_round.json"))
     figures = os.path.join(args.out, "figures")
     for r in rounds:

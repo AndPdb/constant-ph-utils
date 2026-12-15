@@ -47,6 +47,9 @@ It also writes:
 - `pass_fail_record.csv`, one row per site and round;
 - `barriers_next.csv`, the next barrier of every site and why;
 - `barriers_next.mdp`, the barrier lines to copy into the next mdp file;
+- `next_round.mdp`, the mdp file of the round with the next barriers and
+  every other line unchanged (one per replica, `next_round_<replica>.mdp`,
+  when each replica has its own mdp file);
 - `next_round.json`, the kind of the next round;
 - `confirmation.csv`, the final verdicts after the confirmation round.
 
