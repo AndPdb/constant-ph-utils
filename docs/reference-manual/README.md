@@ -9,6 +9,8 @@ protonated.
 | Page | Contents |
 |---|---|
 | [Protonation states](protonation-states.md) | How each frame is classified, for single-site residues and histidines; which histidine tautomer is which; what the cutoffs count and how sensitive the fractions are to them; the protonated fraction of a replica and its running fraction; how a site is sampled inside one replica. |
+| [Barrier estimation](barrier-estimation.md) | How much time at fractional charge is normal for a site: the λ potentials that depend on the barrier; the reference site, the same residue alone in water; why its share depends on how far the pKa is from the pH; histidines; how the shares are computed; what the reference site assumes; reweighting to other barriers and its limits; the allowance, the verdict, K and the predicted barrier; sites trapped in one stretch; the search across rounds and its record; the limits. |
+| [Barrier estimation: the reference histidine, line by line](barrier-estimation-histidines.md) | One histidine of the bundled run, His559, followed through the code that computes its reference share: the grid, the weights, the sum over the triangle where the three λ add up to 1, the fit of the tilts; where the time goes, and a faster way to do the same sum. |
 | [Statistics over replicas](statistics.md) | How to compute the uncertainty of a constant-pH run, in short; mean, standard error, degrees of freedom and 95 % confidence interval over replicas; why replicas and not frames; how many replicas; chains of a homomer; the chain-difference test; the sampling checks; the convergence curves; discarding the start of each replica; the errors that replicas cannot show; from a fraction to a pKa; what the tool does not offer. |
 
 ## References
@@ -174,6 +176,123 @@ The histidine tautomers are paired with their reference pKa values after:
 and the inverted pairing in the Amber force-field parameters of phbuilder 1.5,
 the program that prepares constant-pH simulations for GROMACS, is reported as
 [phbuilder issue #51](https://gitlab.com/gromacs-constantph/phbuilder/-/work_items/51).
+
+The module `constant_ph_utils.potentials` computes the double well and the pH
+term as GROMACS computes them: it translates, in single precision, the
+functions `dwpPotential`, `pHPotential` and `init_lambda_dwp` (lines 85-365 of
+`src/gromacs/applied_forces/constant_ph/constant_ph.cpp`), and the module
+`constant_ph_utils.mdp` reads the mdp file as `constant_ph.cpp` and
+`read_params.cpp` read it. Every equation, potential form and translated
+function is taken from this one version of GROMACS (licensed under the GNU
+Lesser General Public License, LGPL, version 2.1 or later), the code that
+reference 1 describes:
+
+25. GROMACS 2021-beta1 with the constant-pH code (2021-beta1 is the version
+    string of its `cmake/gmxVersionInfo.cmake`),
+    <https://gitlab.com/gromacs-constantph/constantph>, commit `28807b1`
+    (`28807b1162cacd9dc797520bc509d12edca13d1a`).
+
+The reference site of the barrier estimate (`constant_ph_utils.barrier`), the
+same residue alone in water at the reference barrier of 7.5 kJ/mol (kilojoules
+per mole; reference 2), integrates over λ with the composite trapezoidal rule,
+and finds the tilt that sets its populations with Brent's method (computed by
+SciPy, reference 3):
+
+26. NIST Digital Library of Mathematical Functions, §3.5(i), eqs 3.5.2-3.5.3,
+    <https://dlmf.nist.gov/3.5>, release 1.2.8 of 2026-09-15;
+    F. W. J. Olver, A. B. Olde Daalhuis, D. W. Lozier, B. I. Schneider,
+    R. F. Boisvert, C. W. Clark, B. R. Miller, B. V. Saunders, H. S. Cohl and
+    M. A. McClain, eds.
+27. R. P. Brent,
+    *Algorithms for Minimization without Derivatives*, chapter 4
+    (Prentice-Hall, Englewood Cliffs, NJ, 1973).
+
+The frames of a replica are reweighted from the barrier they were simulated
+with to other barriers by free-energy perturbation (`barrier.reweight`), and
+the fraction of frames that effectively remain, kish_neff, is Kish's
+effective sample size over the number of frames, (Σw)² / (N Σw²) for weights
+w of N frames, the inverse of his design effect of unequal weights. The same
+formula is the usual effective sample size of importance sampling (Kong, Liu
+and Wong); Elvira, Martino and Robert explain it and its limits:
+
+28. R. W. Zwanzig,
+    "High-temperature equation of state by a perturbation method. I.
+    Nonpolar gases",
+    *J. Chem. Phys.* **22**, 1420–1426 (1954),
+    [doi:10.1063/1.1740409](https://doi.org/10.1063/1.1740409).
+29. L. Kish,
+    *Survey Sampling* (Wiley, New York, 1965).
+30. L. Kish,
+    "Weighting for unequal P<sub>i</sub>",
+    *J. Off. Stat.* **8**, 183–200 (1992).
+31. A. Kong, J. S. Liu and W. H. Wong,
+    "Sequential imputations and Bayesian missing data problems",
+    *J. Am. Stat. Assoc.* **89**, 278–288 (1994),
+    [doi:10.1080/01621459.1994.10476469](https://doi.org/10.1080/01621459.1994.10476469).
+32. V. Elvira, L. Martino and C. P. Robert,
+    "Rethinking the effective sample size",
+    *Int. Stat. Rev.* **90**, 525–550 (2022),
+    [doi:10.1111/insr.12500](https://doi.org/10.1111/insr.12500).
+
+The barrier estimate calibrates K, how much more time at fractional charge
+than its reference site an ordinary site of the run may show, as a robust
+95 % point of the sites' ratios: the median and the median absolute
+deviation (MAD) of their logarithms, the MAD scaled by 1.4826 to estimate a
+standard deviation. Its 5-95 % range comes from bootstrap resamples of the
+sites:
+
+33. P. J. Rousseeuw and C. Croux,
+    "Alternatives to the median absolute deviation",
+    *J. Am. Stat. Assoc.* **88**, 1273–1283 (1993),
+    [doi:10.1080/01621459.1993.10476408](https://doi.org/10.1080/01621459.1993.10476408).
+34. B. Efron,
+    "Bootstrap methods: another look at the jackknife",
+    *Ann. Stat.* **7**, 1–26 (1979),
+    [doi:10.1214/aos/1176344552](https://doi.org/10.1214/aos/1176344552).
+
+The weight of a histidine over the plane where its three λ add up to 1 is
+summed with NumPy's convolution:
+
+35. C. R. Harris, K. J. Millman, S. J. van der Walt, R. Gommers et al.,
+    "Array programming with NumPy",
+    *Nature* **585**, 357–362 (2020),
+    [doi:10.1038/s41586-020-2649-2](https://doi.org/10.1038/s41586-020-2649-2).
+
+The largest share a reference site can reach, which lets the barrier estimate
+skip fits that cannot change an allowance, is found by the simplex method of
+Nelder and Mead (computed by SciPy, reference 3):
+
+36. J. A. Nelder and R. Mead,
+    "A simplex method for function minimization",
+    *Comput. J.* **7**, 308–313 (1965),
+    [doi:10.1093/comjnl/7.4.308](https://doi.org/10.1093/comjnl/7.4.308).
+
+The record of a barrier search across rounds (`constant_ph_utils.barrier_record`:
+which results are in use, when a site has settled, its next barrier, and the
+confirmation round) follows the rules of constantph-barrier-setup, from which
+its code and tests are adapted:
+
+37. A. Pasquadibisceglie, constantph-barrier-setup, METHOD.md §6 and
+    `cph_barrier/rules.py`,
+    <https://github.com/AndPdb/constantph-barrier-setup>, commit `72f895c`.
+
+A site whose environment responds to its charge sees a lower effective
+barrier: the free energy of charging bends down in λ, in the linear-response
+picture of:
+
+38. R. M. Levy, M. Belhadj and D. B. Kitchen,
+    "Gaussian fluctuation formula for electrostatic free-energy changes in
+    solution",
+    *J. Chem. Phys.* **95**, 3627–3633 (1991),
+    [doi:10.1063/1.460813](https://doi.org/10.1063/1.460813).
+
+The neighbours of every site (`constant_ph_utils.neighbours`) are found by
+reading the `.gro` structure (`get_w_conf` in `src/gromacs/fileio/groio.cpp`)
+and the index file (`init_index` in `src/gromacs/topology/index.cpp`) as
+GROMACS does, finding an atom set's index group as grompp does
+(`search_string` in `src/gromacs/gmxpreprocess/readir.cpp`), and reducing
+distances to the nearest periodic image as `pbc_dx_aiuc` does
+(`src/gromacs/pbcutil/pbc.cpp`), all of reference 25.
 
 The [test suite](../../tests/README.md) checks every number the tool writes
 against a separate implementation of these rules.

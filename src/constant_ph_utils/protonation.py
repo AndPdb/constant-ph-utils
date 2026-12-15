@@ -6,12 +6,10 @@ Copyright (C) 2026  Andrea Pasquadibisceglie
 Licensed under GPL-3.0-or-later; see LICENSE for the full text.
 """
 
-import warnings
 from typing import List, Sequence, Tuple
 
 import numpy as np
 
-from ._deprecation import renamed_parameters
 from .inputs import XVGData
 from .residues import Residue
 
@@ -149,7 +147,6 @@ def site_running_avg(site, xvg_data) -> Tuple[np.ndarray, np.ndarray]:
     return xvg_data[coords[0]][:, 0], frac
 
 
-@renamed_parameters(group="residue")
 def residue_fractions(residue: Residue, replicas: Sequence[XVGData],
                       protonated_below: float = PROTONATED_BELOW,
                       deprotonated_above: float = DEPROTONATED_ABOVE) -> np.ndarray:
@@ -161,16 +158,3 @@ def residue_fractions(residue: Residue, replicas: Sequence[XVGData],
     return np.array([[site_fraction(site, rep, protonated_below, deprotonated_above)
                       for site in residue.sites] for rep in replicas],
                     dtype=float).reshape(len(replicas), len(residue.sites))
-
-
-# Names before 0.4: still importable until 0.5, with a FutureWarning on use.
-_RENAMED = {"PROT_BELOW": "PROTONATED_BELOW", "DEPROT_ABOVE": "DEPROTONATED_ABOVE",
-            "site_timeseries": "site_running_avg", "group_fractions": "residue_fractions"}
-
-
-def __getattr__(name):
-    if name in _RENAMED:
-        warnings.warn(f"{__name__}.{name} is deprecated and will be removed in 0.5; "
-                      f"use {_RENAMED[name]}.", FutureWarning, stacklevel=2)
-        return globals()[_RENAMED[name]]
-    raise AttributeError(f"module {__name__!r} has no attribute {name!r}")

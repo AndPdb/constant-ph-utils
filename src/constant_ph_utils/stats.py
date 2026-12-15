@@ -15,13 +15,12 @@ from typing import Optional, Sequence, Tuple
 
 import numpy as np
 
-from ._deprecation import renamed_parameters
 from .inputs import XVGData
 from .protonation import STRICT_CUTOFFS, residue_fractions, site_running_avg
 from .residues import Residue
 from .sampling import ResidueSampling, residue_sampling
 
-__all__ = ["avg_se", "t_cdf", "t_quantile", "CHAIN_DIFF_MIN", "FEW_SAMPLES", "UNASSIGNED_MAX",
+__all__ = ["avg_se", "t_quantile", "CHAIN_DIFF_MIN", "FEW_SAMPLES", "UNASSIGNED_MAX",
            "SLOW_MODES_LEVEL", "ResidueStats", "fraction_stats", "residue_stats",
            "residue_convergence", "ConvergenceCurve", "convergence_curves", "sampled_frames"]
 
@@ -44,22 +43,6 @@ def avg_se(values) -> Tuple[float, float, int]:
         return float("nan"), float("nan"), 0
     se = np.std(v, ddof=1) / np.sqrt(n) if n >= 2 else float("nan")
     return np.mean(v), se, n
-
-
-def t_cdf(t: float, df: float) -> float:
-    """
-    Cumulative distribution function of Student's t with df degrees of
-    freedom, computed by SciPy (``scipy.stats.t``; Virtanen et al., Nat.
-    Methods 17, 261-272, 2020).
-
-    Deprecated in 0.4 and removed in 0.5: the package no longer uses it, since
-    SciPy gives the quantile directly. Use ``scipy.stats.t.cdf(t, df)``. Every
-    call warns (FutureWarning, shown by default, at the caller's line).
-    """
-    warnings.warn("constant_ph_utils.t_cdf is deprecated and will be removed in 0.5; "
-                  "use scipy.stats.t.cdf(t, df).", FutureWarning, stacklevel=2)
-    from scipy.stats import t as student_t      # imported here: the package imports fast
-    return float(student_t.cdf(t, df))
 
 
 def t_quantile(q: float, dof: float) -> float:
@@ -142,8 +125,6 @@ class ResidueStats:
             own; property chain_ci95_bounded, each chain's clipped interval.
         chain_diff: for each chain, the average over replicas of its fraction
             minus the average of the other chains (NaN with a single chain).
-        The names before 0.4 (mean, n, chain_mean, chain_n, df) still work but
-        warn; they are removed in 0.5.
         chain_flag: for each chain, whether chain_diff is both significant (paired
             t test over replicas, 95 %) and larger than the practical threshold.
         sampling: how each site of the residue is sampled in each replica
@@ -178,21 +159,6 @@ class ResidueStats:
     def dof(self) -> int:
         """Degrees of freedom of the standard error (n - 1)."""
         return max(self.n_replicas - 1, 0)
-
-    # Names before 0.4, removed in 0.5: each use warns (FutureWarning) at the caller's line.
-    def _renamed(self, old: str, new: str):
-        warnings.warn(f"ResidueStats.{old} is deprecated and will be removed in 0.5; "
-                      f"use ResidueStats.{new}.", FutureWarning, stacklevel=3)
-        return getattr(self, new)
-
-    df = property(lambda self: self._renamed("df", "dof"),
-                  doc="Deprecated: dof ('df' reads like a pandas DataFrame).")
-    mean = property(lambda self: self._renamed("mean", "avg"), doc="Deprecated: avg.")
-    n = property(lambda self: self._renamed("n", "n_replicas"), doc="Deprecated: n_replicas.")
-    chain_mean = property(lambda self: self._renamed("chain_mean", "chain_avg"),
-                          doc="Deprecated: chain_avg.")
-    chain_n = property(lambda self: self._renamed("chain_n", "chain_n_replicas"),
-                       doc="Deprecated: chain_n_replicas.")
 
     @property
     def ci95(self) -> Tuple[float, float]:
@@ -548,7 +514,6 @@ def fraction_stats(values, min_difference: float = CHAIN_DIFF_MIN,
                         sampling=sampling, max_unassigned=max_unassigned)
 
 
-@renamed_parameters(group="residue")
 def residue_stats(residue: Residue, replicas: Sequence[XVGData],
                   min_difference: float = CHAIN_DIFF_MIN,
                   max_unassigned: float = UNASSIGNED_MAX) -> ResidueStats:
@@ -587,7 +552,6 @@ def sampled_frames(n: int, max_points: int) -> np.ndarray:
     return idx if idx[-1] == n - 1 else np.append(idx, n - 1)
 
 
-@renamed_parameters(group="residue")
 def residue_convergence(residue: Residue, replicas: Sequence[XVGData]):
     """
     Running protonated fraction of a residue over replicas, against the time
@@ -664,7 +628,6 @@ class ConvergenceCurve(_CurveFields):
         return curve
 
 
-@renamed_parameters(group="residue")
 def convergence_curves(residue: Residue, replicas: Sequence[XVGData], per_chain: bool = False,
                        max_points: int = 2000):
     """
@@ -682,16 +645,3 @@ def convergence_curves(residue: Residue, replicas: Sequence[XVGData], per_chain:
         curves.append(ConvergenceCurve(chain, time, avg, se, n, points=points,
                                        replica_values=rows[:, points]))
     return curves
-
-
-# Names before 0.4: still importable until 0.5, with a FutureWarning on use.
-_RENAMED = {"mean_se": "avg_se", "GroupStats": "ResidueStats", "group_stats": "residue_stats",
-            "group_convergence": "residue_convergence"}
-
-
-def __getattr__(name):
-    if name in _RENAMED:
-        warnings.warn(f"{__name__}.{name} is deprecated and will be removed in 0.5; "
-                      f"use {_RENAMED[name]}.", FutureWarning, stacklevel=2)
-        return globals()[_RENAMED[name]]
-    raise AttributeError(f"module {__name__!r} has no attribute {name!r}")

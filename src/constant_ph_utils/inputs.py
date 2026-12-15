@@ -10,8 +10,7 @@ import math
 import operator
 import os
 from concurrent.futures import ProcessPoolExecutor, as_completed
-import warnings
-from dataclasses import InitVar, dataclass, field
+from dataclasses import dataclass, field
 from typing import Dict, List, Optional, Tuple
 
 import numpy as np
@@ -142,7 +141,6 @@ class XVGData:
     Args:
         analysis_dir: Directory containing the XVG files.
         lambda_coords: Lambda-coordinate ids to load. Every file must exist.
-            ``coordids``, the name before 0.4, still works but warns.
         num_rows: Optional cap on the data rows read per file (truncates the
             trajectory; a warning is printed when it does). None reads all.
         num_threads: Number of worker processes used for loading.
@@ -171,19 +169,13 @@ class XVGData:
     num_threads: int = 2
     verbose: bool = False
     filenames: Optional[Dict[int, str]] = None
-    coordids: InitVar[Optional[List[int]]] = None      # name before 0.4; warns
     begin_ps: float = 0.0
     data: Dict[int, np.ndarray] = field(
         default_factory=dict, init=False, repr=False)
     t0: float = field(default=float("nan"), init=False)
     begin_row: int = field(default=0, init=False)
 
-    def __post_init__(self, coordids=None):
-        if coordids is not None:
-            warnings.warn("XVGData(coordids=...) is deprecated and will be removed in 0.5; "
-                          "use XVGData(lambda_coords=...).", FutureWarning, stacklevel=3)
-            if not self.lambda_coords:
-                self.lambda_coords = list(coordids)
+    def __post_init__(self):
         if not (math.isfinite(self.begin_ps) and self.begin_ps >= 0):
             raise ValueError(f"begin_ps must be a finite time >= 0 ps, not {self.begin_ps}.")
         # safe place to call the loader after the instance exists

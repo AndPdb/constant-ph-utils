@@ -13,7 +13,6 @@ import matplotlib.pyplot as plt
 import numpy as np
 from matplotlib.gridspec import GridSpec
 
-from .._deprecation import renamed_parameters
 from ..inputs import XVGData
 from ..residues import Residue
 from ..stats import residue_stats
@@ -59,7 +58,6 @@ def _value_labels(ax, x, heights, above, labels, padding, text_kw):
                     textcoords="offset points", ha="center", va="bottom", **text_kw)
 
 
-@renamed_parameters(groups="residues")
 def plot_protonation_fraction(replicas: List[XVGData], residues: Sequence[Residue],
                               stats=None, single_letter=False, max_bars_per_subplot=25,
                               show_replicas=True, per_chain: bool = False,

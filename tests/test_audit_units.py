@@ -440,19 +440,6 @@ def test_t_quantile(dof):
     assert cph.t_quantile(0.975, 1e6) == pytest.approx(1.959964, abs=1e-5)
 
 
-def test_t_cdf_is_deprecated_but_still_correct():
-    """
-    t_cdf warns (FutureWarning, shown by default) naming scipy.stats.t.cdf, at
-    the caller's line, and still returns Student's t distribution function:
-    the closed form for 2 degrees of freedom, 1/2 + t / (2 sqrt(2 + t^2)).
-    """
-    t = 1.7
-    with pytest.warns(FutureWarning, match=r"scipy\.stats\.t\.cdf") as caught:
-        value = cph.t_cdf(t, 2)
-    assert caught[0].filename == __file__
-    assert value == pytest.approx(0.5 + t / (2 * math.sqrt(2 + t * t)), rel=1e-12)
-
-
 def test_convergence_spread_is_checked():
     """PlotOptions and single_residue_convergence accept 'replicas' or 'se' only."""
     from constant_ph_utils import plotting
@@ -554,139 +541,57 @@ def test_interval_clipped_to_fraction_range(values, clipped):
     assert s.ci95_clipped is clipped
 
 
-#: Names of 0.3 renamed in 0.4: "group" also names phbuilder's titratable
-#: groups (GLUT, HSPT), so the residues reported are Residue, ResidueStats, ...
-#: (GroupSampling and group_sampling, new in 0.4, were never released and
-#: became ResidueSampling and residue_sampling without an alias.)
-RESIDUE_NAMES = {"residues.ResidueGroup": ("ResidueGroup", "Residue"),
-                 "residues.build_groups": ("build_groups", "build_residues"),
-                 "protonation.group_fractions": ("group_fractions", "residue_fractions"),
-                 "stats.GroupStats": ("GroupStats", "ResidueStats"),
-                 "stats.group_stats": ("group_stats", "residue_stats"),
-                 "stats.group_convergence": ("group_convergence", "residue_convergence")}
+#: The names of 0.3 renamed in 0.4, which warned in 0.4 and are removed in
+#: 0.5, by the module that held each, with t_cdf (deprecated in 0.4).
+#: "group" also names phbuilder's titratable groups (GLUT, HSPT), hence
+#: Residue, ResidueStats, ...
+REMOVED_IN_0_5 = {
+    "residues": ("lambda_ids", "ResidueGroup", "build_groups"),
+    "protonation": ("PROT_BELOW", "DEPROT_ABOVE", "site_timeseries", "group_fractions"),
+    "stats": ("mean_se", "GroupStats", "group_stats", "group_convergence", "t_cdf"),
+    "export": ("sample_frames", "timeseries_table", "save_timeseries_npz"),
+    "plotting.replica": ("plot_protonation_timeseries",),
+}
 
 
-@pytest.mark.parametrize("old, new", [
-    ("PROT_BELOW", "PROTONATED_BELOW"), ("DEPROT_ABOVE", "DEPROTONATED_ABOVE"),
-    ("site_timeseries", "site_running_avg"), ("mean_se", "avg_se"),
-    ("sample_frames", "sampled_frames"), ("timeseries_table", "running_avg_table"),
-    ("save_timeseries_npz", "save_running_avg_npz"), ("lambda_ids", "site_ids"),
-    *RESIDUE_NAMES.values(),
-])
-def test_package_names_before_0_4_still_work_but_warn(old, new):
-    """The 0.3 names of the package still give the same object until 0.5, warning (FutureWarning) at the caller's line."""
-    with pytest.warns(FutureWarning, match=rf"{old} is deprecated.*{new}") as caught:
-        value = getattr(cph, old)
-    assert value is getattr(cph, new) and caught[0].filename == __file__
-
-
-def test_plotting_name_before_0_4_still_works_but_warns():
-    with pytest.warns(FutureWarning, match="plot_protonation_running_avg"):
-        assert plotting.plot_protonation_timeseries is plotting.plot_protonation_running_avg
-
-
-@pytest.mark.parametrize("old, new", [("df", "dof"), ("mean", "avg"), ("n", "n_replicas"),
-                                      ("chain_mean", "chain_avg"), ("chain_n", "chain_n_replicas")])
-def test_residue_stats_names_before_0_4_still_work_but_warn(old, new):
-    """ResidueStats attributes renamed in 0.4 ('df' reads like a DataFrame, mean -> avg, n -> n_replicas)."""
-    s = cph.fraction_stats([0.2, 0.4, 0.6])
-    with pytest.warns(FutureWarning, match=rf"ResidueStats\.{old} is deprecated.*ResidueStats\.{new}") as caught:
-        value = getattr(s, old)
-    assert value == getattr(s, new) and caught[0].filename == __file__
-
-
-@pytest.mark.parametrize("where", list(RESIDUE_NAMES))
-def test_module_residue_names_before_0_4_still_work_but_warn(where):
-    """Each module's old name (ResidueGroup, GroupStats, ...) is its new one, with a FutureWarning."""
+def test_names_deprecated_in_0_4_are_removed():
+    """The names that warned in 0.4 are gone from the package, its modules and their __all__."""
     import importlib
-    module = importlib.import_module(f"constant_ph_utils.{where.split('.')[0]}")
-    old, new = RESIDUE_NAMES[where]
-    with pytest.warns(FutureWarning, match=rf"{old} is deprecated.*use {new}") as caught:
-        value = getattr(module, old)
-    assert value is getattr(module, new) and caught[0].filename == __file__
+    import importlib.util
+    left = []
+    for where, names in REMOVED_IN_0_5.items():
+        module = importlib.import_module(f"constant_ph_utils.{where}")
+        package = plotting if where.startswith("plotting") else cph
+        for name in names:
+            for m in (module, package):
+                if hasattr(m, name) or name in getattr(m, "__all__", ()):
+                    left.append(f"{m.__name__}.{name}")
+    assert not left, left
+    assert importlib.util.find_spec("constant_ph_utils._deprecation") is None
 
 
-@pytest.fixture(scope="module")
-def three_replicas(tmp_path_factory):
-    """The first residue of a synthetic chain and its three replicas, MD1-MD3."""
-    fx = make_fixture(tmp_path_factory.mktemp("renamed") / "data", basic_rows("A"))
-    sites = cph.build_sites(cph.read_lambda_reference(str(fx.table)))
-    replicas = [cph.XVGData(str(fx.replica_dirs[r]), lambda_coords=[c for s in sites for c in s.lambda_coords],
-                            num_threads=1) for r in fx.replicas]
-    return cph.build_residues(sites)[0], replicas, list(fx.replicas)
-
-
-def _same(a, b):
-    """Results of two calls are equal: arrays (NaN included), tables, dataclasses, tuples."""
-    if isinstance(a, (tuple, list)):
-        return len(a) == len(b) and all(_same(x, y) for x, y in zip(a, b))
-    if isinstance(a, np.ndarray):
-        return np.array_equal(a, b, equal_nan=True)
-    if hasattr(a, "equals"):                                  # pandas
-        return a.equals(b)
-    if dataclasses.is_dataclass(a):
-        return all(_same(getattr(a, f.name), getattr(b, f.name)) for f in dataclasses.fields(a))
-    return a == b or (a != a and b != b)                      # NaN equals NaN here
-
-
-#: Functions whose residue parameter is renamed in 0.4: (function, old keyword, other arguments).
-RENAMED_PARAMETERS = [
-    ("residue_fractions", "group", lambda res, reps, labels, tmp: dict(replicas=reps)),
-    ("residue_stats", "group", lambda res, reps, labels, tmp: dict(replicas=reps)),
-    ("residue_convergence", "group", lambda res, reps, labels, tmp: dict(replicas=reps)),
-    ("convergence_curves", "group", lambda res, reps, labels, tmp: dict(replicas=reps)),
-    ("convergence_table", "groups", lambda res, reps, labels, tmp: dict(replicas=reps, labels=labels)),
-    ("fraction_tables", "groups",
-     lambda res, reps, labels, tmp: dict(stats={res: cph.residue_stats(res, reps)}, labels=labels)),
-    ("save_fraction_npz", "groups",
-     lambda res, reps, labels, tmp: dict(stats={res: cph.residue_stats(res, reps)}, folder=str(tmp))),
-]
-
-
-@pytest.mark.parametrize("name, old, other", RENAMED_PARAMETERS, ids=[c[0] for c in RENAMED_PARAMETERS])
-def test_parameters_renamed_in_0_4_still_accept_the_old_keyword(three_replicas, tmp_path, name, old, other):
+def test_attributes_and_keywords_deprecated_in_0_4_are_removed(tmp_path):
     """
-    group= / groups= still work until 0.5 with a FutureWarning at the caller's
-    line, and give what residue= / residues= give; the signature shows the new name.
+    ResidueStats.df/mean/n/chain_mean/chain_n, Site.coords and
+    XVGData(coordids=...) are gone, and no function takes group= or groups=
+    any more: the old keyword is a TypeError, as for any unknown keyword.
     """
     import inspect
-    import warnings
-    residue, replicas, labels = three_replicas
-    func = getattr(cph, name)
-    new = {"group": "residue", "groups": "residues"}[old]
-    value = residue if old == "group" else [residue]
-    assert new in inspect.signature(func).parameters and old not in inspect.signature(func).parameters
-    with warnings.catch_warnings():
-        warnings.simplefilter("error")                        # the new keyword never warns
-        expected = func(**{new: value}, **other(residue, replicas, labels, tmp_path / "new"))
-    with pytest.warns(FutureWarning, match=rf"{name}\({old}=\.\.\.\).*{name}\({new}=\.\.\.\)") as caught:
-        got = func(**{old: value}, **other(residue, replicas, labels, tmp_path / "old"))
-    assert caught[0].filename == __file__ and _same(got, expected)
-    with pytest.raises(TypeError, match=f"both '{old}' and '{new}'"):
-        func(**{old: value, new: value}, **other(residue, replicas, labels, tmp_path / "both"))
-
-
-@pytest.mark.parametrize("name, old", [("plot_protonation_fraction", "groups"),
-                                       ("plot_protonation_convergence", "groups"),
-                                       ("single_residue_convergence", "group")])
-def test_plot_parameters_renamed_in_0_4_still_accept_the_old_keyword(three_replicas, name, old):
-    """The plotting functions take residue= / residues=; group= / groups= warn until 0.5."""
-    residue, replicas, _ = three_replicas
-    value = residue if old == "group" else [residue]
-    with pytest.warns(FutureWarning, match=rf"{name}\({old}=\.\.\.\)"):
-        getattr(plotting, name)(replicas=replicas, **{old: value})
-    plt.close("all")
-
-
-def test_lambda_coords_names_before_0_4_still_work_but_warn(tmp_path):
-    """Site.coords and XVGData(coordids=...) are now lambda_coords; the old names warn until 0.5."""
-    site = cph.Site(0, "A", 10, "ASPT", (1,))
-    with pytest.warns(FutureWarning, match="Site.lambda_coords"):
-        assert site.coords == site.lambda_coords == (1,)
-    (tmp_path / "cphmd-coord-1.xvg").write_text("0 0.1\n1 0.9\n")
-    with pytest.warns(FutureWarning, match=r"XVGData\(lambda_coords=\.\.\.\)"):
-        data = cph.XVGData(str(tmp_path), coordids=[1], num_threads=1)
-    assert data.lambda_coords == [1] and data[1].shape == (2, 2)
+    s = cph.fraction_stats([0.2, 0.4, 0.6])
+    assert not [a for a in ("df", "mean", "n", "chain_mean", "chain_n") if hasattr(s, a)]
+    assert not hasattr(cph.Site(0, "A", 10, "ASPT", (1,)), "coords")
+    with pytest.raises(TypeError, match="coordids"):
+        cph.XVGData(str(tmp_path), coordids=[1], num_threads=1)
+    functions = [cph.residue_fractions, cph.residue_stats, cph.residue_convergence, cph.convergence_curves,
+                 cph.convergence_table, cph.fraction_tables, cph.save_fraction_npz,
+                 plotting.plot_protonation_fraction, plotting.plot_protonation_convergence,
+                 plotting.single_residue_convergence]
+    for func in functions:
+        parameters = inspect.signature(func).parameters
+        assert "group" not in parameters and "groups" not in parameters, func.__name__
+        assert "residue" in parameters or "residues" in parameters, func.__name__
+    with pytest.raises(TypeError, match="group"):
+        cph.residue_stats(group=None, replicas=[])
 
 
 def test_unknown_names_still_raise():
@@ -939,9 +844,11 @@ def test_convergence_counts_from_the_start_of_each_replica(tmp_path):
 # ---------------------------------------------------------- package layout ---
 
 #: Each module may import only modules of a lower rank: dependencies point one way.
-MODULE_RANK = {"_deprecation": -1, "inputs": 0, "residues": 1, "protonation": 2, "sampling": 3, "stats": 4,
-               "export": 5, "plotting.style": 6, "plotting.replica": 7,
-               "plotting.convergence": 7, "plotting.bars": 7, "plotting": 8, "cli": 9}
+MODULE_RANK = {"inputs": 0, "potentials": 0.5, "residues": 1, "mdp": 1.5, "neighbours": 1.7,
+               "protonation": 2,
+               "sampling": 3, "stats": 4, "barrier": 4.5, "barrier_record": 4.6, "export": 5, "plotting.style": 6, "plotting.replica": 7,
+               "plotting.convergence": 7, "plotting.bars": 7, "plotting.barrier": 7, "plotting": 8, "cli": 9,
+               "barrier_cli": 10}
 
 
 def _package_imports(path, package_dir):
@@ -963,9 +870,10 @@ def _package_imports(path, package_dir):
 
 def test_modules_depend_only_on_earlier_ones():
     """
-    inputs -> residues -> protonation -> sampling -> stats -> export -> plotting -> cli:
-    a module imports only modules before it (the private _deprecation helper
-    comes first), and the analysis modules never import matplotlib.
+    inputs -> potentials -> residues -> mdp -> neighbours -> protonation -> sampling -> stats
+    -> barrier -> barrier_record -> export -> plotting -> cli -> barrier_cli:
+    a module imports only modules before it, and the analysis modules never
+    import matplotlib.
     """
     from pathlib import Path
     package_dir = Path(cph.__file__).parent
@@ -978,7 +886,7 @@ def test_modules_depend_only_on_earlier_ones():
                 wrong.append(f"{module} imports matplotlib")
             if target in MODULE_RANK and MODULE_RANK[target] >= MODULE_RANK[module]:
                 wrong.append(f"{module} imports {target}")
-            if target == "" and module != "cli":
+            if target == "" and module not in ("cli", "barrier_cli"):
                 wrong.append(f"{module} imports the package __init__")
     assert not wrong, wrong
 

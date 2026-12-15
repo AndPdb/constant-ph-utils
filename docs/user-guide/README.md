@@ -49,6 +49,7 @@ and flags chains that differ ([Homomers](multi-chain.md)).
 | [Running the analysis](running.md) | How to run the analysis, run types, every option, checks and messages, examples, memory and run time, profiling, shell completion. |
 | [Output files](output-files.md) | Replica names, the figures, every CSV column and the NPZ files (NumPy's archives of arrays). |
 | [Homomers: several chains](multi-chain.md) | Pooling chains with `--chains`, their statistics, chain differences, averaged or per-chain plots. |
+| [Checking the barriers](barrier.md) | `cph-barrier`: judging each site's double-well barrier on one round of replicas, the options, the output files and the messages. |
 
 How the numbers are computed is described in the
 [reference manual](../reference-manual/README.md).

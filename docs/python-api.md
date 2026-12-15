@@ -26,6 +26,7 @@ from constant_ph_utils.plotting import PlotOptions, plot_protonation_fraction
 | NPZ | NumPy's archive of arrays (`.npz`); NumPy is the Python array library. |
 | NaN | "Not a number", an undefined value. |
 | ps, ns | Picoseconds, nanoseconds. |
+| pKa | The pH at which a site is half protonated (−log<sub>10</sub> of its acid dissociation constant); a group type's reference pKa is that of its model compound, a short peptide in water. |
 | n | In an (n, 2) array, the number of frames; in χ²<sub>0.95</sub>(n − 1), the number of replicas with a defined fraction (`n_replicas`). A replica is an independent simulation of the same system. |
 | x̄ | The average of the replicas' protonated fractions (`avg`). |
 | s, s² | The standard deviation of the replicas' fractions (n − 1 in the denominator), and its square, their variance. |
@@ -42,16 +43,22 @@ from constant_ph_utils.plotting import PlotOptions, plot_protonation_fraction
 | Module | Contents |
 |---|---|
 | `constant_ph_utils.inputs` | Reading the XVG files and `lambdareference.dat`. |
+| `constant_ph_utils.potentials` | The double well and the pH term of GROMACS, for any barrier. |
 | `constant_ph_utils.residues` | Titratable sites, and the residues reported in the results: a site, or the same residue of several chains pooled. |
+| `constant_ph_utils.mdp` | The λ-dynamics settings of a GROMACS mdp file: pH, temperature, reference pKa, and the barrier of every site. |
+| `constant_ph_utils.neighbours` | The sites whose Cβ atoms (the first side-chain carbon) lie close, from a `.gro` structure and its index file. |
 | `constant_ph_utils.protonation` | The protonation state of each frame, by equations 18–19 of Aho et al. (2022) (see the [reference manual](reference-manual/protonation-states.md)), and the protonated fraction of a site. |
 | `constant_ph_utils.sampling` | How each site is sampled inside one replica: changes of state, dwell times, autocorrelation time. |
 | `constant_ph_utils.stats` | Statistics over replicas, the chain-difference test, convergence. |
+| `constant_ph_utils.barrier` | The barrier check of one round: the reference site, reweighting, the allowance, the verdict, K and the predicted barrier. |
+| `constant_ph_utils.barrier_record` | The record of a barrier search across rounds, and the barrier of every site in the next round. |
 | `constant_ph_utils.export` | Everything written to disk except figures: replica labels, the tables behind the figures, CSV and NPZ writers. |
-| `constant_ph_utils.plotting` | The figures: `replica`, `convergence` and `bars`, with the shared `style`. |
+| `constant_ph_utils.plotting` | The figures: `replica`, `convergence`, `bars` and `barrier`, with the shared `style`. |
 | `constant_ph_utils.cli` | The command line, `cph-analysis`. |
+| `constant_ph_utils.barrier_cli` | The command line of the barrier estimate, `cph-barrier`. |
 
 Each module imports only the modules above it in this table, and only
-`plotting` and `cli` need matplotlib. How the numbers are computed is described
+`plotting`, `cli` and `barrier_cli` need matplotlib. How the numbers are computed is described
 in the [reference manual](reference-manual/README.md).
 
 ## Example
@@ -95,8 +102,8 @@ creates it must guard its main code with `if __name__ == "__main__":`.
 
 | Class | What it is |
 |---|---|
-| `XVGData(analysis_dir, lambda_coords, num_rows=None, num_threads=2, verbose=False, filenames=None, begin_ps=0.0)` | The λ trajectories of one replica, read in parallel when created and indexed by λ-coordinate id (`coordids=`, the name before version 0.4, still works but warns): for `replica = XVGData(...)`, `replica[c]` is an (n, 2) array of time (ps) and λ, one row per frame. `filenames` maps each coordinate id to its file name (the `coordinateFile` column); `cphmd-coord-N.xvg` and `lambda-coord-N.xvg`, with N the coordinate id, are tried next. Raises `FileNotFoundError` listing the missing files (the first ten, and how many more), and `ValueError` when a file cannot be parsed or the coordinates do not share the same time column. `num_rows` truncates every trajectory, with a warning. `begin_ps` then discards the start: the arrays begin at the first frame at least `begin_ps` after the first frame read (`ValueError` if none is, or if `begin_ps` is negative or not finite). `t0` is the time of the first frame read, the start of the replica, and `begin_row` the row of the XVG files (from 0) of the first frame kept. |
-| `Site(index, chain, resid, resname, lambda_coords)` | One titratable residue of one chain: its position in the table (`index`, from 0) and the λ-coordinate ids of its states 1..k (`lambda_coords`, called `coords` before 0.4; three for a histidine). `multistate` tells a histidine. |
+| `XVGData(analysis_dir, lambda_coords, num_rows=None, num_threads=2, verbose=False, filenames=None, begin_ps=0.0)` | The λ trajectories of one replica, read in parallel when created and indexed by λ-coordinate id: for `replica = XVGData(...)`, `replica[c]` is an (n, 2) array of time (ps) and λ, one row per frame. `filenames` maps each coordinate id to its file name (the `coordinateFile` column); `cphmd-coord-N.xvg` and `lambda-coord-N.xvg`, with N the coordinate id, are tried next. Raises `FileNotFoundError` listing the missing files (the first ten, and how many more), and `ValueError` when a file cannot be parsed or the coordinates do not share the same time column. `num_rows` truncates every trajectory, with a warning. `begin_ps` then discards the start: the arrays begin at the first frame at least `begin_ps` after the first frame read (`ValueError` if none is, or if `begin_ps` is negative or not finite). `t0` is the time of the first frame read, the start of the replica, and `begin_row` the row of the XVG files (from 0) of the first frame kept. |
+| `Site(index, chain, resid, resname, lambda_coords)` | One titratable residue of one chain: its position in the table (`index`, from 0) and the λ-coordinate ids of its states 1..k (`lambda_coords`; three for a histidine). `multistate` tells a histidine. |
 | `Residue(resname, resid, sites)` | One residue as reported in the results: a single `Site`, or the equivalent sites of the chains pooled with `--chains`, in the order of the chains listed. `resid` is in the numbering of the first chain; `chains` and `multistate` are properties. |
 | `ResidueStats` | The statistics of one residue over replicas (see below). |
 
@@ -125,9 +132,7 @@ creates it must guard its main code with `if __name__ == "__main__":`.
 
 The sampling checks are computed for each chain and the residue gets the
 worst; those that compare replicas are undefined with fewer than two. See
-[Sampling checks](reference-manual/statistics.md#sampling-checks). The names
-before 0.4 (`mean`, `n`, `df`, `chain_mean`, `chain_n`) still work but warn
-(`FutureWarning`); they are removed in 0.5.
+[Sampling checks](reference-manual/statistics.md#sampling-checks).
 
 How these are computed is described in the
 [reference manual](reference-manual/statistics.md).
@@ -162,6 +167,40 @@ names the module it is defined in.
 The constant `HISTIDINE_GROUPS = ("HSPT", "HIPT")` holds the group names of
 the three-state histidines written by phbuilder, the tool that sets up the
 simulations: for the force fields CHARMM36 and Amber ff14SB.
+
+### `mdp`: the λ-dynamics settings of a run
+
+An mdp file holds the run parameters of GROMACS (`MD.mdp`, or `mdout.mdp`, the
+complete copy that grompp writes). Its λ-dynamics part gives the simulation
+pH, the group types (phbuilder's `ASPT`, `GLUT`, `HSPT`, …, with the reference
+pKa of each state) and one atom set per titratable site, with its barrier and
+initial λ. GROMACS numbers the λ coordinates by walking the atom sets in
+order, three for a histidine and one for any other site, so each site of
+`lambdareference.dat` belongs to one atom set.
+
+| Function | Description |
+|---|---|
+| `read_lambda_dynamics_settings(path)` | A `LambdaDynamicsSettings`: `ph`, `temperature` (the first `ref-t`, in K, as the constant-pH code uses it) and `atom_sets`, one `AtomSet` per atom set in mdp order, the charge buffer included. Raises `ValueError` if λ-dynamics is off, or if the pH, `ref-t`, a group type's name or a titratable state's reference pKa is missing, an atom set names an unknown group type, or its number of initial λ differs from its number of states. |
+| `site_atom_sets(settings, sites)` | The `AtomSet` of each site, in the order of `sites`. Raises `ValueError` when a site has no atom set with its λ coordinates, the two name different group types, or the numbers of titratable atom sets and sites differ. |
+| `replace_barriers(text, barriers, header=None)` | The text of an mdp file with new barriers: `barriers` maps an atom set's number to its barrier (kJ/mol). Only the values of those atom sets' barrier lines change; an atom set without one gets one after its last line; `header` is put first as a comment. Raises `ValueError` for an atom set that is not in the file, or a barrier line given twice or without a value. |
+| `read_mdp(path)` | Every `key = value` of an mdp file, keyed as GROMACS matches them: lower case, without `-` and `_`. Text after `;` is a comment. Raises `ValueError` for a key given twice. |
+
+An `AtomSet` has `number` (the n of `lambda-dynamics-atom-set<n>-…`),
+`group_type`, `barrier` (kJ/mol, kilojoules per mole), `initial_lambda`,
+`is_buffer`, `lambda_coords` (the coordinate ids of its states),
+`reference_pka` (one per state) and `index_group` (the index group of its
+atoms). As in GROMACS, an atom set without a barrier has
+`DEFAULT_BARRIER = 7.5`, a buffer has barrier 0 whatever is written, and an
+atom set without an index group uses the group `index`.
+
+### `neighbours`: the sites close to each other
+
+| Name | What it does |
+|---|---|
+| `read_gro(path)` | The first frame of a `.gro` file, as GROMACS reads it: atom names, residues, positions and box (nm, nanometres). A new residue starts wherever the residue number or name changes. |
+| `read_index(path)`, `index_group(groups, name)` | The groups of an index file; the first group with a name, ignoring case, as grompp finds it. |
+| `beta_carbons(sites, atom_sets, structure, groups)` | The Cβ position of every site, through the index group of its atom set. Raises `ValueError`, naming the site, when its atoms span two residues, its residue is not the site, or it has no Cβ or more than one. |
+| `minimum_image_distance(a, b, box)`, `neighbour_pairs(positions, box, cutoff)` | Distances under the minimum-image convention of the periodic box, and the pairs within a cutoff (`NEIGHBOUR_CUTOFF = 7` Å, ångström, in `cph-barrier`). |
 
 ### `protonation`: protonation states
 
@@ -224,11 +263,65 @@ or 0.0). The constants are `SOKAL_WINDOW = 5.0`, `RELIABLE_SPAN_TAU = 50`,
 | `sampled_frames(n, max_points)` | The frames drawn and exported out of `n`: a regular stride of about `max_points`, always with the last frame. (Defined in `export` before 0.4.) |
 | `avg_se(values)` | Average, standard error and number of defined values. |
 | `t_quantile(q, dof)` | Quantile of Student's t distribution with `dof` degrees of freedom, computed by the SciPy library (`scipy.stats.t`). |
-| `t_cdf(t, df)` | **Deprecated in 0.4, removed in 0.5.** Distribution function of Student's t; warns (`FutureWarning`) and names its replacement, `scipy.stats.t.cdf(t, df)`. |
 
 The chain-difference threshold is the constant `CHAIN_DIFF_MIN = 0.1`; the
 sampling checks use `FEW_SAMPLES = 20`, `UNASSIGNED_MAX = 0.3` and
 `SLOW_MODES_LEVEL = 0.95`.
+
+### `potentials`: the double well and the pH term
+
+The two terms of the GROMACS λ-dynamics energy that change with the barrier,
+as GROMACS 2021-beta1 constant-pH (commit 28807b1) computes them, in single
+precision. Energies are in kJ/mol, temperatures in K (kelvin).
+
+| Name | What it does |
+|---|---|
+| `double_well_parameters(barrier)` | The `DoubleWellParameters` of a barrier (`s`, `f`, `st`, `m`, `a`, `b`, `k`, `d`, `iterations`, `converged`), found as GROMACS finds them; cached. |
+| `double_well(lambdas, barrier)` | The double-well energy at each λ. |
+| `ph_term(lambdas, barrier, reference_pka, ph, temperature)` | The pH term at each λ, for a state with that reference pKa. |
+| `site_energy(lambdas, barrier, reference_pka, ph, temperature)` | Both terms summed over a site's λ coordinates: `lambdas` has one column per state, `reference_pka` one value per state. |
+
+`MOLAR_GAS_CONSTANT` is R in kJ/(mol K), as GROMACS defines it.
+
+### `barrier`: the check of one round
+
+What `cph-barrier` computes for one site; see the
+[reference manual](reference-manual/barrier-estimation.md). A *share* is a
+fraction of frames; *unassigned* frames are those at fractional charge.
+
+| Name | What it does |
+|---|---|
+| `ReferenceSite(reference_pka, ph, temperature, barrier=7.5, *, protonated_below, deprotonated_above)` | The reference site: the residue alone in water at the reference barrier. `probabilities(tilts)` gives its state probabilities and unassigned share for given tilts, `fit_tilts(populations)` the tilts that give those populations, `unassigned_share(populations)` its unassigned share at those populations, and `max_unassigned_share()` the largest share any populations give. |
+| `site_lambdas(site, xvg_data)`, `site_clean_states(site, xvg_data)` | A site's λ in one replica, one column per state, and its clean state in each frame (−1 unassigned). A histidine keeps its two neutral states apart. |
+| `reweight(lambdas, states, barrier, barriers, reference_pka, ph, temperature)` | A `ReweightedCurve`: what one replica, simulated at `barrier`, predicts at each of `barriers`: its unassigned share, its populations and `kish_neff`, the share of frames that effectively remain. `reweight_site(site, xvg_data, …)` does the same from a site. |
+| `allowance(reference_share, k, floor=0.05)` | The allowance: the unassigned share a replica may show at its barrier, max(floor, K × the reference share). |
+| `site_excess(unassigned_share, allowances)` | A `SiteExcess`: the mean over replicas of share − allowance, each replica's own, and the standard error s/√n. |
+| `check_site(unassigned_share, allowances, level=0.95)` | A `SiteCheck`: the verdict, `"PASS"` or `"FAIL"`, and whether it is clear (beyond t × SE) or borderline. |
+| `is_healthy(unassigned_share, protonated_share, reference_share)` | Whether a site is ordinary enough to calibrate K (`HEALTHY_LIMITS`). |
+| `calibrate_k(ratios, *, quantile=0.95, min_sites=10)` | A `KCalibration` from the healthy sites' ratios of unassigned share to reference share; raises `KCalibrationError` with fewer than `min_sites` sites, or when their median ratio lies outside 0.75–1.33. |
+| `allowance_curves(curves, reference, k, floor=0.05)` | Each replica's allowance at each barrier of its curve, from its reweighted populations. |
+| `predict_barrier(curves, allowances, level=0.95, kish_neff_min=0.10)` | A `BarrierPrediction`: the verdict at the simulated barrier, the predicted barrier with its interval, each replica's own prediction, and the data reach. |
+
+The constants are `REFERENCE_BARRIER = 7.5`, `FLOOR = 0.05`,
+`CLEAR_LEVEL = 0.95`, `MIN_REPLICAS = 2`, `MIN_REPLICA_NS = 10` (ns after the
+burn-in), `KISH_NEFF_MIN = 0.10`, `POPULATION_CLIP` and `MAX_SHARE_MARGIN`.
+
+### `barrier_record`: the record across rounds
+
+Not imported by the package itself: `from constant_ph_utils import barrier_record`.
+It holds the rules of [Rounds and the record](reference-manual/barrier-estimation.md#rounds-and-the-record)
+as plain functions.
+
+| Name | What it does |
+|---|---|
+| `Grid(start, stop, step)` | The barriers a site may take (7.5 to 30 by 0.5 in `cph-barrier`). |
+| `Result`, `State` | One round's result of a site, and what the record says after it: B_fail, the highest barrier that failed, and B_pass, the lowest that passed. |
+| `replay(history, grid)`, `state_of(in_use, grid)` | Applies the rules to a site's results, oldest first; which results stay in use, and the state they give. |
+| `next_barrier(history, state, grid, changes=None, blind_raise=0)` | The site's barrier in the next round, the rule that chose it and whether it is settled. |
+| `next_kind(states, search_rounds, max_search_rounds)`, `confirmation_barrier(state, proposal)`, `confirmation_verdict(verdict, clear)` | Whether the next round searches or confirms, and the barrier and final word of a confirmation round. |
+| `build_record(checks, grid, neighbours=None)`, `next_barriers(checks, grid, neighbours, blind_raise, max_search_rounds)` | From the `barrier_check.csv` tables of every round: `pass_fail_record.csv`, and the next barriers with a summary. |
+
+The constants are `MAX_SEARCH_ROUNDS = 4` and `BLIND_RAISE = 5.0` (kJ/mol).
 
 ### `export`: output files
 
@@ -251,20 +344,13 @@ Both NPZ writers raise `ValueError`, before writing anything, when a residue
 name or chain contains `/`, `\` or `..`, which would put a file outside
 `folder`.
 
-### Names renamed in 0.4
+### Removed: the names renamed in 0.4
 
-These names of 0.3 still work in 0.4 but warn (`FutureWarning`) and are
-removed in 0.5: `PROT_BELOW`, `DEPROT_ABOVE` (now `PROTONATED_BELOW`,
-`DEPROTONATED_ABOVE`), `site_timeseries` (`site_running_avg`), `mean_se`
-(`avg_se`), `sample_frames` (`sampled_frames`), `timeseries_table`
-(`running_avg_table`), `save_timeseries_npz` (`save_running_avg_npz`),
-`plotting.plot_protonation_timeseries` (`plot_protonation_running_avg`),
-`lambda_ids` (`site_ids`), `ResidueGroup` (`Residue`), `build_groups`
-(`build_residues`), `group_fractions` (`residue_fractions`), `GroupStats`
-(`ResidueStats`), `group_stats` (`residue_stats`), `group_convergence`
-(`residue_convergence`), the `ResidueStats` and `Site` attributes above,
-`XVGData(coordids=...)`, and the keyword `group=` (now `residue=`) or
-`groups=` (now `residues=`) of the functions that take residues.
+The names of 0.3 that 0.4 renamed, which warned in 0.4, are removed in 0.5,
+with `t_cdf` (use `scipy.stats.t.cdf`). An old name is now an
+`AttributeError`, and the keywords `group=` and `groups=` a `TypeError`.
+Their replacements are listed in the
+[release notes](release-notes/0.5/major/removed-functionality.md).
 
 ### Removed: the coordinate-based functions of 0.1
 
@@ -278,8 +364,8 @@ are removed in 0.3. Their replacements are listed in the
 
 Everything below is importable from `constant_ph_utils.plotting`. `PlotOptions`
 is defined in `plotting.style`, the λ histograms and running averages in
-`plotting.replica`, the convergence plots in `plotting.convergence` and the
-bar charts in `plotting.bars`. Every function returns its figures and writes
+`plotting.replica`, the convergence plots in `plotting.convergence`, the
+bar charts in `plotting.bars` and the barrier curves in `plotting.barrier`. Every function returns its figures and writes
 nothing: save them with `fig.savefig(...)` and close them with
 `plt.close(fig)`; the numbers behind them are written by
 [`export`](#export-output-files).
@@ -292,6 +378,7 @@ nothing: save them with `fig.savefig(...)` and close them with
 | `plot_protonation_convergence(replicas, residues, opts, stats=None, per_chain=False, curves=None)` | `Figure` | The running fraction of each residue against elapsed time: each replica as a thin line (legend of the replicas) under their average, or the average ± SE band with `opts.convergence_spread="se"`, and the full-run average dashed; `per_chain=True` draws one curve per chain. Lines carry a gid (matplotlib's group identifier of a drawn element): `average`, `replica:<name>`, with `:<chain>` per chain. `curves` from `convergence_curves` avoids computing them again. |
 | `plot_protonation_fraction(replicas, residues, stats=None, single_letter=False, max_bars_per_subplot=25, show_replicas=True, per_chain=False, error_bars="ci95")` | `list` of `Figure` | The protonation-fraction pages. `error_bars="ci95"`: each bar's 95 % interval, clipped to [0, 1] (`ci95_bounded`, or `chain_ci95_bounded` with `per_chain`), none where it is undefined or not estimable; `"se"`: ± 1 standard error, the bars of version 0.3. |
 | `single_residue_convergence(residue, replicas, single_letter=True, all_chains=None, stats=None, max_points=2000, per_chain=False, convergence_spread="replicas")` | `Figure` | The convergence of one residue as its own figure. |
+| `plot_barrier_curves(title, prediction, curves, labels, kish_neff_min)` | `Figure` | One site's curves against the barrier, as `cph-barrier` draws them: each replica's unassigned share and allowance, the simulated and predicted barriers, the data reach, and each replica's `kish_neff` below. |
 
 `stats` is a `{residue: ResidueStats}` dictionary (a single `ResidueStats` for
 `single_residue_convergence`); it is computed when omitted.
