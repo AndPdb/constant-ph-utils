@@ -496,8 +496,11 @@ MIN_REPLICA_NS = 10.0
 
 def allowance(reference_share, k: float, floor: float = FLOOR) -> np.ndarray:
     """
-    The unassigned share a replica may show: max(floor, K × the unassigned
-    share of its reference site), element by element.
+    The allowance: the unassigned share a replica may show at its barrier,
+    max(floor, K × the unassigned share of its reference site), element by
+    element. A site whose replicas show more, on average over replicas
+    (``site_excess``), fails: its barrier is too low for its environment. One
+    replica above its allowance does not fail the site on its own.
     """
     if not (k > 0 and 0 <= floor < 1):
         raise ValueError(f"allowance needs k > 0 and 0 <= floor < 1; got k={k}, floor={floor}.")
@@ -709,7 +712,10 @@ def allowance_curves(curves: Sequence[ReweightedCurve], reference: ReferenceSite
                      floor: float = FLOOR) -> np.ndarray:
     """
     Each replica's allowance at each barrier of its curve, from its reweighted
-    populations: shape (replicas, barriers). A barrier at which a replica keeps
+    populations: shape (replicas, barriers). The allowance at a barrier is
+    the unassigned share the replica may show if the site had that barrier
+    (see ``allowance``); ``predict_barrier`` compares the reweighted shares
+    with it. A barrier at which a replica keeps
     no assigned weight takes equal populations. The reference site is fitted
     once per distinct set of populations, and not at all when no population
     can lift the allowance above the floor: K × the largest share of the

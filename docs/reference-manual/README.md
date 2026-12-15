@@ -9,7 +9,7 @@ protonated.
 | Page | Contents |
 |---|---|
 | [Protonation states](protonation-states.md) | How each frame is classified, for single-site residues and histidines; which histidine tautomer is which; what the cutoffs count and how sensitive the fractions are to them; the protonated fraction of a replica and its running fraction; how a site is sampled inside one replica. |
-| [Barrier estimation](barrier-estimation.md) | How much time at fractional charge is normal for a site: the λ potentials that depend on the barrier; the reference site, the same residue alone in water; why its share depends on how far the pKa is from the pH; histidines; how the shares are computed; what the reference site assumes; reweighting to other barriers and its limits; the allowance, the verdict, K and the predicted barrier. The page grows with 0.5. |
+| [Barrier estimation](barrier-estimation.md) | How much time at fractional charge is normal for a site: the λ potentials that depend on the barrier; the reference site, the same residue alone in water; why its share depends on how far the pKa is from the pH; histidines; how the shares are computed; what the reference site assumes; reweighting to other barriers and its limits; the allowance, the verdict, K and the predicted barrier; sites trapped in one stretch; the search across rounds and its record; the limits. |
 | [Barrier estimation: the reference histidine, line by line](barrier-estimation-histidines.md) | One histidine of the bundled run, His559, followed through the code that computes its reference share: the grid, the weights, the sum over the triangle where the three λ add up to 1, the fit of the tilts; where the time goes, and a faster way to do the same sum. |
 | [Statistics over replicas](statistics.md) | How to compute the uncertainty of a constant-pH run, in short; mean, standard error, degrees of freedom and 95 % confidence interval over replicas; why replicas and not frames; how many replicas; chains of a homomer; the chain-difference test; the sampling checks; the convergence curves; discarding the start of each replica; the errors that replicas cannot show; from a fraction to a pKa; what the tool does not offer. |
 
@@ -275,6 +275,16 @@ its code and tests are adapted:
 37. A. Pasquadibisceglie, constantph-barrier-setup, METHOD.md §6 and
     `cph_barrier/rules.py`,
     <https://github.com/AndPdb/constantph-barrier-setup>, commit `72f895c`.
+
+A site whose environment responds to its charge sees a lower effective
+barrier: the free energy of charging bends down in λ, in the linear-response
+picture of:
+
+38. R. M. Levy, M. Belhadj and D. B. Kitchen,
+    "Gaussian fluctuation formula for electrostatic free-energy changes in
+    solution",
+    *J. Chem. Phys.* **95**, 3627–3633 (1991),
+    [doi:10.1063/1.460813](https://doi.org/10.1063/1.460813).
 
 The neighbours of every site (`constant_ph_utils.neighbours`) are found by
 reading the `.gro` structure (`get_w_conf` in `src/gromacs/fileio/groio.cpp`)

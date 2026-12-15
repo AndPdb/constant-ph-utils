@@ -9,14 +9,19 @@ simulations of the same system, all with the same barriers) and, for every
 site:
 
 - judges it at the barrier it was simulated with: **PASS** or **FAIL**,
-  **clear** or **borderline**;
+  **clear** or **borderline**. Each replica may spend a share of its frames
+  unassigned, its **allowance**; if the replicas show more, on average, the
+  barrier is too low;
 - predicts the barrier it would need, with an interval, and says how far the
   data reach;
 - keeps the **record** of all rounds so far, and gives the barrier it should
   have in the next round.
 
 How the verdict and the prediction work is in the reference manual,
-[Barrier estimation](../reference-manual/barrier-estimation.md).
+[Barrier estimation](../reference-manual/barrier-estimation.md), which also
+explains [sites trapped in one stretch](../reference-manual/barrier-estimation.md#sites-trapped-in-one-stretch),
+[the rounds](../reference-manual/barrier-estimation.md#rounds-and-the-record)
+and [the limits](../reference-manual/barrier-estimation.md#limits).
 
 ## Running it
 

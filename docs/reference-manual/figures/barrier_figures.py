@@ -4,9 +4,9 @@ constant_ph_utils itself (potentials, barrier.ReferenceSite,
 barrier.reweight and barrier.predict_barrier); the last figure reads the
 bundled replicas of tests/reference_data/GTR1I_IF_cph6.
 
-Regenerate them from the repository root:
+Regenerate them from the repository root (all, or only the functions named):
 
-    python docs/reference-manual/figures/barrier_figures.py
+    python docs/reference-manual/figures/barrier_figures.py [trapped_figure ...]
 
 Copyright (C) 2026  Andrea Pasquadibisceglie
 Licensed under GPL-3.0-or-later; see LICENSE for the full text.
@@ -348,11 +348,46 @@ def prediction_figure():
     save(fig, "barrier-prediction.png")
 
 
+# ---------------------------------------------------------------- figure 8 ---
+def trapped_figure():
+    """
+    λ against time for Glu364 and Glu472 of the bundled system, in each
+    replica, the first 5 ns discarded: one site crosses all the time, the
+    other sits at fractional charge in one long stretch.
+    """
+    system = HERE.parents[2] / "tests" / "reference_data" / "GTR1I_IF_cph6"
+    table = cph.read_lambda_reference(str(system / "lambdareference.dat"))
+    sites = cph.build_sites(table)
+    chosen = [next(s for s in sites if (s.resname, s.resid) == key) for key in (("GLUT", 364), ("GLUT", 472))]
+    coords = [s.lambda_coords[0] for s in chosen]
+    files = dict(zip(table["coord"], table["coordinateFile"]))
+    replicas = [cph.XVGData(str(system / f"MD{r}" / "analysis"), lambda_coords=coords, num_threads=2,
+                            filenames={c: files[c] for c in coords}, begin_ps=5000.0) for r in (1, 2, 3)]
+    fig, axes = plt.subplots(2, 3, figsize=(10, 4.6), sharey=True, sharex=True)
+    titles = ("a  Glu364: crosses all the time", "b  Glu472: one long stretch in between")
+    for row, (site, title) in enumerate(zip(chosen, titles)):
+        for col, data in enumerate(replicas):
+            ax = axes[row, col]
+            xvg = data[site.lambda_coords[0]]
+            t, lam = xvg[:, 0] / 1000, xvg[:, 1]
+            ax.axhspan(0.2, 0.8, color=REGION, zorder=0, lw=0)
+            ax.plot(t, lam, color=BLUE if row == 0 else ORANGE, lw=0.35)
+            share = float(np.mean((lam >= 0.2) & (lam <= 0.8)))
+            ax.set_title((title + "\n" if col == 0 else "\n") + f"MD{col + 1}: {100 * share:.0f} % unassigned",
+                         fontsize=9.5)
+            ax.set(ylim=(-0.15, 1.15), yticks=[0, 0.2, 0.8, 1])
+            if row == 1:
+                ax.set_xlabel("time (ns)")
+        axes[row, 0].set_ylabel("λ")
+    fig.tight_layout()
+    save(fig, "barrier-trapped.png")
+
+
+FIGURES = {f.__name__: f for f in (potentials_figure, reference_site_figure, reference_share_figure,
+                                   histidine_figure, numerics_figure, reweighting_figure,
+                                   prediction_figure, trapped_figure)}
+
 if __name__ == "__main__":
-    potentials_figure()
-    reference_site_figure()
-    reference_share_figure()
-    histidine_figure()
-    numerics_figure()
-    reweighting_figure()
-    prediction_figure()
+    # every figure, or only those named: python barrier_figures.py trapped_figure
+    for name in sys.argv[1:] or FIGURES:
+        FIGURES[name]()

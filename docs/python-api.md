@@ -43,12 +43,14 @@ from constant_ph_utils.plotting import PlotOptions, plot_protonation_fraction
 | Module | Contents |
 |---|---|
 | `constant_ph_utils.inputs` | Reading the XVG files and `lambdareference.dat`. |
+| `constant_ph_utils.potentials` | The double well and the pH term of GROMACS, for any barrier. |
 | `constant_ph_utils.residues` | Titratable sites, and the residues reported in the results: a site, or the same residue of several chains pooled. |
 | `constant_ph_utils.mdp` | The λ-dynamics settings of a GROMACS mdp file: pH, temperature, reference pKa, and the barrier of every site. |
 | `constant_ph_utils.neighbours` | The sites whose Cβ atoms (the first side-chain carbon) lie close, from a `.gro` structure and its index file. |
 | `constant_ph_utils.protonation` | The protonation state of each frame, by equations 18–19 of Aho et al. (2022) (see the [reference manual](reference-manual/protonation-states.md)), and the protonated fraction of a site. |
 | `constant_ph_utils.sampling` | How each site is sampled inside one replica: changes of state, dwell times, autocorrelation time. |
 | `constant_ph_utils.stats` | Statistics over replicas, the chain-difference test, convergence. |
+| `constant_ph_utils.barrier` | The barrier check of one round: the reference site, reweighting, the allowance, the verdict, K and the predicted barrier. |
 | `constant_ph_utils.barrier_record` | The record of a barrier search across rounds, and the barrier of every site in the next round. |
 | `constant_ph_utils.export` | Everything written to disk except figures: replica labels, the tables behind the figures, CSV and NPZ writers. |
 | `constant_ph_utils.plotting` | The figures: `replica`, `convergence`, `bars` and `barrier`, with the shared `style`. |
@@ -268,6 +270,61 @@ The chain-difference threshold is the constant `CHAIN_DIFF_MIN = 0.1`; the
 sampling checks use `FEW_SAMPLES = 20`, `UNASSIGNED_MAX = 0.3` and
 `SLOW_MODES_LEVEL = 0.95`.
 
+### `potentials`: the double well and the pH term
+
+The two terms of the GROMACS λ-dynamics energy that change with the barrier,
+as GROMACS 2021-beta1 constant-pH (commit 28807b1) computes them, in single
+precision. Energies are in kJ/mol, temperatures in K (kelvin).
+
+| Name | What it does |
+|---|---|
+| `double_well_parameters(barrier)` | The `DoubleWellParameters` of a barrier (`s`, `f`, `st`, `m`, `a`, `b`, `k`, `d`, `iterations`, `converged`), found as GROMACS finds them; cached. |
+| `double_well(lambdas, barrier)` | The double-well energy at each λ. |
+| `ph_term(lambdas, barrier, reference_pka, ph, temperature)` | The pH term at each λ, for a state with that reference pKa. |
+| `site_energy(lambdas, barrier, reference_pka, ph, temperature)` | Both terms summed over a site's λ coordinates: `lambdas` has one column per state, `reference_pka` one value per state. |
+
+`MOLAR_GAS_CONSTANT` is R in kJ/(mol K), as GROMACS defines it.
+
+### `barrier`: the check of one round
+
+What `cph-barrier check` computes for one site; see the
+[reference manual](reference-manual/barrier-estimation.md). A *share* is a
+fraction of frames; *unassigned* frames are those at fractional charge.
+
+| Name | What it does |
+|---|---|
+| `ReferenceSite(reference_pka, ph, temperature, barrier=7.5, *, protonated_below, deprotonated_above)` | The reference site: the residue alone in water at the reference barrier. `probabilities(tilts)` gives its state probabilities and unassigned share for given tilts, `fit_tilts(populations)` the tilts that give those populations, `unassigned_share(populations)` its unassigned share at those populations, and `max_unassigned_share()` the largest share any populations give. |
+| `site_lambdas(site, xvg_data)`, `site_clean_states(site, xvg_data)` | A site's λ in one replica, one column per state, and its clean state in each frame (−1 unassigned). A histidine keeps its two neutral states apart. |
+| `reweight(lambdas, states, barrier, barriers, reference_pka, ph, temperature)` | A `ReweightedCurve`: what one replica, simulated at `barrier`, predicts at each of `barriers`: its unassigned share, its populations and `kish_neff`, the share of frames that effectively remain. `reweight_site(site, xvg_data, …)` does the same from a site. |
+| `allowance(reference_share, k, floor=0.05)` | The allowance: the unassigned share a replica may show at its barrier, max(floor, K × the reference share). |
+| `site_excess(unassigned_share, allowances)` | A `SiteExcess`: the mean over replicas of share − allowance, each replica's own, and the standard error s/√n. |
+| `check_site(unassigned_share, allowances, level=0.95)` | A `SiteCheck`: the verdict, `"PASS"` or `"FAIL"`, and whether it is clear (beyond t × SE) or borderline. |
+| `is_healthy(unassigned_share, protonated_share, reference_share)` | Whether a site is ordinary enough to calibrate K (`HEALTHY_LIMITS`). |
+| `calibrate_k(ratios, *, quantile=0.95, min_sites=10)` | A `KCalibration` from the healthy sites' ratios of unassigned share to reference share; raises `KCalibrationError` with fewer than `min_sites` sites, or when their median ratio lies outside 0.75–1.33. |
+| `allowance_curves(curves, reference, k, floor=0.05)` | Each replica's allowance at each barrier of its curve, from its reweighted populations. |
+| `predict_barrier(curves, allowances, level=0.95, kish_neff_min=0.10)` | A `BarrierPrediction`: the verdict at the simulated barrier, the predicted barrier with its interval, each replica's own prediction, and the data reach. |
+
+The constants are `REFERENCE_BARRIER = 7.5`, `FLOOR = 0.05`,
+`CLEAR_LEVEL = 0.95`, `MIN_REPLICAS = 2`, `MIN_REPLICA_NS = 10` (ns after the
+burn-in), `KISH_NEFF_MIN = 0.10`, `POPULATION_CLIP` and `MAX_SHARE_MARGIN`.
+
+### `barrier_record`: the record across rounds
+
+Not imported by the package itself: `from constant_ph_utils import barrier_record`.
+It holds the rules of [Rounds and the record](reference-manual/barrier-estimation.md#rounds-and-the-record)
+as plain functions.
+
+| Name | What it does |
+|---|---|
+| `Grid(start, stop, step)` | The barriers a site may take (7.5 to 30 by 0.5 in `cph-barrier`). |
+| `Result`, `State` | One round's result of a site, and what the record says after it: B_fail, the highest barrier that failed, and B_pass, the lowest that passed. |
+| `replay(history, grid)`, `state_of(in_use, grid)` | Applies the rules to a site's results, oldest first; which results stay in use, and the state they give. |
+| `next_barrier(history, state, grid, changes=None, blind_raise=0)` | The site's barrier in the next round, the rule that chose it and whether it is settled. |
+| `next_kind(states, search_rounds, max_search_rounds)`, `confirmation_barrier(state, proposal)`, `confirmation_verdict(verdict, clear)` | Whether the next round searches or confirms, and the barrier and final word of a confirmation round. |
+| `build_record(checks, grid, neighbours=None)`, `next_barriers(checks, grid, neighbours, blind_raise, max_search_rounds)` | From the `barrier_check.csv` tables of every round: `pass_fail_record.csv`, and the next barriers with a summary. |
+
+The constants are `MAX_SEARCH_ROUNDS = 4` and `BLIND_RAISE = 5.0` (kJ/mol).
+
 ### `export`: output files
 
 Everything written to disk except the figures. The tables hold the points the
@@ -316,8 +373,8 @@ are removed in 0.3. Their replacements are listed in the
 
 Everything below is importable from `constant_ph_utils.plotting`. `PlotOptions`
 is defined in `plotting.style`, the λ histograms and running averages in
-`plotting.replica`, the convergence plots in `plotting.convergence` and the
-bar charts in `plotting.bars`. Every function returns its figures and writes
+`plotting.replica`, the convergence plots in `plotting.convergence`, the
+bar charts in `plotting.bars` and the barrier curves in `plotting.barrier`. Every function returns its figures and writes
 nothing: save them with `fig.savefig(...)` and close them with
 `plt.close(fig)`; the numbers behind them are written by
 [`export`](#export-output-files).
@@ -330,6 +387,7 @@ nothing: save them with `fig.savefig(...)` and close them with
 | `plot_protonation_convergence(replicas, residues, opts, stats=None, per_chain=False, curves=None)` | `Figure` | The running fraction of each residue against elapsed time: each replica as a thin line (legend of the replicas) under their average, or the average ± SE band with `opts.convergence_spread="se"`, and the full-run average dashed; `per_chain=True` draws one curve per chain. Lines carry a gid (matplotlib's group identifier of a drawn element): `average`, `replica:<name>`, with `:<chain>` per chain. `curves` from `convergence_curves` avoids computing them again. |
 | `plot_protonation_fraction(replicas, residues, stats=None, single_letter=False, max_bars_per_subplot=25, show_replicas=True, per_chain=False, error_bars="ci95")` | `list` of `Figure` | The protonation-fraction pages. `error_bars="ci95"`: each bar's 95 % interval, clipped to [0, 1] (`ci95_bounded`, or `chain_ci95_bounded` with `per_chain`), none where it is undefined or not estimable; `"se"`: ± 1 standard error, the bars of version 0.3. |
 | `single_residue_convergence(residue, replicas, single_letter=True, all_chains=None, stats=None, max_points=2000, per_chain=False, convergence_spread="replicas")` | `Figure` | The convergence of one residue as its own figure. |
+| `plot_barrier_curves(title, prediction, curves, labels, kish_neff_min)` | `Figure` | One site's curves against the barrier, as `cph-barrier check` draws them: each replica's unassigned share and allowance, the simulated and predicted barriers, the data reach, and each replica's `kish_neff` below. |
 
 `stats` is a `{residue: ResidueStats}` dictionary (a single `ResidueStats` for
 `single_residue_convergence`); it is computed when omitted.

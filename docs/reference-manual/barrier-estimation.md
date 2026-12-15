@@ -7,12 +7,14 @@ its environment. constant-ph-utils 0.5 judges each site against a
 **reference site**, the same residue alone in water, and predicts the barrier
 that would bring it back in line.
 
-This page explains the theory. It grows with 0.5: it now covers the
-potentials, the reference site (`constant_ph_utils.barrier.ReferenceSite`),
-reweighting to other barriers (`constant_ph_utils.barrier.reweight`), and the
-verdict and predicted barrier of each site (`check_site`, `calibrate_k`,
-`predict_barrier`). The command `cph-barrier check` runs them on one round
-of replicas ([user guide](../user-guide/barrier.md)). The sources are in the [references](README.md#references).
+This page explains the theory: the potentials, the reference site
+(`constant_ph_utils.barrier.ReferenceSite`), reweighting to other barriers
+(`constant_ph_utils.barrier.reweight`), the verdict and predicted barrier of
+each site (`check_site`, `calibrate_k`, `predict_barrier`), sites trapped
+in one stretch, the search across rounds (`constant_ph_utils.barrier_record`)
+and the limits of it all. The command `cph-barrier check` runs them, round
+after round ([user guide](../user-guide/barrier.md)). The sources are in the
+[references](README.md#references).
 
 ## Symbols and abbreviations
 
@@ -38,12 +40,15 @@ of replicas ([user guide](../user-guide/barrier.md)). The sources are in the [re
 | kish_neff | Kish's effective sample size divided by the number of frames, (Σ*w*)<sup>2</sup> / (*N* Σ*w*<sup>2</sup>): the fraction of frames that effectively remain after reweighting |
 | CV | The coefficient of variation of the weights: their standard deviation over their mean |
 | *r*, *n* | A replica, and the number of replicas |
-| *f*<sub>*r*</sub>, A<sub>*r*</sub> | The unassigned share of replica *r*, and its allowance: the share it may show |
+| *f*<sub>*r*</sub>, A<sub>*r*</sub> | The unassigned share of replica *r*, and its allowance: the share it may show at its barrier |
 | K | How much more time at fractional charge than its reference site an ordinary site may show |
 | excess, SE | The mean over replicas of *f*<sub>*r*</sub> − A<sub>*r*</sub>, and its standard error |
 | *t* | The one-sided 95 % point of Student's t with *n* − 1 degrees of freedom: 2.92 for three replicas |
 | MAD | The median absolute deviation: the median distance of values from their median |
 | B<sub>N</sub> | The data reach: the highest barrier at which every replica keeps a kish_neff of at least 10 % |
+| round | One set of replicas, all simulated with the same barriers |
+| B<sub>fail</sub>, B<sub>pass</sub> | The highest barrier at which a site failed, and the lowest at which it passed, among the results in use |
+| Cβ, Å | The first carbon of a side chain; ångström, 0.1 nm |
 | kJ/mol | Kilojoules per mole |
 | ns | Nanoseconds |
 | GROMACS | The molecular-dynamics program that runs the constant-pH simulations; 2021-beta1 is the version of its constant-pH code that constant-ph-utils follows |
@@ -129,6 +134,15 @@ as a fixed environment does. A site that shows much more is in an environment
 that responds to its charge, for example by moving a nearby side chain or
 water, and that response lowers its effective barrier. Raising the barrier is
 the only setting GROMACS offers to compensate for it.
+
+Why a response lowers the barrier: when the environment adjusts to the
+charge, the free energy of charging is no longer a straight line in λ but
+bends down, by an amount that grows with how strongly the surroundings
+fluctuate (the linear-response picture of Levy, Belhadj and Kitchen, 1991,
+reference 38). A downward bend is largest in the middle, at the top of the
+barrier, so the site sees a lower barrier than the one set. Multisite
+λ-dynamics corrects the same bend with quadratic biases fitted to each site
+(Hayes et al., 2017, reference 10); GROMACS has only the barrier.
 
 ## Why the reference share depends on pKa − pH
 
@@ -304,9 +318,14 @@ barriers within four standard errors. Without the pH term they do not.
 
 ## The verdict of a site
 
-**The allowance.** Each replica *r* may show
+**The allowance** is the unassigned share a replica may show at its
+barrier. A site whose replicas show more, on average, has a barrier too low
+for its environment. Each replica *r* may show
 
   A<sub>*r*</sub> = max(0.05, K × the reference unassigned share at its own populations).
+
+One replica above its allowance does not fail the site on its own: the
+verdict uses the mean over replicas (below).
 
 Each replica is judged at its own populations, because a replica at 50/50
 should cross more often than one at 95/5. The floor of 0.05 lets every site
@@ -408,5 +427,114 @@ is borderline and the interval runs from 7.5 to 14.5.*
 The prediction is the barrier at which the site *would* pass if only its
 barrier changed. The next round checks it directly.
 
+## Sites trapped in one stretch
+
+The standard error of a site's excess does not grow with its unassigned
+share. It grows when that share comes in **a few long stretches** instead of
+many short visits. Two acids of the bundled run show the difference (after
+the first 5 ns):
+
+- **Glu364** crosses its barrier 250 to 450 times in each replica. Every
+  crossing passes through fractional charge, so each replica collects many
+  short visits, spread evenly over its length. The three shares agree, 21 %,
+  20 % and 17 %, the standard error is 0.013, and the FAIL is clear: its
+  barrier is too low for how often it crosses.
+- **Glu472** never reaches its protonated state in any replica. Its
+  unassigned share comes from one long stretch at intermediate λ: most of the
+  first 230 ns of MD2, the first 100 ns of MD3, and none in MD1. Whether a
+  replica caught such a stretch decides its share, 1 %, 43 % or 11 %, so the
+  standard error is 0.128, ten times larger, and the FAIL is borderline.
+
+![λ against time for Glu364 and Glu472](figures/barrier-trapped.png)
+
+*λ of Glu364 (a) and Glu472 (b) in the three replicas of the bundled run, the
+first 5 ns discarded; the grey band is the unassigned region. Glu364 goes
+back and forth all the time; Glu472 sits in the band in one stretch at the
+start of MD2 and MD3, and stays deprotonated after it.*
+
+Three replicas that hold one or two such events cannot tell whether the
+excess is real, and borderline is the right verdict. Its prediction is weak
+too: reweighting tells how much a higher barrier would penalise the frames
+in the band, not whether the stretch would happen again. Glu472's replicas
+predict 7.5, 14 and 9.5 kJ/mol. The `no_transitions` column and the run's
+messages flag such sites. Only the next round can settle them, and the record
+below is built for that: a borderline result never overturns a clear one, and
+two borderline FAILs in a row at the same barrier count as one clear FAIL.
+
+## Rounds and the record
+
+One round is not enough to set a barrier. A borderline verdict may be noise,
+and a site raised from 7.5 to 12 kJ/mol may pass there while 10 would have
+passed too. So the search runs in rounds, and every round is judged together
+with the earlier ones. The rules are those of constantph-barrier-setup
+(reference 37).
+
+For every site the record keeps **B<sub>fail</sub>**, the highest barrier at
+which it failed, and **B<sub>pass</sub>**, the lowest at which it passed. The
+right barrier lies above B<sub>fail</sub> and at most at B<sub>pass</sub>. Not
+every result is used:
+
+- **(a)** A newer **clear** result wins: older results it contradicts (a FAIL
+  at or above a PASS) are set aside.
+- **(b)** A **borderline** result never overturns anything: if it contradicts
+  a result in use, it is the one set aside.
+- **(c)** A **borderline FAIL in the first round after the barrier was raised,
+  or after the site was seeded**, is set aside: right after such a change the
+  unassigned share is slightly too high.
+- **(d)** **Two borderline FAILs in a row at the same barrier** count as one
+  clear FAIL.
+
+A site is **settled** when it passes at the lowest barrier of the grid, when
+B<sub>pass</sub> is one grid step above B<sub>fail</sub>, or when it passed
+and its downward prediction says one step lower would fail. Otherwise its
+next barrier follows its latest prediction: down after a PASS, but above
+B<sub>fail</sub>; up after a FAIL, but not beyond the data reach; and halfway
+between B<sub>fail</sub> and B<sub>pass</sub> when the prediction contradicts
+the record. The [user guide](../user-guide/barrier.md#how-the-next-barrier-is-chosen)
+has the full table.
+
+A failing site whose data reach no higher than its barrier cannot be
+predicted. It goes up by a fixed step (5 kJ/mol), or by one grid step when a
+**neighbour** changes barrier in the next round, since the change of the
+neighbour may be what it needed. Two sites are neighbours when their Cβ atoms
+lie within 7 Å. Cβ is close to the backbone, so this is approximate in both
+directions: two long side chains (lysine, arginine) can meet with their Cβ
+atoms further apart, and two sites within 7 Å can point away from each other.
+
+Once every site has settled, or after four search rounds, the next round is
+the **confirmation round**: every site runs at its B<sub>pass</sub> (or, if
+it never passed, at its latest proposal), and its verdicts are final.
+
+On the bundled run as round 1, with K = 1.5 chosen for illustration, 70 sites
+pass at 7.5 kJ/mol and are settled there. The seven failing sites go to their
+upward predictions: Glu363 and His559 to 9, Asp333 and Glu513 to 11, Glu364
+and Glu472 to 11.5, and Glu78 to 12.5 kJ/mol.
+
+## Limits
+
+- **The conventions decide much.** K, the floor of 0.05 and the reference
+  barrier of 7.5 kJ/mol are choices, not results. On a run far from most pKa
+  values the floor sets nearly every allowance (74 of 77 sites in the bundled
+  run), so the verdicts there say "more than 5 % at fractional charge" more
+  than they compare a site with its reference.
+- **One site at a time.** A prediction changes one site's barrier and keeps
+  its neighbours as they were. Two neighbouring sites that change state
+  together may need to be raised together, which the prediction does not see;
+  every round simulates all sites with their current barriers, so the direct
+  check does.
+- **Not an upper bound.** The prediction is the barrier at which the frames of
+  this round would pass. A site that sampled little, or was trapped, may need
+  more or less; the next round's direct check is what counts.
+- **Slower crossings.** A higher barrier slows the changes of state, roughly as
+  exp(−(B − B<sub>0</sub>)/kT): 2.5 kJ/mol more makes them about 2.7 times
+  rarer at 300 K. Replicas at raised barriers need to be long enough to cross.
+- **The validated range.** The published constant-pH studies with GROMACS used
+  barriers of 5 to 7.5 kJ/mol: 5.0 for all-atom and 7.5 for coarse-grained
+  simulations (Aho et al., 2022, reference 1), 7.5 for single-site and 5 for
+  multisite groups (Buslaev et al., 2022, reference 2), and 5.0 in the
+  force-field benchmark of Aho (2026, reference 19). Barriers above 7.5 kJ/mol
+  have not been validated against experiment.
+
 The figures on this page are computed with constant-ph-utils by
-`figures/barrier_figures.py`.
+`figures/barrier_figures.py`; the record of the bundled run, by
+`cph-barrier check` with `--barrier-k 1.5`.
