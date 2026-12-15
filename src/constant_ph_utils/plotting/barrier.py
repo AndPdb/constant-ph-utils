@@ -22,7 +22,7 @@ __all__ = ["plot_barrier_curves"]
 def plot_barrier_curves(title: str, prediction: BarrierPrediction, curves: Sequence[ReweightedCurve],
                         labels: Sequence[str], kish_neff_min: float):
     """
-    One site's curves against the barrier (``cph-barrier check``).
+    One site's curves against the barrier (``cph-barrier``).
 
     Top: each replica's unassigned share (solid) and allowance (dashed), in
     the replica's colour (one grey line when the allowances are the same);

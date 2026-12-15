@@ -1,5 +1,5 @@
 """
-cph-barrier check, end to end, and the two shortcuts that make it fast.
+cph-barrier, end to end, and the two shortcuts that make it fast.
 
 The shortcuts (constant_ph_utils.barrier): the sum of a histidine over its
 plane, read at Σλ = 1 without the rest of the last convolution, equals the
@@ -39,7 +39,7 @@ LABELS = list(REPLICAS)
 
 
 def run_barrier(args, cwd):
-    return run_cli(["check", *args], cwd, main=barrier_main)
+    return run_cli([*args], cwd, main=barrier_main)
 
 
 # ----------------------------------------------------------------- shortcuts ---
@@ -177,10 +177,13 @@ def _populations(fx, row, label):
 
 
 def test_version_and_help(tmp_path):
-    """cph-barrier --version names the package; a command is required."""
+    """cph-barrier --version names the package; the inputs are required; it takes no subcommand."""
     res = run_cli(["--version"], tmp_path, main=barrier_main)
     assert res.ok and res.stdout.strip() == f"constant-ph-utils {cph.__version__}"
-    assert_user_error(run_cli([], tmp_path, main=barrier_main), r"COMMAND")
+    assert_user_error(run_cli([], tmp_path, main=barrier_main), r"--lambdaref-path")
+    required = ["--lambdaref-path", "x", "--paths-md", "a", "b", "--mdp", "m", "--out", "o"]
+    assert_user_error(run_cli(["check", *required], tmp_path, main=barrier_main),
+                      r"unrecognized arguments: check")
 
 
 def test_a_high_floor_passes_every_site(tmp_path):

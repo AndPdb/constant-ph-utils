@@ -3,7 +3,7 @@ The record of a barrier search across rounds, and the barrier of every site
 in the next round.
 
 A round is one set of replicas, all simulated with the same barriers and
-judged by ``cph-barrier check``. Its verdict for a site is one result. The
+judged by ``cph-barrier``. Its verdict for a site is one result. The
 record keeps every result of every round and decides which of them are in
 use; from those, every site has
 
@@ -27,7 +27,7 @@ which this module is adapted), applied in round order:
 Set-aside results never come back into use. Confirmation-round results are
 kept apart: their verdicts are final and they do not enter the search record.
 Unlike constantph-barrier-setup, every round here has a result for every site
-(``cph-barrier check`` stops when a replica is too short), and the tool gives
+(``cph-barrier`` stops when a replica is too short), and the tool gives
 no advice on seeding: the user declares which sites were seeded in a round.
 
 Copyright (C) 2026  Andrea Pasquadibisceglie

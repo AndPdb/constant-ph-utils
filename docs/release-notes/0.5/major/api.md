@@ -92,7 +92,7 @@ whatever its populations: `ReferenceSite.max_unassigned_share()` gives the
 largest share the reference site can reach, and when K × that share × 1.1
 (`MAX_SHARE_MARGIN`) is below the floor, no fit is run. The allowances are
 the same. `constant_ph_utils.plotting.plot_barrier_curves` draws a site's
-curves, as `cph-barrier check` does for every failing site.
+curves, as `cph-barrier` does for every failing site.
 
 ## The record of a barrier search, and the neighbours of every site
 
@@ -121,5 +121,5 @@ minimum-image convention of the periodic box (`neighbour_pairs`,
 an mdp file with new barriers for the atom sets given by number. Only the
 values of their `lambda-dynamics-atom-set<n>-barrier` lines change: the key
 as written, the spacing, comments and every other line stay. An atom set
-without a barrier line gets one. `cph-barrier check` uses it to write
+without a barrier line gets one. `cph-barrier` uses it to write
 `next_round.mdp`.

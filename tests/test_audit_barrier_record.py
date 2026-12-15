@@ -1,7 +1,7 @@
 """
 The record of a barrier search across rounds (constant_ph_utils.barrier_record),
 the neighbours of every site (constant_ph_utils.neighbours), and both through
-``cph-barrier check --previous``.
+``cph-barrier --previous``.
 
 The rules: every row of the next-barrier table, rules (a)-(d), the settled
 states, the worked example of constantph-barrier-setup (METHOD.md §6), and a
@@ -464,7 +464,7 @@ ROWS = [("ASPT", 10, "A", 1), ("GLUT", 20, "A", 1), ("HSPT", 30, "A", 3), ("LYST
 
 
 def _run(fx, out, *extra, mdp="MD.mdp"):
-    args = ["check", "--lambdaref-path", fx.root, "--paths-md", *fx.replica_dirs.values(),
+    args = ["--lambdaref-path", fx.root, "--paths-md", *fx.replica_dirs.values(),
             "--mdp", fx.root / mdp, "--out", out, "--begin", 0, "--grid", 7.5, 10, 0.5,
             "--threads", 2, "--barrier-k", 1, *extra]
     return run_cli([str(a) for a in args], fx.root.parent, main=barrier_main)
@@ -522,7 +522,7 @@ def test_round_one_proposes_the_upward_predictions(three_rounds):
     assert lines[0].startswith("; Barriers of round 2 (search)")
     assert lines[2:] == [f"lambda-dynamics-atom-set{i + 1}-barrier = {b:g}" for i, b in enumerate(nxt.next_barrier)]
     full = (base / "round1/next_round.mdp").read_text().splitlines()
-    assert full[0].startswith("; Barriers of round 2 (search) set by cph-barrier check of round 1")
+    assert full[0].startswith("; Barriers of round 2 (search) set by cph-barrier on round 1")
     assert full[0].endswith("the rest as in MD.mdp")
     assert full[1:] == mdp_text(ROWS, barrier=lambda i, row: f"{nxt.next_barrier.iloc[i]:g}").splitlines()
     summary = json.loads((base / "round1/next_round.json").read_text())
@@ -615,7 +615,7 @@ def test_one_mdp_per_replica_gives_one_next_mdp_per_replica(tmp_path):
         path = fx.root / f"{label}.mdp"
         path.write_text(mdp_text(ROWS).replace("ref-t = 300.0", f"ref-t = 300.0 ; {label}"))
         paths.append(path)
-    args = ["check", "--lambdaref-path", fx.root, "--paths-md", *fx.replica_dirs.values(),
+    args = ["--lambdaref-path", fx.root, "--paths-md", *fx.replica_dirs.values(),
             "--mdp", *paths, "--out", "out", "--begin", 0, "--grid", 7.5, 10, 0.5,
             "--threads", 2, "--barrier-k", 1]
     res = run_cli([str(a) for a in args], fx.root.parent, main=barrier_main).check()

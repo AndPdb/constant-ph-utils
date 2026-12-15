@@ -12,7 +12,7 @@ This page explains the theory: the potentials, the reference site
 (`constant_ph_utils.barrier.reweight`), the verdict and predicted barrier of
 each site (`check_site`, `calibrate_k`, `predict_barrier`), sites trapped
 in one stretch, the search across rounds (`constant_ph_utils.barrier_record`)
-and the limits of it all. The command `cph-barrier check` runs them, round
+and the limits of it all. The command `cph-barrier` runs them, round
 after round ([user guide](../user-guide/barrier.md)). The sources are in the
 [references](README.md#references).
 
@@ -537,4 +537,4 @@ and Glu472 to 11.5, and Glu78 to 12.5 kJ/mol.
 
 The figures on this page are computed with constant-ph-utils by
 `figures/barrier_figures.py`; the record of the bundled run, by
-`cph-barrier check` with `--barrier-k 1.5`.
+`cph-barrier` with `--barrier-k 1.5`.

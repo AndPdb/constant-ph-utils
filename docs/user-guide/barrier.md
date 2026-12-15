@@ -1,10 +1,10 @@
-# Checking the barriers: `cph-barrier check`
+# Checking the barriers: `cph-barrier`
 
 Every titratable site of a constant-pH run spends part of its time at
 fractional charge, between its protonated and deprotonated states: its λ
 coordinate sits between 0.2 and 0.8, and the frame is **unassigned**. Too
 much of that means the site's double-well barrier is too low.
-`cph-barrier check` looks at one **round** of replicas (independent
+`cph-barrier` looks at one **round** of replicas (independent
 simulations of the same system, all with the same barriers) and, for every
 site:
 
@@ -28,7 +28,7 @@ and [the limits](../reference-manual/barrier-estimation.md#limits).
 From the repository folder, on the bundled reference system:
 
 ```bash
-cph-barrier check \
+cph-barrier \
   --lambdaref-path tests/reference_data/GTR1I_IF_cph6/ \
   --paths-md tests/reference_data/GTR1I_IF_cph6/MD1/analysis \
              tests/reference_data/GTR1I_IF_cph6/MD2/analysis \
@@ -69,7 +69,7 @@ A search for the right barriers takes a few rounds:
    `--previous`:
 
    ```bash
-   cph-barrier check --lambdaref-path … --paths-md … --mdp round2/MD.mdp \
+   cph-barrier --lambdaref-path … --paths-md … --mdp round2/MD.mdp \
                      --barrier-k 1.5 --previous round1/ --out round2/
    ```
 
@@ -137,7 +137,7 @@ side chain) lie within 7 Å (ångström) of each other. To find them, give a
 `.gro` structure of the system and its index file:
 
 ```bash
-cph-barrier check … --structure start.gro --index index.ndx
+cph-barrier … --structure start.gro --index index.ndx
 ```
 
 The mdp file names the index group of each site; the index file lists its

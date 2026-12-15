@@ -106,7 +106,7 @@ The pytest options:
 - `--strict-markers` turns a misspelt marker (a pytest label on a test, such as
   `slow`) into an error.
 - The `slow` marker labels the slowest runs: the end-to-end runs of
-  `cph-analysis` and `cph-barrier check` on the bundled reference data, and
+  `cph-analysis` and `cph-barrier` on the bundled reference data, and
   the bar-chart run with 80 lysines.
 
 ## Tooling
@@ -373,8 +373,8 @@ that prints their results. This module:
 | [`test_findings_cli_plots.py`](test_findings_cli_plots.py) | 15 | **Regression tests** for the command-line and plot bugs F01, F28–F31, F34–F38, C03 and C04, all fixed. |
 | [`test_audit_potentials.py`](test_audit_potentials.py) | 15 | **The λ potentials of GROMACS** (`constant_ph_utils.potentials`) against the GROMACS C++ code itself: see below. |
 | [`test_audit_barrier.py`](test_audit_barrier.py) | 78 | **The λ double-well barrier estimate** (`cph-barrier`), at function level: see below. |
-| [`test_audit_barrier_cli.py`](test_audit_barrier_cli.py) (5 `slow`) | 35 | **`cph-barrier check` end to end**, on synthetic systems and on the reference system, and the two shortcuts that make it fast: see below. |
-| [`test_audit_barrier_record.py`](test_audit_barrier_record.py) | 51 | **The barrier search across rounds** (`constant_ph_utils.barrier_record`), **the neighbours of every site** (`constant_ph_utils.neighbours`), and both through `cph-barrier check --previous`: see below. |
+| [`test_audit_barrier_cli.py`](test_audit_barrier_cli.py) (5 `slow`) | 35 | **`cph-barrier` end to end**, on synthetic systems and on the reference system, and the two shortcuts that make it fast: see below. |
+| [`test_audit_barrier_record.py`](test_audit_barrier_record.py) | 51 | **The barrier search across rounds** (`constant_ph_utils.barrier_record`), **the neighbours of every site** (`constant_ph_utils.neighbours`), and both through `cph-barrier --previous`: see below. |
 | [`test_docs_terms.py`](test_docs_terms.py) | 99 | **The documents**: every Markdown document explains its abbreviations at their first use and writes out Latin abbreviations: see below. |
 
 **`test_harness.py`** checks that:
@@ -576,10 +576,10 @@ estimate:
 - `allowance_curves` gives the same allowances with and without skipping the
   fits;
 
-and `cph-barrier check` (through `barrier_cli.main`, as `run_cli` runs
+and `cph-barrier` (through `barrier_cli.main`, as `run_cli` runs
 `cph-analysis`) on synthetic systems with their mdp file (`synth.mdp_text`,
 frames of 2 ps so that every replica has 12 ns):
-- `--version`, and that a command (`check`) is required;
+- `--version`, that the inputs are required, and that it takes no subcommand;
 - its outputs: one row per site, one curve row per site, replica and barrier,
   a column per replica, round 1 (a search round) and K in the table and in
   `barrier_k.json`, the files of the record, and the populations of a
@@ -639,7 +639,7 @@ and, through `constant_ph_utils.neighbours`, on small `.gro` and index files:
   an empty group;
 
 and, end to end on a synthetic system with three replicas, three rounds of
-`cph-barrier check`: round 2 runs on the `next_round.mdp` that round 1 wrote
+`cph-barrier`: round 2 runs on the `next_round.mdp` that round 1 wrote
 (its mdp file with the barrier lines changed, and nothing else), round 3 at
 round 2's barriers with one changed; round 1 fails every site and proposes its upward
 predictions, with one pair of neighbours 6 Å apart; round 2 (`--floor 0.2`,

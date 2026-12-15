@@ -500,7 +500,7 @@ def convergence_elapsed(series: Dict[str, tuple]) -> tuple:
 
 # ------------------------------------------------------- barrier estimate ---
 #
-# The barrier estimate of cph-barrier check (docs/reference-manual/
+# The barrier estimate of cph-barrier (docs/reference-manual/
 # barrier-estimation.md), written again from its definitions. The two λ
 # potentials of GROMACS, the double well and the pH term, are taken from
 # constant_ph_utils.potentials: they are audited on their own against the
@@ -667,7 +667,7 @@ def barrier_check(table_path, replica_dirs: Dict[str, Path], mdp_path, k: float,
                   grid=(7.5, 30.0, 0.5), floor: float = 0.05, level: float = 0.95, kish_min: float = 0.10,
                   only=None) -> Dict[tuple, dict]:
     """
-    cph-barrier check with a given K. Every site gets its verdict at the
+    cph-barrier with a given K. Every site gets its verdict at the
     simulated barrier; the sites named in ``only`` ((resname, resid) pairs;
     all if None) also get their curves and predictions.
     """

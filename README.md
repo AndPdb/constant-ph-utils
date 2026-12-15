@@ -35,7 +35,7 @@ This toolkit reads those files for all replicas of a system, classifies every fr
 - **CSV export** — every number behind the figures, in CSV (comma-separated values) tables, with the number of replicas, degrees of freedom and 95 % confidence intervals.
 - **Homomers** — `--chains` pools the copies of each residue across chains, and flags chains that differ.
 - **Discarding the start** — `--begin` drops the first nanoseconds of every replica, where running fractions may still drift.
-- **Checking the barriers** — `cph-barrier check` judges whether each site's double-well barrier is high enough, from the time its λ spends at fractional charge, predicts the barrier it would need, and gives every site's barrier for the next round of simulations.
+- **Checking the barriers** — `cph-barrier` judges whether each site's double-well barrier is high enough, from the time its λ spends at fractional charge, predicts the barrier it would need, and gives every site's barrier for the next round of simulations.
 
 Histidines (CHARMM `HSPT`, Amber `HIPT`) are analysed as one residue with three states. Standard errors are taken over replicas, the independent samples.
 
@@ -45,7 +45,7 @@ Histidines (CHARMM `HSPT`, Amber `HIPT`) are analysed as one residue with three 
 
 | | |
 |---|---|
-| [User guide](docs/user-guide/README.md) | Input files, every option of `cph-analysis`, the figures and CSV columns, homomers; checking the barriers with `cph-barrier check`. |
+| [User guide](docs/user-guide/README.md) | Input files, every option of `cph-analysis`, the figures and CSV columns, homomers; checking the barriers with `cph-barrier`. |
 | [Reference manual](docs/reference-manual/README.md) | How the protonated fractions, their statistics over replicas and the convergence curves are computed; how the barrier check works and where it stops. |
 | [Python API](docs/python-api.md) | The application programming interface (API), that is, the Python functions and classes of the `constant_ph_utils` package, for your own scripts. |
 | [Release notes](docs/release-notes/README.md) | What changed in each release. |
@@ -120,7 +120,7 @@ To check the double-well barriers of the same replicas, add the mdp file
 (the GROMACS run parameters) they were run with:
 
 ```bash
-cph-barrier check \
+cph-barrier \
   --lambdaref-path tests/reference_data/GTR1I_IF_cph6/ \
   --paths-md tests/reference_data/GTR1I_IF_cph6/MD1/analysis tests/reference_data/GTR1I_IF_cph6/MD2/analysis tests/reference_data/GTR1I_IF_cph6/MD3/analysis \
   --mdp tests/reference_data/GTR1I_IF_cph6/MD.mdp \

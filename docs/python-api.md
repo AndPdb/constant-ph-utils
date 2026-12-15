@@ -285,7 +285,7 @@ precision. Energies are in kJ/mol, temperatures in K (kelvin).
 
 ### `barrier`: the check of one round
 
-What `cph-barrier check` computes for one site; see the
+What `cph-barrier` computes for one site; see the
 [reference manual](reference-manual/barrier-estimation.md). A *share* is a
 fraction of frames; *unassigned* frames are those at fractional charge.
 
@@ -378,7 +378,7 @@ nothing: save them with `fig.savefig(...)` and close them with
 | `plot_protonation_convergence(replicas, residues, opts, stats=None, per_chain=False, curves=None)` | `Figure` | The running fraction of each residue against elapsed time: each replica as a thin line (legend of the replicas) under their average, or the average ± SE band with `opts.convergence_spread="se"`, and the full-run average dashed; `per_chain=True` draws one curve per chain. Lines carry a gid (matplotlib's group identifier of a drawn element): `average`, `replica:<name>`, with `:<chain>` per chain. `curves` from `convergence_curves` avoids computing them again. |
 | `plot_protonation_fraction(replicas, residues, stats=None, single_letter=False, max_bars_per_subplot=25, show_replicas=True, per_chain=False, error_bars="ci95")` | `list` of `Figure` | The protonation-fraction pages. `error_bars="ci95"`: each bar's 95 % interval, clipped to [0, 1] (`ci95_bounded`, or `chain_ci95_bounded` with `per_chain`), none where it is undefined or not estimable; `"se"`: ± 1 standard error, the bars of version 0.3. |
 | `single_residue_convergence(residue, replicas, single_letter=True, all_chains=None, stats=None, max_points=2000, per_chain=False, convergence_spread="replicas")` | `Figure` | The convergence of one residue as its own figure. |
-| `plot_barrier_curves(title, prediction, curves, labels, kish_neff_min)` | `Figure` | One site's curves against the barrier, as `cph-barrier check` draws them: each replica's unassigned share and allowance, the simulated and predicted barriers, the data reach, and each replica's `kish_neff` below. |
+| `plot_barrier_curves(title, prediction, curves, labels, kish_neff_min)` | `Figure` | One site's curves against the barrier, as `cph-barrier` draws them: each replica's unassigned share and allowance, the simulated and predicted barriers, the data reach, and each replica's `kish_neff` below. |
 
 `stats` is a `{residue: ResidueStats}` dictionary (a single `ResidueStats` for
 `single_residue_convergence`); it is computed when omitted.

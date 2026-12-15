@@ -2,7 +2,7 @@
 """
 Command line of the barrier estimate: ``cph-barrier``.
 
-``cph-barrier check`` reads one round of replicas, all simulated with the same
+``cph-barrier`` reads one round of replicas, all simulated with the same
 barriers, and judges every site at its simulated barrier: its unassigned
 share against its allowance, the verdict (PASS or FAIL, clear or borderline),
 the barrier its replicas predict, with its interval and the data reach. With
@@ -94,7 +94,7 @@ def check_inputs(args) -> Tuple[str, List[str]]:
     if missing:
         raise FileNotFoundError("--paths-md: replica folder(s) not found: " + ", ".join(missing))
     if len(args.paths_md) < MIN_REPLICAS:
-        raise ValueError(f"cph-barrier check needs at least {MIN_REPLICAS} replicas: the verdict "
+        raise ValueError(f"cph-barrier needs at least {MIN_REPLICAS} replicas: the verdict "
                          f"and its standard error come from the spread between replicas.")
     if len(args.mdp) not in (1, len(args.paths_md)):
         raise ValueError(f"--mdp: give one mdp file for every replica, or one for all; got "
@@ -123,7 +123,7 @@ def check_inputs(args) -> Tuple[str, List[str]]:
         for name in ("barrier_check.csv", "next_round.json"):
             if not os.path.isfile(os.path.join(folder, name)):
                 raise FileNotFoundError(f"--previous {folder}: no {name} in this folder; give the "
-                                        f"--out folders of the earlier rounds of cph-barrier check.")
+                                        f"--out folders of the earlier rounds of cph-barrier.")
     if (args.structure is None) != (args.index is None):
         raise ValueError("--structure and --index go together: give both, or neither.")
     for name, path in (("--structure", args.structure), ("--index", args.index)):
@@ -186,7 +186,7 @@ class Previous:
 def read_previous(folders: List[str], sites: List[Site], grid: List[float]) -> Previous:
     """
     The earlier rounds, in the order given: round 1 first. Each folder must
-    hold the outputs of ``cph-barrier check`` for that round, of the same
+    hold the outputs of ``cph-barrier`` for that round, of the same
     sites and on the same grid; the kind of this round is what the last of
     them proposed.
     """
@@ -280,7 +280,7 @@ def site_neighbours(args, sites: List[Site], atom_sets: List[AtomSet]):
 # ----------------------------------------------------------------------------
 @dataclass
 class SiteRound:
-    """Everything ``cph-barrier check`` finds for one site."""
+    """Everything ``cph-barrier`` finds for one site."""
     site: Site
     name: str
     atom_set: AtomSet
@@ -437,7 +437,7 @@ def report(rounds: List[SiteRound]) -> None:
 def mdp_fragment(table: pd.DataFrame, atom_sets: Dict[tuple, AtomSet], summary: dict) -> str:
     """barriers_next.mdp: the barrier line of every titratable atom set, in atom-set order."""
     lines = [f"; Barriers of round {summary['round'] + 1} ({summary['next_kind']}), from cph-barrier "
-             f"check of round {summary['round']}", "; constant-ph-utils " + __version__]
+             f"on round {summary['round']}", "; constant-ph-utils " + __version__]
     nxt = {(c, r, int(i)): b for c, r, i, b in zip(table.chain, table.resname, table.resid, table.next_barrier)}
     for key, a in sorted(atom_sets.items(), key=lambda item: item[1].number):
         lines.append(f"lambda-dynamics-atom-set{a.number}-barrier = {nxt[key]:g}")
@@ -454,7 +454,7 @@ def next_mdp_files(paths: List[str], labels: List[str], table: pd.DataFrame,
     numbers = {atom_sets[(c, r, int(i))].number: float(b)
                for c, r, i, b in zip(table.chain, table.resname, table.resid, table.next_barrier)}
     header = (f"Barriers of round {summary['round'] + 1} ({summary['next_kind']}) set by cph-barrier "
-              f"check of round {summary['round']} (constant-ph-utils {__version__}); the rest as in ")
+              f"on round {summary['round']} (constant-ph-utils {__version__}); the rest as in ")
     names = ["next_round.mdp"] if len(paths) == 1 else [f"next_round_{label}.mdp" for label in labels]
     out = {}
     for name, path in zip(names, paths):
@@ -488,7 +488,7 @@ def report_record(summary: dict, table: pd.DataFrame, names: Dict[tuple, str]) -
 # The command
 # ----------------------------------------------------------------------------
 def run_check(args) -> None:
-    """``cph-barrier check`` for parsed arguments (see build_parser)."""
+    """``cph-barrier`` for parsed arguments (see build_parser)."""
     table_path, labels = check_inputs(args)
     grid = barrier_grid(*args.grid)
     lambda_ref = read_lambda_reference(table_path)
@@ -611,67 +611,62 @@ def run_check(args) -> None:
 def build_parser() -> argparse.ArgumentParser:
     """The command-line options of cph-barrier."""
     parser = argparse.ArgumentParser(
-        prog="cph-barrier",
-        description="Estimate the λ double-well barrier of every titratable site.")
+        prog="cph-barrier", formatter_class=argparse.ArgumentDefaultsHelpFormatter,
+        description="Judge the λ double-well barrier of every titratable site on one round of "
+                    "replicas, predict the barrier it needs, and give its barrier for the next round.")
     parser.add_argument('--version', action='version', version=f"constant-ph-utils {__version__}")
-    commands = parser.add_subparsers(dest="command", required=True, metavar="COMMAND")
-    check = commands.add_parser(
-        "check", formatter_class=argparse.ArgumentDefaultsHelpFormatter,
-        help="judge every site of one round of replicas at its simulated barrier",
-        description="Judge every site of one round of replicas at its simulated barrier, "
-                    "and predict the barrier it needs.")
-    check.add_argument('--lambdaref-path', required=True,
+    parser.add_argument('--lambdaref-path', required=True,
                        help="Directory containing lambdareference.dat")
-    check.add_argument('--paths-md', nargs='+', required=True,
+    parser.add_argument('--paths-md', nargs='+', required=True,
                        help="One folder per replica, holding its XVG files; columns are "
                             "named after the folders (MD1/analysis -> MD1)")
-    check.add_argument('--mdp', nargs='+', required=True, metavar='FILE',
+    parser.add_argument('--mdp', nargs='+', required=True, metavar='FILE',
                        help="The mdp file of the replicas (MD.mdp or mdout.mdp): one for all, "
                             "or one per replica in the order of --paths-md")
-    check.add_argument('--out', required=True,
+    parser.add_argument('--out', required=True,
                        help="Output folder: new or empty (results are never overwritten)")
-    check.add_argument('--begin', type=float, default=DEFAULT_BEGIN, metavar='T',
+    parser.add_argument('--begin', type=float, default=DEFAULT_BEGIN, metavar='T',
                        help="Discard the first T ns of every replica")
-    check.add_argument('--barrier-k', type=parse_k, default="robust95", metavar='K',
+    parser.add_argument('--barrier-k', type=parse_k, default="robust95", metavar='K',
                        help="K, how much more time at fractional charge than its reference "
                             "site a site may show: 'robust95' calibrates it on the run's "
                             "ordinary sites (the run stops if it cannot), or give a number")
-    check.add_argument('--floor', type=float, default=FLOOR, metavar='SHARE',
+    parser.add_argument('--floor', type=float, default=FLOOR, metavar='SHARE',
                        help="Every replica may spend this share of its frames unassigned")
-    check.add_argument('--reference-barrier', type=float, default=REFERENCE_BARRIER, metavar='B',
+    parser.add_argument('--reference-barrier', type=float, default=REFERENCE_BARRIER, metavar='B',
                        help="The barrier of the reference site (kJ/mol)")
-    check.add_argument('--grid', type=float, nargs=3, default=list(DEFAULT_GRID),
+    parser.add_argument('--grid', type=float, nargs=3, default=list(DEFAULT_GRID),
                        metavar=('START', 'STOP', 'STEP'),
                        help="The barriers the replicas are reweighted to (kJ/mol); the "
                             "simulated barrier is always added")
-    check.add_argument('--clear-level', type=float, default=CLEAR_LEVEL, metavar='LEVEL',
+    parser.add_argument('--clear-level', type=float, default=CLEAR_LEVEL, metavar='LEVEL',
                        help="One-sided level at which a verdict is clear (0.90 as "
                             "constantph-barrier-setup)")
-    check.add_argument('--kish-neff', type=float, default=KISH_NEFF_MIN, metavar='FRACTION',
+    parser.add_argument('--kish-neff', type=float, default=KISH_NEFF_MIN, metavar='FRACTION',
                        help="The data reach is the highest barrier at which every replica keeps "
                             "at least this kish_neff")
-    check.add_argument('--previous', nargs='+', default=[], metavar='DIR',
+    parser.add_argument('--previous', nargs='+', default=[], metavar='DIR',
                        help="The --out folders of the earlier rounds, round 1 first; the record "
                             "of all rounds is rebuilt from them and this round")
-    check.add_argument('--seeded', nargs='+', default=[], metavar='SITE',
+    parser.add_argument('--seeded', nargs='+', default=[], metavar='SITE',
                        help="Sites seeded at the start of this round, as CHAIN:RESNAME:RESID "
                             "(e.g. A:GLUT:472); a borderline FAIL right after is set aside")
-    check.add_argument('--structure', default=None, metavar='GRO',
+    parser.add_argument('--structure', default=None, metavar='GRO',
                        help="A .gro file of the system, for the neighbours of every site "
                             "(with --index)")
-    check.add_argument('--index', default=None, metavar='NDX',
+    parser.add_argument('--index', default=None, metavar='NDX',
                        help="The index file of the mdp's atom-set index groups (with --structure)")
-    check.add_argument('--neighbour-cutoff', type=float, default=NEIGHBOUR_CUTOFF, metavar='Å',
+    parser.add_argument('--neighbour-cutoff', type=float, default=NEIGHBOUR_CUTOFF, metavar='Å',
                        help="Two sites are neighbours when their Cβ atoms lie within this "
                             "distance")
-    check.add_argument('--blind-raise', type=float, default=BLIND_RAISE, metavar='B',
+    parser.add_argument('--blind-raise', type=float, default=BLIND_RAISE, metavar='B',
                        help="The raise (kJ/mol) of a failing site whose data reach no higher than "
                             "its barrier, when no neighbour moves")
-    check.add_argument('--max-search-rounds', type=int, default=MAX_SEARCH_ROUNDS, metavar='N',
+    parser.add_argument('--max-search-rounds', type=int, default=MAX_SEARCH_ROUNDS, metavar='N',
                        help="The most search rounds, round 1 included, before the confirmation "
                             "round")
-    check.add_argument('--threads', type=int, default=8, help="Threads for loading the XVG files")
-    check.add_argument('--xvg-rows', type=int, default=None,
+    parser.add_argument('--threads', type=int, default=8, help="Threads for loading the XVG files")
+    parser.add_argument('--xvg-rows', type=int, default=None,
                        help="Read at most this many rows per XVG file (quick tests only)")
     return parser
 
@@ -682,5 +677,4 @@ def main(argv=None):
     if argcomplete is not None:
         argcomplete.autocomplete(parser)
     args = parser.parse_args(argv)
-    if args.command == "check":
-        run_check(args)
+    run_check(args)

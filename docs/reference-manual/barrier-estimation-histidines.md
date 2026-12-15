@@ -571,7 +571,7 @@ tries, because reweighting changes the populations at each barrier. The bundled
 run has 4 histidines (His160, His313, His559 and His564), 3 replicas and 46
 barriers (7.5 to 30 kJ/mol in steps of 0.5), which makes **552** calls and
 about 100 s. With two full convolutions, the whole check of the bundled run
-(`cph-barrier check`: every site, replica and barrier) took about 110 s.
+(`cph-barrier`: every site, replica and barrier) took about 110 s.
 
 Most of that work is the second pass of 4.4. It computes 9601 entries, 20
 million multiplications, and only entry 3800 is used.

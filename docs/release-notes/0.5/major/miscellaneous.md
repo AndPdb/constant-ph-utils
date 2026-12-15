@@ -43,6 +43,6 @@ The page on the Python application programming interface
 ([Python API](../../../python-api.md)) now describes the modules
 `potentials` (the double well and the pH term of GROMACS), `barrier` (the
 check of one round) and `barrier_record` (the record across rounds), and the
-figure `plot_barrier_curves`. The README introduces `cph-barrier check` with
+figure `plot_barrier_curves`. The README introduces `cph-barrier` with
 an example on the bundled system. The docstrings of `allowance` and
 `allowance_curves` say what the allowance means.

@@ -6,7 +6,7 @@
 constant-ph-utils 0.5.0 has not been released yet. Here are its highlights,
 with more detail on the pages linked from the [release notes](../../README.md):
 
-- **A new command checks the double-well barriers: `cph-barrier check`.**
+- **A new command checks the double-well barriers: `cph-barrier`.**
   Every titratable site spends part of its time at fractional charge, its λ
   coordinate between 0.2 and 0.8. Too much of it means the site's barrier
   is too low. For one round of replicas (independent simulations, all with
