@@ -183,6 +183,10 @@ amount to all three tilts adds a constant to the energy, since the three λ
 add up to 1, and changes no probability. The tilt of state 1 is therefore 0,
 and the tilts of states 2 and 3 are fitted to the two ratios of populations.
 
+[The reference histidine, line by line](barrier-estimation-histidines.md)
+follows one histidine of the bundled run, His559, through the code that
+computes its reference share, with the numbers at every step.
+
 ## How the shares are computed
 
 The shares are integrals of exp(−E/kT) over λ, taken on a grid of λ from

@@ -19,3 +19,15 @@ reweighted to other barriers, with its limits and how many frames still count
 K is calibrated (and what to do when a run has too few ordinary sites to
 measure it) and how the barrier is predicted. The page grows with each
 part of the barrier estimate of 0.5.
+
+## The reference histidine, line by line
+
+The new page [Barrier estimation: the reference histidine, line by line](../../../reference-manual/barrier-estimation-histidines.md)
+follows one histidine of the bundled run, His559 in its first replica,
+through the code that computes its reference share of unassigned frames.
+Every step comes with its real numbers and four figures:
+- how the code places λ on a grid;
+- why "the three λ add up to 1" becomes "the grid positions add up to 3800";
+- how the sum over that triangle gives each state's probability;
+- how the tilts are fitted;
+- where the time goes, and how a single short sum gives the same number.

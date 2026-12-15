@@ -358,7 +358,7 @@ that prints their results. This module:
 | [`test_findings_cli_plots.py`](test_findings_cli_plots.py) | 15 | **Regression tests** for the command-line and plot bugs F01, F28–F31, F34–F38, C03 and C04, all fixed. |
 | [`test_audit_potentials.py`](test_audit_potentials.py) | 15 | **The λ potentials of GROMACS** (`constant_ph_utils.potentials`) against the GROMACS C++ code itself: see below. |
 | [`test_audit_barrier.py`](test_audit_barrier.py) | 71 | **The λ double-well barrier estimate** (`cph-barrier`), at function level: see below. |
-| [`test_docs_terms.py`](test_docs_terms.py) | 89 | **The documents**: every Markdown document explains its abbreviations at their first use and writes out Latin abbreviations: see below. |
+| [`test_docs_terms.py`](test_docs_terms.py) | 91 | **The documents**: every Markdown document explains its abbreviations at their first use and writes out Latin abbreviations: see below. |
 
 **`test_harness.py`** checks that:
 - the reference implementation reproduces the synthetic truth exactly

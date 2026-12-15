@@ -10,6 +10,7 @@ protonated.
 |---|---|
 | [Protonation states](protonation-states.md) | How each frame is classified, for single-site residues and histidines; which histidine tautomer is which; what the cutoffs count and how sensitive the fractions are to them; the protonated fraction of a replica and its running fraction; how a site is sampled inside one replica. |
 | [Barrier estimation](barrier-estimation.md) | How much time at fractional charge is normal for a site: the λ potentials that depend on the barrier; the reference site, the same residue alone in water; why its share depends on how far the pKa is from the pH; histidines; how the shares are computed; what the reference site assumes; reweighting to other barriers and its limits; the allowance, the verdict, K and the predicted barrier. The page grows with 0.5. |
+| [Barrier estimation: the reference histidine, line by line](barrier-estimation-histidines.md) | One histidine of the bundled run, His559, followed through the code that computes its reference share: the grid, the weights, the sum over the triangle where the three λ add up to 1, the fit of the tilts; where the time goes, and a faster way to do the same sum. |
 | [Statistics over replicas](statistics.md) | How to compute the uncertainty of a constant-pH run, in short; mean, standard error, degrees of freedom and 95 % confidence interval over replicas; why replicas and not frames; how many replicas; chains of a homomer; the chain-difference test; the sampling checks; the convergence curves; discarding the start of each replica; the errors that replicas cannot show; from a fraction to a pKa; what the tool does not offer. |
 
 ## References
@@ -248,6 +249,14 @@ sites:
     "Bootstrap methods: another look at the jackknife",
     *Ann. Stat.* **7**, 1–26 (1979),
     [doi:10.1214/aos/1176344552](https://doi.org/10.1214/aos/1176344552).
+
+The weight of a histidine over the plane where its three λ add up to 1 is
+summed with NumPy's convolution:
+
+35. C. R. Harris, K. J. Millman, S. J. van der Walt, R. Gommers et al.,
+    "Array programming with NumPy",
+    *Nature* **585**, 357–362 (2020),
+    [doi:10.1038/s41586-020-2649-2](https://doi.org/10.1038/s41586-020-2649-2).
 
 The [test suite](../../tests/README.md) checks every number the tool writes
 against a separate implementation of these rules.
