@@ -46,3 +46,12 @@ check of one round) and `barrier_record` (the record across rounds), and the
 figure `plot_barrier_curves`. The README introduces `cph-barrier` with
 an example on the bundled system. The docstrings of `allowance` and
 `allowance_curves` say what the allowance means.
+
+## The GROMACS tables are checked within the last bits of single precision
+
+The test that compiles the GROMACS copy and compares its output with the
+committed tables now allows 4 ULPs (units in the last place) of single
+precision on the double-well parameters and 2e-5 kJ/mol on the energies,
+instead of identical text. Two versions of the C library (glibc) can round
+single-precision exp and erf differently in the last bit, which made the test
+fail on GitHub's newer runners while every number was right.

@@ -151,14 +151,41 @@ def gromacs(tmp_path_factory):
     return harness.build(folder), folder
 
 
+#: How far the copy, compiled on another machine, may print from the committed
+#: tables. Its single-precision exp and erf come from the C library, and two
+#: versions of glibc can round them differently in the last bit: the fitted
+#: parameters then differ by an ULP or two (1 seen on GitHub's Ubuntu 26.04
+#: runner against glibc 2.39 here), which moves the energies by < 1e-5 kJ/mol.
+PARAMETER_ULPS = 4
+ENERGY_TOLERANCE = 2e-5          # kJ/mol: the port's own tolerance for the pH term
+
+
+def _table_rows(text):
+    return [line.split() for line in text.splitlines() if line.strip() and not line.startswith("#")]
+
+
 @needs_compiler
 def test_tables_are_what_the_compiled_copy_prints(gromacs):
-    """The committed tables are the output of the copy: they cannot drift from it."""
+    """
+    The committed tables are the output of the copy: the same rows, barriers,
+    cases and λ exactly, and every value within PARAMETER_ULPS float32 ULPs
+    (parameters) or ENERGY_TOLERANCE (energies) of what the copy prints here.
+    """
     program, folder = gromacs
-    for path, text in ((harness.PARAMETERS_TABLE, harness.parameters_text(program, folder)),
-                       (harness.ENERGIES_TABLE, harness.energies_text(program, folder))):
-        committed = "".join(line for line in path.read_text().splitlines(True) if not line.startswith("#"))
-        assert committed == text, f"{path.name}: run python -m tests.gromacs_harness"
+    tables = ((harness.PARAMETERS_TABLE, harness.parameters_text(program, folder), 1),
+              (harness.ENERGIES_TABLE, harness.energies_text(program, folder), 5))
+    for path, text, keys in tables:
+        committed, printed = _table_rows(path.read_text()), _table_rows(text)
+        assert [r[:keys] for r in committed] == [r[:keys] for r in printed], \
+            f"{path.name}: other rows; run python -m tests.gromacs_harness"
+        a = np.array([r[keys:] for r in committed], dtype=np.float64)
+        b = np.array([r[keys:] for r in printed], dtype=np.float64)
+        assert a.shape == b.shape, f"{path.name}: other columns; run python -m tests.gromacs_harness"
+        if path == harness.PARAMETERS_TABLE:
+            ulps = np.abs(a - b) / np.spacing(np.maximum(np.abs(a), np.abs(b)).astype(np.float32))
+            assert ulps.max() <= PARAMETER_ULPS, f"{path.name}: {ulps.max():g} ULPs apart"
+        else:
+            assert np.abs(a - b).max() <= ENERGY_TOLERANCE, f"{path.name}: {np.abs(a - b).max():g} kJ/mol apart"
 
 
 @needs_compiler

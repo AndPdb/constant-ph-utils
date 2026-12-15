@@ -668,7 +668,10 @@ replica gets its own `next_round_<replica>.mdp`, which keeps its other settings.
   single-precision value: the remaining differences come from the fitted
   parameters, whose exp and erf are rounded differently;
 - where a C++ compiler is installed (as on GitHub's runners), the committed
-  tables are exactly what the copy prints, and the port agrees with the copy
+  tables are what the copy prints: the same rows exactly, the parameters
+  within 4 float32 ULPs and the energies within 2e-5 kJ/mol, since another
+  version of the C library (glibc) may round its single-precision exp and erf
+  differently in the last bit; and the port agrees with the copy
   run now on random barriers and on random λ, barriers, pKa, pH and
   temperatures;
 - the physics: the double well rises by the barrier from its wells to
