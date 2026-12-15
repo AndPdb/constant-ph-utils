@@ -363,7 +363,7 @@ that prints their results. This module:
 | File | Tests | What it checks |
 |---|---|---|
 | [`test_harness.py`](test_harness.py) | 22 | **The tooling itself**, before anything is judged against it: see below. |
-| [`test_audit_units.py`](test_audit_units.py) | 141 | **The science at function level**, on in-memory data: see below. |
+| [`test_audit_units.py`](test_audit_units.py) | 105 | **The science at function level**, on in-memory data: see below. |
 | [`test_audit_sampling.py`](test_audit_sampling.py) | 25 | **Sampling inside one replica** (`constant_ph_utils.sampling`) and the sampling checks of each residue (`ResidueStats`), at function level: see below. |
 | [`test_audit_cli.py`](test_audit_cli.py) | 49 | **End to end on synthetic systems**: see below. |
 | [`test_audit_golden.py`](test_audit_golden.py) (`slow`) | 10 | **The reference system** `reference_data/GTR1I_IF_cph6/` (the plant transporter GTR1/NPF2.10 at pH 6: 85 λ coordinates, 77 sites, three replicas of about 564, 404 and 512 ns, a frame every 100 ps; see [`reference_data/README.md`](reference_data/README.md)): see below. |
@@ -375,7 +375,7 @@ that prints their results. This module:
 | [`test_audit_barrier.py`](test_audit_barrier.py) | 78 | **The λ double-well barrier estimate** (`cph-barrier`), at function level: see below. |
 | [`test_audit_barrier_cli.py`](test_audit_barrier_cli.py) (5 `slow`) | 35 | **`cph-barrier check` end to end**, on synthetic systems and on the reference system, and the two shortcuts that make it fast: see below. |
 | [`test_audit_barrier_record.py`](test_audit_barrier_record.py) | 51 | **The barrier search across rounds** (`constant_ph_utils.barrier_record`), **the neighbours of every site** (`constant_ph_utils.neighbours`), and both through `cph-barrier check --previous`: see below. |
-| [`test_docs_terms.py`](test_docs_terms.py) | 97 | **The documents**: every Markdown document explains its abbreviations at their first use and writes out Latin abbreviations: see below. |
+| [`test_docs_terms.py`](test_docs_terms.py) | 99 | **The documents**: every Markdown document explains its abbreviations at their first use and writes out Latin abbreviations: see below. |
 
 **`test_harness.py`** checks that:
 - the reference implementation reproduces the synthetic truth exactly
@@ -420,12 +420,7 @@ that prints their results. This module:
   `protonation_fractions.csv` (`n_replicas`, `dof`, `chain`, `proton_avg`, `A_avg`,
   `chains_differ`; a chain `proton`) refused, and ordinary names keeping every column;
 - the plotting functions only draw: none writes a file;
-- the replica statistics: Student's t (and `t_cdf` still correct but
-  warning that it is deprecated; every name renamed in version 0.4 still working
-  with a warning, from the package and from its module, and unknown names
-  still raising; the keywords `group=` and `groups=` still accepted with a
-  warning and giving what `residue=` and `residues=` give, both together
-  refused),
+- the replica statistics: Student's t,
   the 95 % interval clipped to [0, 1] with
   its flag (below 0, above 1, both, inside, SE 0, n = 1) and written to the
   NPZ files, chains averaged within each replica,
@@ -459,6 +454,11 @@ that prints their results. This module:
   `sampling` → `stats` → `barrier` → `barrier_record` → `export` → `plotting` →
   `cli` → `barrier_cli`), and the analysis modules never import matplotlib;
 - the coordinate-based functions of version 0.1, deprecated in version 0.2, are gone.
+- the names deprecated in version 0.4 are gone: the renamed functions,
+  classes and constants (from the package, from their module and from its
+  `__all__`), `t_cdf`, the old attributes of `ResidueStats` and `Site`,
+  `XVGData(coordids=...)` and the keywords `group=` and `groups=` (now a
+  `TypeError`, as for any unknown keyword); unknown names still raise.
 
 **`test_audit_sampling.py`** checks, through `constant_ph_utils.sampling`:
 - hand-worked cases: states, changes skipping unassigned frames, the start

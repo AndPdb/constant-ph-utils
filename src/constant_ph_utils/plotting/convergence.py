@@ -12,7 +12,6 @@ from typing import List, Optional, Sequence
 import matplotlib.pyplot as plt
 import numpy as np
 
-from .._deprecation import renamed_parameters
 from ..export import replica_labels
 from ..inputs import XVGData
 from ..residues import Residue
@@ -123,7 +122,6 @@ def _subtitle(residues, curves, spread: str, per_chain: bool, n_replicas: int) -
             "Dashed: average over the full runs.")
 
 
-@renamed_parameters(groups="residues")
 def plot_protonation_convergence(replicas: List[XVGData], residues: Sequence[Residue],
                                  opts: PlotOptions = PlotOptions(), stats=None,
                                  per_chain: bool = False, curves=None):
@@ -178,7 +176,6 @@ def plot_protonation_convergence(replicas: List[XVGData], residues: Sequence[Res
     return _finish(fig, axes, opts.cols, "Time (ns)", top=SUBTITLE_TOP)
 
 
-@renamed_parameters(group="residue")
 def single_residue_convergence(residue: Residue, replicas: List[XVGData],
                                single_letter=True, all_chains=None, stats=None,
                                max_points=2000, per_chain: bool = False,

@@ -65,7 +65,7 @@ from .protonation import (PROTONATED_BELOW, DEPROTONATED_ABOVE, STRICT_CUTOFFS, 
 from .sampling import (SOKAL_WINDOW, RELIABLE_SPAN_TAU, SLOW_TAIL_RATIO, THINNED_SPACING_PS,
                        site_states, integrated_autocorrelation_time, ReplicaSampling,
                        replica_sampling, ResidueSampling, residue_sampling)
-from .stats import (avg_se, t_cdf, t_quantile, CHAIN_DIFF_MIN, FEW_SAMPLES, UNASSIGNED_MAX,
+from .stats import (avg_se, t_quantile, CHAIN_DIFF_MIN, FEW_SAMPLES, UNASSIGNED_MAX,
                     SLOW_MODES_LEVEL, ResidueStats, fraction_stats,
                     residue_stats, residue_convergence, ConvergenceCurve, convergence_curves,
                     sampled_frames)
@@ -95,7 +95,7 @@ __all__ = [
     "SOKAL_WINDOW", "RELIABLE_SPAN_TAU", "SLOW_TAIL_RATIO", "THINNED_SPACING_PS",
     "site_states", "integrated_autocorrelation_time", "ReplicaSampling", "replica_sampling",
     "ResidueSampling", "residue_sampling",
-    "avg_se", "t_cdf", "t_quantile", "CHAIN_DIFF_MIN", "FEW_SAMPLES", "UNASSIGNED_MAX",
+    "avg_se", "t_quantile", "CHAIN_DIFF_MIN", "FEW_SAMPLES", "UNASSIGNED_MAX",
     "SLOW_MODES_LEVEL", "ResidueStats", "fraction_stats",
     "residue_stats", "residue_convergence", "ConvergenceCurve", "convergence_curves",
     "REFERENCE_BARRIER", "POPULATION_CLIP", "ReferenceSite", "ReweightedCurve",
@@ -108,16 +108,3 @@ __all__ = [
     "convergence_table",
     "fraction_tables", "write_table", "save_running_avg_npz", "save_fraction_npz",
 ]
-
-
-def __getattr__(name):
-    """The names before 0.4 still work until 0.5: each use warns (FutureWarning)."""
-    import warnings
-    from . import export, protonation, residues, stats
-    for module in (residues, protonation, stats, export):
-        if name in module._RENAMED:
-            new = module._RENAMED[name]
-            warnings.warn(f"constant_ph_utils.{name} is deprecated and will be removed in 0.5; "
-                          f"use constant_ph_utils.{new}.", FutureWarning, stacklevel=2)
-            return getattr(module, new)
-    raise AttributeError(f"module {__name__!r} has no attribute {name!r}")

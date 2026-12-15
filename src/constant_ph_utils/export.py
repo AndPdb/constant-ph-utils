@@ -9,14 +9,12 @@ Licensed under GPL-3.0-or-later; see LICENSE for the full text.
 """
 
 import os
-import warnings
 from pathlib import Path
 from typing import Dict, List, Optional, Sequence, Tuple
 
 import numpy as np
 import pandas as pd
 
-from ._deprecation import renamed_parameters
 from .inputs import XVGData, _leaves_folder
 from .protonation import site_running_avg
 from .residues import Residue, Site
@@ -181,7 +179,6 @@ def _curves_frames(residue: Residue, curves, max_points: int,
     return frames
 
 
-@renamed_parameters(groups="residues")
 def convergence_table(replicas: Sequence[XVGData], residues: Sequence[Residue],
                       per_chain: bool = False, max_points: int = 2000,
                       curves=None, labels: Optional[Sequence[str]] = None) -> pd.DataFrame:
@@ -216,7 +213,6 @@ def convergence_table(replicas: Sequence[XVGData], residues: Sequence[Residue],
     return pd.concat(frames, ignore_index=True) if frames else pd.DataFrame()
 
 
-@renamed_parameters(groups="residues")
 def fraction_tables(residues: Sequence[Residue], stats: Dict[Residue, ResidueStats],
                     labels: Sequence[str]) -> Tuple[pd.DataFrame, pd.DataFrame]:
     """
@@ -334,7 +330,6 @@ def save_running_avg_npz(xvg_data: XVGData, sites: Sequence[Site], folder) -> No
                  time_ps=time, res_proton_running_avg=frac)
 
 
-@renamed_parameters(groups="residues")
 def save_fraction_npz(residues: Sequence[Residue], stats: Dict[Residue, ResidueStats],
                       folder) -> None:
     """
@@ -374,16 +369,3 @@ def save_fraction_npz(residues: Sequence[Residue], stats: Dict[Residue, ResidueS
 def _as_float(value) -> float:
     """A check as a float: None is NaN, a flag 1.0 or 0.0."""
     return np.nan if value is None else float(value)
-
-
-# Names before 0.4: still importable until 0.5, with a FutureWarning on use.
-_RENAMED = {"sample_frames": "sampled_frames", "timeseries_table": "running_avg_table",
-            "save_timeseries_npz": "save_running_avg_npz"}
-
-
-def __getattr__(name):
-    if name in _RENAMED:
-        warnings.warn(f"{__name__}.{name} is deprecated and will be removed in 0.5; "
-                      f"use {_RENAMED[name]}.", FutureWarning, stacklevel=2)
-        return globals()[_RENAMED[name]]
-    raise AttributeError(f"module {__name__!r} has no attribute {name!r}")

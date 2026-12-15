@@ -21,3 +21,6 @@ with more detail on the pages linked from the [release notes](../../README.md):
 - **The theory, checked.** The reference manual explains how much time at
   fractional charge is normal for a site, how the verdict and the
   prediction are made, and where the method stops.
+- **The names renamed in 0.4 are removed.** They warned throughout 0.4; the
+  [removed functionality](removed-functionality.md) page lists what replaces
+  each one.

@@ -7,7 +7,6 @@ Copyright (C) 2026  Andrea Pasquadibisceglie
 Licensed under GPL-3.0-or-later; see LICENSE for the full text.
 """
 
-import warnings
 from collections import Counter
 from dataclasses import dataclass
 from typing import Dict, List, Optional, Sequence, Tuple
@@ -44,13 +43,6 @@ class Site:
     @property
     def multistate(self) -> bool:
         return len(self.lambda_coords) > 1
-
-    @property
-    def coords(self) -> Tuple[int, ...]:
-        """Deprecated in 0.4, removed in 0.5: use lambda_coords. Warns (FutureWarning)."""
-        warnings.warn("Site.coords is deprecated and will be removed in 0.5; "
-                      "use Site.lambda_coords.", FutureWarning, stacklevel=2)
-        return self.lambda_coords
 
 
 def build_sites(ref: pd.DataFrame) -> List[Site]:
@@ -240,15 +232,3 @@ def build_residues(sites: List[Site], chains: Optional[Sequence[str]] = None) ->
         print(f"Note: chain {', '.join(unlisted)} is not in --chains; its residues "
               f"are analysed on their own.", flush=True)
     return residues
-
-
-#: Names before 0.4, kept until 0.5 (each use warns).
-_RENAMED = {"lambda_ids": "site_ids", "ResidueGroup": "Residue", "build_groups": "build_residues"}
-
-
-def __getattr__(name):
-    if name in _RENAMED:
-        warnings.warn(f"{__name__}.{name} is deprecated and will be removed in 0.5; "
-                      f"use {_RENAMED[name]}.", FutureWarning, stacklevel=2)
-        return globals()[_RENAMED[name]]
-    raise AttributeError(f"module {__name__!r} has no attribute {name!r}")

@@ -102,8 +102,8 @@ creates it must guard its main code with `if __name__ == "__main__":`.
 
 | Class | What it is |
 |---|---|
-| `XVGData(analysis_dir, lambda_coords, num_rows=None, num_threads=2, verbose=False, filenames=None, begin_ps=0.0)` | The λ trajectories of one replica, read in parallel when created and indexed by λ-coordinate id (`coordids=`, the name before version 0.4, still works but warns): for `replica = XVGData(...)`, `replica[c]` is an (n, 2) array of time (ps) and λ, one row per frame. `filenames` maps each coordinate id to its file name (the `coordinateFile` column); `cphmd-coord-N.xvg` and `lambda-coord-N.xvg`, with N the coordinate id, are tried next. Raises `FileNotFoundError` listing the missing files (the first ten, and how many more), and `ValueError` when a file cannot be parsed or the coordinates do not share the same time column. `num_rows` truncates every trajectory, with a warning. `begin_ps` then discards the start: the arrays begin at the first frame at least `begin_ps` after the first frame read (`ValueError` if none is, or if `begin_ps` is negative or not finite). `t0` is the time of the first frame read, the start of the replica, and `begin_row` the row of the XVG files (from 0) of the first frame kept. |
-| `Site(index, chain, resid, resname, lambda_coords)` | One titratable residue of one chain: its position in the table (`index`, from 0) and the λ-coordinate ids of its states 1..k (`lambda_coords`, called `coords` before 0.4; three for a histidine). `multistate` tells a histidine. |
+| `XVGData(analysis_dir, lambda_coords, num_rows=None, num_threads=2, verbose=False, filenames=None, begin_ps=0.0)` | The λ trajectories of one replica, read in parallel when created and indexed by λ-coordinate id: for `replica = XVGData(...)`, `replica[c]` is an (n, 2) array of time (ps) and λ, one row per frame. `filenames` maps each coordinate id to its file name (the `coordinateFile` column); `cphmd-coord-N.xvg` and `lambda-coord-N.xvg`, with N the coordinate id, are tried next. Raises `FileNotFoundError` listing the missing files (the first ten, and how many more), and `ValueError` when a file cannot be parsed or the coordinates do not share the same time column. `num_rows` truncates every trajectory, with a warning. `begin_ps` then discards the start: the arrays begin at the first frame at least `begin_ps` after the first frame read (`ValueError` if none is, or if `begin_ps` is negative or not finite). `t0` is the time of the first frame read, the start of the replica, and `begin_row` the row of the XVG files (from 0) of the first frame kept. |
+| `Site(index, chain, resid, resname, lambda_coords)` | One titratable residue of one chain: its position in the table (`index`, from 0) and the λ-coordinate ids of its states 1..k (`lambda_coords`; three for a histidine). `multistate` tells a histidine. |
 | `Residue(resname, resid, sites)` | One residue as reported in the results: a single `Site`, or the equivalent sites of the chains pooled with `--chains`, in the order of the chains listed. `resid` is in the numbering of the first chain; `chains` and `multistate` are properties. |
 | `ResidueStats` | The statistics of one residue over replicas (see below). |
 
@@ -132,9 +132,7 @@ creates it must guard its main code with `if __name__ == "__main__":`.
 
 The sampling checks are computed for each chain and the residue gets the
 worst; those that compare replicas are undefined with fewer than two. See
-[Sampling checks](reference-manual/statistics.md#sampling-checks). The names
-before 0.4 (`mean`, `n`, `df`, `chain_mean`, `chain_n`) still work but warn
-(`FutureWarning`); they are removed in 0.5.
+[Sampling checks](reference-manual/statistics.md#sampling-checks).
 
 How these are computed is described in the
 [reference manual](reference-manual/statistics.md).
@@ -265,7 +263,6 @@ or 0.0). The constants are `SOKAL_WINDOW = 5.0`, `RELIABLE_SPAN_TAU = 50`,
 | `sampled_frames(n, max_points)` | The frames drawn and exported out of `n`: a regular stride of about `max_points`, always with the last frame. (Defined in `export` before 0.4.) |
 | `avg_se(values)` | Average, standard error and number of defined values. |
 | `t_quantile(q, dof)` | Quantile of Student's t distribution with `dof` degrees of freedom, computed by the SciPy library (`scipy.stats.t`). |
-| `t_cdf(t, df)` | **Deprecated in 0.4, removed in 0.5.** Distribution function of Student's t; warns (`FutureWarning`) and names its replacement, `scipy.stats.t.cdf(t, df)`. |
 
 The chain-difference threshold is the constant `CHAIN_DIFF_MIN = 0.1`; the
 sampling checks use `FEW_SAMPLES = 20`, `UNASSIGNED_MAX = 0.3` and
@@ -347,20 +344,13 @@ Both NPZ writers raise `ValueError`, before writing anything, when a residue
 name or chain contains `/`, `\` or `..`, which would put a file outside
 `folder`.
 
-### Names renamed in 0.4
+### Removed: the names renamed in 0.4
 
-These names of 0.3 still work in 0.4 but warn (`FutureWarning`) and are
-removed in 0.5: `PROT_BELOW`, `DEPROT_ABOVE` (now `PROTONATED_BELOW`,
-`DEPROTONATED_ABOVE`), `site_timeseries` (`site_running_avg`), `mean_se`
-(`avg_se`), `sample_frames` (`sampled_frames`), `timeseries_table`
-(`running_avg_table`), `save_timeseries_npz` (`save_running_avg_npz`),
-`plotting.plot_protonation_timeseries` (`plot_protonation_running_avg`),
-`lambda_ids` (`site_ids`), `ResidueGroup` (`Residue`), `build_groups`
-(`build_residues`), `group_fractions` (`residue_fractions`), `GroupStats`
-(`ResidueStats`), `group_stats` (`residue_stats`), `group_convergence`
-(`residue_convergence`), the `ResidueStats` and `Site` attributes above,
-`XVGData(coordids=...)`, and the keyword `group=` (now `residue=`) or
-`groups=` (now `residues=`) of the functions that take residues.
+The names of 0.3 that 0.4 renamed, which warned in 0.4, are removed in 0.5,
+with `t_cdf` (use `scipy.stats.t.cdf`). An old name is now an
+`AttributeError`, and the keywords `group=` and `groups=` a `TypeError`.
+Their replacements are listed in the
+[release notes](release-notes/0.5/major/removed-functionality.md).
 
 ### Removed: the coordinate-based functions of 0.1
 

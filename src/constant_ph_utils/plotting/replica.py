@@ -6,7 +6,6 @@ Copyright (C) 2026  Andrea Pasquadibisceglie
 Licensed under GPL-3.0-or-later; see LICENSE for the full text.
 """
 
-import warnings
 from typing import Sequence
 
 import numpy as np
@@ -73,15 +72,3 @@ def plot_protonation_running_avg(xvg_data, sites: Sequence[Site],
         _time_axis(ax)
         ax.set_title(_panel_title(site, opts, show_chain))
     return _finish(fig, axes, opts.cols, "Time (ns)")
-
-
-# Names before 0.4: still importable until 0.5, with a FutureWarning on use.
-_RENAMED = {"plot_protonation_timeseries": "plot_protonation_running_avg"}
-
-
-def __getattr__(name):
-    if name in _RENAMED:
-        warnings.warn(f"{__name__}.{name} is deprecated and will be removed in 0.5; "
-                      f"use {_RENAMED[name]}.", FutureWarning, stacklevel=2)
-        return globals()[_RENAMED[name]]
-    raise AttributeError(f"module {__name__!r} has no attribute {name!r}")
