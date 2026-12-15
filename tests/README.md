@@ -171,7 +171,11 @@ right fraction is already known.
   λ-dynamics part of an mdp file (the GROMACS run parameters) for those rows, as
   phbuilder writes it: one group type per residue name with the reference pKa
   of `REFERENCE_PKA`, one atom set per row in table order with its barrier
-  (`barrier(i, row)`), and the charge buffer last.
+  (`barrier(i, row)`) and its index group `LAMBDA<n>`, and the charge buffer last.
+- `structure_text(rows, beta, box)` returns a `.gro` structure (the GROMACS
+  coordinate file) and its index file for those rows: each residue has the
+  atoms N, CA, CB and CG, with its Cβ (CB, the first side-chain carbon) at
+  `beta[i]`, and its index group `LAMBDA<n>` holds its CG.
 
 ### [`reference.py`](reference.py): the independent reference implementation
 
@@ -369,7 +373,8 @@ that prints their results. This module:
 | [`test_findings_cli_plots.py`](test_findings_cli_plots.py) | 15 | **Regression tests** for the command-line and plot bugs F01, F28–F31, F34–F38, C03 and C04, all fixed. |
 | [`test_audit_potentials.py`](test_audit_potentials.py) | 15 | **The λ potentials of GROMACS** (`constant_ph_utils.potentials`) against the GROMACS C++ code itself: see below. |
 | [`test_audit_barrier.py`](test_audit_barrier.py) | 71 | **The λ double-well barrier estimate** (`cph-barrier`), at function level: see below. |
-| [`test_audit_barrier_cli.py`](test_audit_barrier_cli.py) (5 `slow`) | 36 | **`cph-barrier check` end to end**, on synthetic systems and on the reference system, and the two shortcuts that make it fast: see below. |
+| [`test_audit_barrier_cli.py`](test_audit_barrier_cli.py) (5 `slow`) | 35 | **`cph-barrier check` end to end**, on synthetic systems and on the reference system, and the two shortcuts that make it fast: see below. |
+| [`test_audit_barrier_record.py`](test_audit_barrier_record.py) | 50 | **The barrier search across rounds** (`constant_ph_utils.barrier_record`), **the neighbours of every site** (`constant_ph_utils.neighbours`), and both through `cph-barrier check --previous`: see below. |
 | [`test_docs_terms.py`](test_docs_terms.py) | 95 | **The documents**: every Markdown document explains its abbreviations at their first use and writes out Latin abbreviations: see below. |
 
 **`test_harness.py`** checks that:
@@ -450,8 +455,9 @@ that prints their results. This module:
   (Aho et al. 2022, SI eq S1 and Table S1), with its pH step at 2a, a being a
   width parameter of the potential (Table S1);
 - the package layout: each module imports only the modules before it
-  (`inputs` → `residues` → `protonation` → `sampling` → `stats` → `export` →
-  `plotting` → `cli` → `barrier_cli`), and the analysis modules never import matplotlib;
+  (`inputs` → `potentials` → `residues` → `mdp` → `neighbours` → `protonation` →
+  `sampling` → `stats` → `barrier` → `barrier_record` → `export` → `plotting` →
+  `cli` → `barrier_cli`), and the analysis modules never import matplotlib;
 - the coordinate-based functions of version 0.1, deprecated in version 0.2, are gone.
 
 **`test_audit_sampling.py`** checks, through `constant_ph_utils.sampling`:
@@ -569,17 +575,18 @@ and `cph-barrier check` (through `barrier_cli.main`, as `run_cli` runs
 frames of 2 ps so that every replica has 12 ns):
 - `--version`, and that a command (`check`) is required;
 - its outputs: one row per site, one curve row per site, replica and barrier,
-  a column per replica, the round and K in the table and in `barrier_k.json`,
-  the populations of a histidine's three states;
+  a column per replica, round 1 (a search round) and K in the table and in
+  `barrier_k.json`, the files of the record, and the populations of a
+  histidine's three states;
 - 10 % unassigned frames at 50/50: each allowance is max(0.05, K × the
   reference share), the excess 0.1 minus it, the verdicts follow, and the
   failing sites get a figure; a floor of 0.2 passes every site;
 - twelve Glu at their pKa with 17 % unassigned: all healthy, and K their
-  common ratio; without enough healthy sites the run stops and still writes
-  `barrier_k.json`; one mdp file per replica gives the same outputs;
+  common ratio; without enough healthy sites the run stops and writes
+  nothing; one mdp file per replica gives the same outputs;
 - every input error (one replica, mdp files that disagree on a barrier or the
-  pH, a missing mdp file, a bad grid, clear level, kish_neff, floor, round or
-  K) stops the run before anything is written, and replicas shorter than
+  pH, a missing mdp file, a bad grid, clear level, kish_neff, floor or K)
+  stops the run before anything is written, and replicas shorter than
   10 ns stop it after loading;
 
 and, on the reference system with K = 1.5 (`slow`), against `barrier_check`
@@ -590,6 +597,52 @@ allowances within 1e-5, the reference shares within 0.5 %; for the failing
 sites the predicted barrier, its interval, each replica's prediction and the
 reach exactly, and their curves; without `--barrier-k` the run stops and
 names its two healthy sites, Lys79 and Asp127.
+
+**`test_audit_barrier_record.py`** checks, through
+`constant_ph_utils.barrier_record` (adapted from the tests of
+constantph-barrier-setup, `tests/test_rules.py`), with B_fail the highest
+barrier that failed and B_pass the lowest that passed:
+- the grid arithmetic, and the worked example of that project's METHOD.md:
+  7.5 FAIL, 18 PASS, 13 FAIL, 15.5 PASS (borderline), then 14;
+- every row of the next-barrier table: a PASS goes to its downward
+  prediction above B_fail; a FAIL to its upward prediction, capped at the
+  data reach, or to the midpoint of B_fail and B_pass when the prediction is
+  at or above B_pass; a borderline FAIL set aside by rule (c) goes above the
+  barrier just run; one set aside by (b) stays; a site failing at 30 stays;
+- rules (a) to (d), the three ways to settle and the two ways to reopen, a
+  replay that gives the same record twice in any input order, the kind of
+  the next round, the confirmation barriers and the final verdicts;
+- a site whose data reach no higher than its barrier: one grid step when a
+  neighbour moves (or that is unknown), else the fixed raise, never beyond
+  its prediction, B_pass or 30;
+- the record from rows of `barrier_check.csv`: "raised" from consecutive
+  barriers, a record rebuilt from shuffled rows is the same, the neighbours
+  turn a fixed raise into one grid step, and the next round is a search,
+  the confirmation round, or none after it;
+
+and, through `constant_ph_utils.neighbours`, on small `.gro` and index files:
+- two consecutive glutamates each get their own Cβ; two chains with the same
+  residue numbers are told apart by their atom numbers; residue numbers that
+  wrap after 99 999 still match;
+- coordinates read at the width the decimal points give, a triclinic box,
+  and index groups found as grompp finds them (the first, ignoring case);
+- distances under the minimum-image convention, in a rectangular and a
+  triclinic box (checked against every image), and the pairs within 7 Å;
+- every error names the site: atoms in two residues, a residue with two or
+  no CB atoms, an index file of another structure, an atom beyond the file,
+  an empty group;
+
+and, end to end on a synthetic system with three replicas, three rounds of
+`cph-barrier check`, each run at the barriers of the previous round's
+`barriers_next.mdp`: round 1 fails every site and proposes its upward
+predictions, with one pair of neighbours 6 Å apart; round 2 (`--floor 0.2`,
+one site `--seeded`) passes every site, builds an eight-row record with
+"raised" and "seeded", and, with `--max-search-rounds 2`, proposes the
+confirmation round at B_pass; round 3, with one site 0.5 kJ/mol above its
+proposal (noted), gives the final verdicts and no next barriers; no round
+follows it; every input error of the new options stops the run before
+anything is written; and an `--out` folder that is not empty, an earlier
+round's included, is never overwritten.
 
 **`test_audit_potentials.py`** checks, against the GROMACS code compiled by
 `gromacs_harness.py`, that:

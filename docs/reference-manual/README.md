@@ -267,5 +267,22 @@ Nelder and Mead (computed by SciPy, reference 3):
     *Comput. J.* **7**, 308–313 (1965),
     [doi:10.1093/comjnl/7.4.308](https://doi.org/10.1093/comjnl/7.4.308).
 
+The record of a barrier search across rounds (`constant_ph_utils.barrier_record`:
+which results are in use, when a site has settled, its next barrier, and the
+confirmation round) follows the rules of constantph-barrier-setup, from which
+its code and tests are adapted:
+
+37. A. Pasquadibisceglie, constantph-barrier-setup, METHOD.md §6 and
+    `cph_barrier/rules.py`,
+    <https://github.com/AndPdb/constantph-barrier-setup>, commit `72f895c`.
+
+The neighbours of every site (`constant_ph_utils.neighbours`) are found by
+reading the `.gro` structure (`get_w_conf` in `src/gromacs/fileio/groio.cpp`)
+and the index file (`init_index` in `src/gromacs/topology/index.cpp`) as
+GROMACS does, finding an atom set's index group as grompp does
+(`search_string` in `src/gromacs/gmxpreprocess/readir.cpp`), and reducing
+distances to the nearest periodic image as `pbc_dx_aiuc` does
+(`src/gromacs/pbcutil/pbc.cpp`), all of reference 25.
+
 The [test suite](../../tests/README.md) checks every number the tool writes
 against a separate implementation of these rules.

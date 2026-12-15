@@ -45,9 +45,11 @@ from constant_ph_utils.plotting import PlotOptions, plot_protonation_fraction
 | `constant_ph_utils.inputs` | Reading the XVG files and `lambdareference.dat`. |
 | `constant_ph_utils.residues` | Titratable sites, and the residues reported in the results: a site, or the same residue of several chains pooled. |
 | `constant_ph_utils.mdp` | The λ-dynamics settings of a GROMACS mdp file: pH, temperature, reference pKa, and the barrier of every site. |
+| `constant_ph_utils.neighbours` | The sites whose Cβ atoms (the first side-chain carbon) lie close, from a `.gro` structure and its index file. |
 | `constant_ph_utils.protonation` | The protonation state of each frame, by equations 18–19 of Aho et al. (2022) (see the [reference manual](reference-manual/protonation-states.md)), and the protonated fraction of a site. |
 | `constant_ph_utils.sampling` | How each site is sampled inside one replica: changes of state, dwell times, autocorrelation time. |
 | `constant_ph_utils.stats` | Statistics over replicas, the chain-difference test, convergence. |
+| `constant_ph_utils.barrier_record` | The record of a barrier search across rounds, and the barrier of every site in the next round. |
 | `constant_ph_utils.export` | Everything written to disk except figures: replica labels, the tables behind the figures, CSV and NPZ writers. |
 | `constant_ph_utils.plotting` | The figures: `replica`, `convergence`, `bars` and `barrier`, with the shared `style`. |
 | `constant_ph_utils.cli` | The command line, `cph-analysis`. |
@@ -184,9 +186,20 @@ order, three for a histidine and one for any other site, so each site of
 
 An `AtomSet` has `number` (the n of `lambda-dynamics-atom-set<n>-…`),
 `group_type`, `barrier` (kJ/mol, kilojoules per mole), `initial_lambda`,
-`is_buffer`, `lambda_coords` (the coordinate ids of its states) and
-`reference_pka` (one per state). As in GROMACS, an atom set without a barrier
-has `DEFAULT_BARRIER = 7.5`, and a buffer has barrier 0 whatever is written.
+`is_buffer`, `lambda_coords` (the coordinate ids of its states),
+`reference_pka` (one per state) and `index_group` (the index group of its
+atoms). As in GROMACS, an atom set without a barrier has
+`DEFAULT_BARRIER = 7.5`, a buffer has barrier 0 whatever is written, and an
+atom set without an index group uses the group `index`.
+
+### `neighbours`: the sites close to each other
+
+| Name | What it does |
+|---|---|
+| `read_gro(path)` | The first frame of a `.gro` file, as GROMACS reads it: atom names, residues, positions and box (nm, nanometres). A new residue starts wherever the residue number or name changes. |
+| `read_index(path)`, `index_group(groups, name)` | The groups of an index file; the first group with a name, ignoring case, as grompp finds it. |
+| `beta_carbons(sites, atom_sets, structure, groups)` | The Cβ position of every site, through the index group of its atom set. Raises `ValueError`, naming the site, when its atoms span two residues, its residue is not the site, or it has no Cβ or more than one. |
+| `minimum_image_distance(a, b, box)`, `neighbour_pairs(positions, box, cutoff)` | Distances under the minimum-image convention of the periodic box, and the pairs within a cutoff (`NEIGHBOUR_CUTOFF = 7` Å, ångström, in `cph-barrier`). |
 
 ### `protonation`: protonation states
 

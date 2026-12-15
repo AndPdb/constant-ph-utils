@@ -93,3 +93,24 @@ largest share the reference site can reach, and when K × that share × 1.1
 (`MAX_SHARE_MARGIN`) is below the floor, no fit is run. The allowances are
 the same. `constant_ph_utils.plotting.plot_barrier_curves` draws a site's
 curves, as `cph-barrier check` does for every failing site.
+
+## The record of a barrier search, and the neighbours of every site
+
+The new module `constant_ph_utils.barrier_record` holds the rules of a
+barrier search across rounds, as pure functions adapted from
+constantph-barrier-setup (`cph_barrier/rules.py`): `replay` decides which
+results of a site are in use, `state_of` gives B_fail (the highest barrier
+that failed), B_pass (the lowest that passed) and whether the site has
+settled, `next_barrier` gives its next barrier with the rule in words, and
+`next_kind`, `confirmation_barrier` and `confirmation_verdict` handle the
+confirmation round. `build_record` and `next_barriers` apply them to the rows
+of `barrier_check.csv` of every round. It is used as a module:
+`from constant_ph_utils import barrier_record`.
+
+The new module `constant_ph_utils.neighbours` reads a `.gro` structure
+(`read_gro`) and an index file (`read_index`, `index_group`) as GROMACS reads
+them, finds the Cβ atom of every site through the index group its atom set
+names (`beta_carbons`), and gives the pairs within a cutoff under the
+minimum-image convention of the periodic box (`neighbour_pairs`,
+`minimum_image_distance`). `AtomSet` gains `index_group`, the
+`lambda-dynamics-atom-set<n>-index-group-name` of the mdp file.

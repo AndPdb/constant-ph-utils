@@ -10,8 +10,9 @@ and without skipping the fits that cannot lift the allowance above the floor.
 Synthetic systems (tests/synth.py, three replicas, with their mdp file): the
 outputs and their columns, the verdicts against a floor above and below the
 synthetic unassigned share, K calibrated on twelve identical ordinary sites,
-the stop when K cannot be calibrated, the round written to the outputs, and
-every input error.
+the stop when K cannot be calibrated (nothing written), round 1 written to
+the outputs, and every input error. The rounds after the first:
+test_audit_barrier_record.py.
 
 The bundled system (slow): with K = 1.5, every number of barrier_check.csv
 and of the failing sites' curves equals the independent implementation of
@@ -117,12 +118,12 @@ def _args(fx, *extra, out="out", mdp=None):
 def synthetic(tmp_path_factory):
     base = tmp_path_factory.mktemp("barrier_synthetic")
     fx = _system(base / "system", frac=lambda s, chain, r: 0.5)
-    res = run_barrier(_args(fx, "--barrier-k", 1, "--round", 2, "--round-kind", "confirmation"), base)
+    res = run_barrier(_args(fx, "--barrier-k", 1), base)
     return fx, res.check()
 
 
 def test_synthetic_outputs(synthetic):
-    """One row per site, one curve row per site, replica and barrier; the round and K recorded."""
+    """One row per site, one curve row per site, replica and barrier; round 1 and K recorded."""
     fx, res = synthetic
     check = pd.read_csv(res.cwd / "out/barrier_check.csv")
     curves = pd.read_csv(res.cwd / "out/barrier_curves.csv")
@@ -132,10 +133,13 @@ def test_synthetic_outputs(synthetic):
         for name in ("unassigned_share", "reference_share", "allowance", "predicted_barrier", "reach",
                      "transitions"):
             assert f"{name}_{label}" in check.columns
-    assert set(check["round"]) == {2} and set(check.round_kind) == {"confirmation"}
+    assert set(check["round"]) == {1} and set(check.round_kind) == {"search"} and not check.seeded.any()
     assert set(check.k) == {1.0}
     record = json.loads((res.cwd / "out/barrier_k.json").read_text())
-    assert (record["k"], record["source"], record["round"], record["round_kind"]) == (1.0, "given", 2, "confirmation")
+    assert (record["k"], record["source"], record["round"], record["round_kind"]) == (1.0, "given", 1, "search")
+    assert sorted(p.name for p in (res.cwd / "out").iterdir()) == [
+        "barrier_check.csv", "barrier_curves.csv", "barrier_k.json", "barriers_next.csv",
+        "barriers_next.mdp", "figures", "next_round.json", "pass_fail_record.csv"]
     his = curves[curves.resid == 30]
     assert his[["population_1", "population_2", "population_3"]].notna().all().all()
     assert curves[curves.resid == 10].population_3.isna().all()
@@ -206,8 +210,7 @@ def test_without_k_a_synthetic_run_stops(tmp_path):
     fx = _system(tmp_path / "system")
     res = run_barrier(_args(fx), tmp_path)
     assert_user_error(res, r"K cannot be calibrated.*at least 10 healthy sites.*--barrier-k")
-    record = json.loads((tmp_path / "out/barrier_k.json").read_text())
-    assert record["k"] is None and "--barrier-k" in record["error"]
+    assert not (tmp_path / "out").exists()                      # nothing written: the folder stays free
 
 
 def test_one_mdp_per_replica(tmp_path):
@@ -242,7 +245,6 @@ def _other_ph(fx):
     (lambda fx, a: a + ["--clear-level", 1.2], r"--clear-level must lie between 0.5 and 1"),
     (lambda fx, a: a + ["--kish-neff", 0], r"--kish-neff must be a fraction"),
     (lambda fx, a: a + ["--floor", 1], r"--floor must be a share"),
-    (lambda fx, a: a + ["--round", 0], r"--round must be at least 1"),
     (lambda fx, a: a + ["--barrier-k", "big"], r"neither 'robust95' nor a number"),
     (lambda fx, a: a + ["--barrier-k", -1], r"K must be a positive number"),
 ])
@@ -352,5 +354,4 @@ def test_bundled_run_without_k_stops_naming_the_healthy_sites(tmp_path):
             "--out", "out", "--threads", 8]
     res = run_barrier([str(a) for a in args], tmp_path)
     assert_user_error(res, r"this run has 2\. Healthy site\(s\): LYST 79, ASPT 127\. Give K with --barrier-k")
-    record = json.loads((tmp_path / "out/barrier_k.json").read_text())
-    assert [s["site"] for s in record["healthy_sites"]] == ["LYST 79", "ASPT 127"]
+    assert not (tmp_path / "out").exists()

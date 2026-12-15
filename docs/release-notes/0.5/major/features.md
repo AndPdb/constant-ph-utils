@@ -29,3 +29,31 @@ The check of the bundled run takes about 15 seconds. With K = 1.5, seven
 sites fail, with predicted barriers of 9 to 12.5 kJ/mol (kilojoules per
 mole). The tests compare every number with an independent implementation.
 See the [user guide](../../../user-guide/barrier.md).
+
+## The barrier search, round by round: `cph-barrier check --previous`
+
+`cph-barrier check` now keeps the record of a barrier search across rounds.
+Give it the output folders of the earlier rounds with `--previous`: it counts
+the rounds, rebuilds the record of every site from all of them, and gives
+every site's barrier for the next round, with the rule that chose it. The
+rules are those of constantph-barrier-setup: a newer clear result wins, a
+borderline one never overturns, a borderline FAIL right after a raise or a
+seeding is set aside, and two borderline FAILs in a row at one barrier count
+as a clear one. Once every site has settled, or after four search rounds
+(`--max-search-rounds`), the next round is the confirmation round, whose
+verdicts are final.
+
+It also writes:
+- `pass_fail_record.csv`, one row per site and round;
+- `barriers_next.csv`, the next barrier of every site and why;
+- `barriers_next.mdp`, the barrier lines to copy into the next mdp file;
+- `next_round.json`, the kind of the next round;
+- `confirmation.csv`, the final verdicts after the confirmation round.
+
+You declare seeded sites with `--seeded`; the tool gives no advice on how to
+start replicas. With a `.gro` structure and its index file (`--structure`,
+`--index`), sites whose Cβ atoms lie within 7 Å are neighbours: a failing
+site that cannot be predicted then moves by one grid step when a neighbour
+changes, else by 5 kJ/mol (`--blind-raise`). The output folder must be new or
+empty: results are never overwritten.
+See the [user guide](../../../user-guide/barrier.md#round-after-round).

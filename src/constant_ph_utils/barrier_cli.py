@@ -5,8 +5,11 @@ Command line of the barrier estimate: ``cph-barrier``.
 ``cph-barrier check`` reads one round of replicas, all simulated with the same
 barriers, and judges every site at its simulated barrier: its unassigned
 share against its allowance, the verdict (PASS or FAIL, clear or borderline),
-the barrier its replicas predict, with its interval and the data reach. See
-docs/user-guide/barrier.md and docs/reference-manual/barrier-estimation.md.
+the barrier its replicas predict, with its interval and the data reach. With
+the folders of the earlier rounds (``--previous``) it rebuilds the record of
+all rounds and gives every site's barrier for the next round
+(``barrier_record``). See docs/user-guide/barrier.md and
+docs/reference-manual/barrier-estimation.md.
 
 Copyright (C) 2026  Andrea Pasquadibisceglie
 Licensed under GPL-3.0-or-later; see LICENSE for the full text.
@@ -29,10 +32,12 @@ from .barrier import (CLEAR_LEVEL, FLOOR, KISH_NEFF_MIN, MIN_REPLICA_NS, MIN_REP
                       ReferenceSite, ReweightedCurve, SiteCheck, allowance_curves,
                       calibrate_k, check_site, is_healthy, predict_barrier, reweight,
                       site_clean_states, site_lambdas)
+from .barrier_record import BLIND_RAISE, MAX_SEARCH_ROUNDS, SEARCH, Grid, next_barriers
 from .cli import _name_list, check_begin, report_begin
 from .export import replica_labels, write_table
 from .inputs import XVGData, read_lambda_reference
 from .mdp import AtomSet, read_lambda_dynamics_settings, site_atom_sets
+from .neighbours import NEIGHBOUR_CUTOFF, beta_carbons, neighbour_pairs, read_gro, read_index
 from .plotting.barrier import plot_barrier_curves
 from .residues import Site, build_sites
 from .sampling import replica_sampling
@@ -110,9 +115,28 @@ def check_inputs(args) -> Tuple[str, List[str]]:
         raise ValueError(f"--kish-neff must be a fraction above 0 and at most 1 (got {args.kish_neff:g}).")
     if not (math.isfinite(args.reference_barrier) and args.reference_barrier > 0):
         raise ValueError(f"--reference-barrier must be positive (got {args.reference_barrier:g}).")
-    if args.round is not None and args.round < 1:
-        raise ValueError(f"--round must be at least 1 (got {args.round}).")
     barrier_grid(*args.grid)
+    if os.path.exists(args.out) and (not os.path.isdir(args.out) or os.listdir(args.out)):
+        raise ValueError(f"--out {args.out} already exists and is not an empty folder: give a new "
+                         f"or empty folder (results are never overwritten).")
+    for folder in args.previous:
+        for name in ("barrier_check.csv", "next_round.json"):
+            if not os.path.isfile(os.path.join(folder, name)):
+                raise FileNotFoundError(f"--previous {folder}: no {name} in this folder; give the "
+                                        f"--out folders of the earlier rounds of cph-barrier check.")
+    if (args.structure is None) != (args.index is None):
+        raise ValueError("--structure and --index go together: give both, or neither.")
+    for name, path in (("--structure", args.structure), ("--index", args.index)):
+        if path is not None and not os.path.isfile(path):
+            raise FileNotFoundError(f"{name}: file not found: {path}")
+    if not (math.isfinite(args.neighbour_cutoff) and args.neighbour_cutoff > 0):
+        raise ValueError(f"--neighbour-cutoff must be a positive distance (got {args.neighbour_cutoff:g}).")
+    step = float(args.grid[2])
+    if not (args.blind_raise >= 0 and abs(round(args.blind_raise / step) * step - args.blind_raise) < 1e-9):
+        raise ValueError(f"--blind-raise must be 0 or a multiple of the grid step {step:g} "
+                         f"(got {args.blind_raise:g}).")
+    if args.max_search_rounds < 1:
+        raise ValueError(f"--max-search-rounds must be at least 1 (got {args.max_search_rounds}).")
     return table, replica_labels(args.paths_md)
 
 
@@ -138,6 +162,117 @@ def read_settings(paths: List[str], sites: List[Site]):
                     f"{b.barrier:g} in {s.path} but {a.barrier:g} in {first.path}: every replica of "
                     f"a round must have the same barriers (a ladder of barriers is not supported).")
     return first.ph, first.temperature, atom_sets[0]
+
+
+def site_key(site: Site) -> tuple:
+    """(chain, resname, resid): how the record names a site across rounds."""
+    return (site.chain, site.resname, int(site.resid))
+
+
+def _read_check(path: str) -> pd.DataFrame:
+    """A barrier_check.csv, with chain and resname kept as text (an empty chain stays empty)."""
+    return pd.read_csv(path, converters={"chain": str, "resname": str})
+
+
+@dataclass
+class Previous:
+    """What the earlier rounds give this one."""
+    checks: pd.DataFrame          # their barrier_check.csv rows
+    round: int                    # the number of this round
+    kind: str                     # search or confirmation
+    proposed: Dict[tuple, float]  # the barrier the last round proposed for each site
+
+
+def read_previous(folders: List[str], sites: List[Site], grid: List[float]) -> Previous:
+    """
+    The earlier rounds, in the order given: round 1 first. Each folder must
+    hold the outputs of ``cph-barrier check`` for that round, of the same
+    sites and on the same grid; the kind of this round is what the last of
+    them proposed.
+    """
+    if not folders:
+        return Previous(pd.DataFrame(), 1, SEARCH, {})
+    keys = {site_key(s) for s in sites}
+    tables = []
+    summary = {}
+    for number, folder in enumerate(folders, 1):
+        table = _read_check(os.path.join(folder, "barrier_check.csv"))
+        with open(os.path.join(folder, "next_round.json"), encoding="utf-8") as fh:
+            summary = json.load(fh)
+        if set(table["round"]) != {number} or summary.get("round") != number:
+            found = sorted(set(table["round"]))
+            raise ValueError(f"--previous: {folder} holds round {', '.join(map(str, found))}, but it is "
+                             f"given as round {number}: give the folders of rounds 1, 2, ... in order.")
+        if [float(x) for x in summary.get("grid", [])] != [float(x) for x in grid]:
+            raise ValueError(f"--previous: {folder} used the grid {summary.get('grid')}, but this round "
+                             f"uses {list(grid)}: every round of a search needs the same --grid.")
+        if {(c, r, int(i)) for c, r, i in zip(table.chain, table.resname, table.resid)} != keys:
+            raise ValueError(f"--previous: the sites of {folder} differ from those of "
+                             f"lambdareference.dat: every round must be of the same system.")
+        if number < len(folders) and summary.get("next_kind") == "none":
+            raise ValueError(f"--previous: round {number} ({folder}) was the confirmation round, "
+                             f"which ends a search; no round follows it.")
+        tables.append(table)
+    if summary.get("next_kind") == "none":
+        raise ValueError(f"--previous: round {len(folders)} ({folders[-1]}) was the confirmation "
+                         f"round, which ends a search; no round follows it.")
+    proposed = {}
+    path = os.path.join(folders[-1], "barriers_next.csv")
+    if os.path.isfile(path):
+        nxt = _read_check(path)
+        proposed = {(c, r, int(i)): float(b)
+                    for c, r, i, b in zip(nxt.chain, nxt.resname, nxt.resid, nxt.next_barrier)}
+    return Previous(pd.concat(tables, ignore_index=True), len(folders) + 1, summary["next_kind"], proposed)
+
+
+def parse_seeded(texts: List[str], sites: List[Site]) -> set:
+    """
+    The keys of the sites given with ``--seeded``: CHAIN:RESNAME:RESID, or
+    RESNAME:RESID when only one chain has that residue.
+    """
+    out = set()
+    for text in texts:
+        parts = text.split(":")
+        if len(parts) not in (2, 3):
+            raise ValueError(f"--seeded {text}: write a site as CHAIN:RESNAME:RESID (or RESNAME:RESID "
+                             f"with a single chain), e.g. A:GLUT:472.")
+        try:
+            resid = int(parts[-1])
+        except ValueError:
+            raise ValueError(f"--seeded {text}: the residue number must be an integer.") from None
+        match = [s for s in sites if s.resname == parts[-2] and int(s.resid) == resid
+                 and (len(parts) == 2 or s.chain == parts[0])]
+        if not match:
+            raise ValueError(f"--seeded {text}: no such site in lambdareference.dat.")
+        if len(match) > 1:
+            raise ValueError(f"--seeded {text}: {len(match)} chains have this residue; name the "
+                             f"chain, e.g. {match[0].chain}:{parts[-2]}:{resid}.")
+        out.add(site_key(match[0]))
+    return out
+
+
+def site_neighbours(args, sites: List[Site], atom_sets: List[AtomSet]):
+    """
+    The pairs of sites whose Cβ atoms lie within --neighbour-cutoff (Å) in
+    --structure, as a table, and {site key: [neighbour keys]}; (None, None)
+    without --structure.
+    """
+    if args.structure is None:
+        return None, None
+    structure = read_gro(args.structure)
+    positions = beta_carbons(sites, atom_sets, structure, read_index(args.index), args.index)
+    pairs = neighbour_pairs(positions * 10, structure.box * 10, args.neighbour_cutoff)
+    keys = [site_key(s) for s in sites]
+    rows = [dict(chain_1=keys[i][0], resname_1=keys[i][1], resid_1=keys[i][2],
+                 chain_2=keys[j][0], resname_2=keys[j][1], resid_2=keys[j][2], distance=d)
+            for i, j, d in pairs]
+    table = pd.DataFrame(rows, columns=["chain_1", "resname_1", "resid_1", "chain_2", "resname_2",
+                                        "resid_2", "distance"])
+    neighbours = {k: [] for k in keys}
+    for i, j, _ in pairs:
+        neighbours[keys[i]].append(keys[j])
+        neighbours[keys[j]].append(keys[i])
+    return table, neighbours
 
 
 # ----------------------------------------------------------------------------
@@ -214,7 +349,8 @@ def calibrate(rounds: List[SiteRound]) -> Tuple[KCalibration, List[Tuple[str, fl
 # ----------------------------------------------------------------------------
 # Outputs
 # ----------------------------------------------------------------------------
-def check_table(rounds: List[SiteRound], labels: List[str], k: float, round_number, round_kind) -> pd.DataFrame:
+def check_table(rounds: List[SiteRound], labels: List[str], k: float, round_number: int, round_kind: str,
+                seeded: set) -> pd.DataFrame:
     """barrier_check.csv: one row per site (see docs/user-guide/barrier.md)."""
     rows = []
     for r in rounds:
@@ -225,7 +361,7 @@ def check_table(rounds: List[SiteRound], labels: List[str], k: float, round_numb
                    excess_se=c.excess.standard_error, t=c.t, predicted_barrier=p.predicted,
                    interval_low=p.interval[0], interval_high=p.interval[1], reach=p.reach,
                    beyond_reach=p.beyond_reach, no_transitions=min(r.transitions) == 0, k=k,
-                   round=round_number, round_kind=round_kind)
+                   round=round_number, round_kind=round_kind, seeded=site_key(r.site) in seeded)
         allowed = p.allowances[:, r.at_simulated]
         for i, label in enumerate(labels):
             row.update({f"unassigned_share_{label}": r.shares[i],
@@ -259,7 +395,8 @@ def curves_table(rounds: List[SiteRound], labels: List[str]) -> pd.DataFrame:
                  + sorted(states) + ["excess", "excess_se"]]
 
 
-def k_record(args, k, calibration: Optional[KCalibration], healthy, error: Optional[str]) -> dict:
+def k_record(args, k, calibration: Optional[KCalibration], healthy, error: Optional[str],
+             round_number: int, round_kind: str) -> dict:
     """barrier_k.json: K, how it was found, and the settings of the check."""
     return dict(
         k=k, source="given" if isinstance(args.barrier_k, float) else "calibrated", error=error,
@@ -270,7 +407,7 @@ def k_record(args, k, calibration: Optional[KCalibration], healthy, error: Optio
         healthy_sites=[dict(site=name, ratio=ratio) for name, ratio in healthy],
         floor=args.floor, reference_barrier=args.reference_barrier, clear_level=args.clear_level,
         kish_neff=args.kish_neff, begin_ns=args.begin, grid=list(args.grid),
-        round=args.round, round_kind=args.round_kind, version=__version__)
+        round=round_number, round_kind=round_kind, version=__version__)
 
 
 def _write_json(record: dict, path: str) -> None:
@@ -297,6 +434,33 @@ def report(rounds: List[SiteRound]) -> None:
               f"{_name_list(still)}. Their shares come from frames of one state.", flush=True)
 
 
+def mdp_fragment(table: pd.DataFrame, atom_sets: Dict[tuple, AtomSet], summary: dict) -> str:
+    """barriers_next.mdp: the barrier line of every titratable atom set, in atom-set order."""
+    lines = [f"; Barriers of round {summary['round'] + 1} ({summary['next_kind']}), from cph-barrier "
+             f"check of round {summary['round']}", "; constant-ph-utils " + __version__]
+    nxt = {(c, r, int(i)): b for c, r, i, b in zip(table.chain, table.resname, table.resid, table.next_barrier)}
+    for key, a in sorted(atom_sets.items(), key=lambda item: item[1].number):
+        lines.append(f"lambda-dynamics-atom-set{a.number}-barrier = {nxt[key]:g}")
+    return "\n".join(lines) + "\n"
+
+
+def report_record(summary: dict, table: pd.DataFrame, names: Dict[tuple, str]) -> None:
+    """The state of the search after this round, and what comes next."""
+    what = f"Round {summary['round']} ({summary['round_kind']})"
+    if summary["next_kind"] == "none":
+        counts = table.final.value_counts()
+        print(f"{what}: final verdicts: " + ", ".join(f"{n} {v}" for v, n in counts.items()) + ".",
+              flush=True)
+        return
+    print(f"{what}: {summary['settled']} settled, {summary['open']} open; next round: "
+          f"{summary['next_kind']} ({summary['reason']}).", flush=True)
+    moving = [f"{names[(c, r, int(i))]} {b:g}→{n:g}" for c, r, i, b, n in
+              zip(table.chain, table.resname, table.resid, table.barrier, table.next_barrier)
+              if abs(n - b) > 1e-9]
+    if moving:
+        print(f"Barriers that change: {_name_list(moving)}.", flush=True)
+
+
 # ----------------------------------------------------------------------------
 # The command
 # ----------------------------------------------------------------------------
@@ -307,11 +471,27 @@ def run_check(args) -> None:
     lambda_ref = read_lambda_reference(table_path)
     sites = build_sites(lambda_ref)
     ph, temperature, atom_sets = read_settings(args.mdp, sites)
+    previous = read_previous(args.previous, sites, args.grid)
+    seeded = parse_seeded(args.seeded, sites)
+    pairs, neighbours = site_neighbours(args, sites, atom_sets)
+    names = site_names(sites)
+    by_key = {site_key(s): names[s.index] for s in sites}
+    print(f"Round {previous.round} ({previous.kind})"
+          + (f", after {len(args.previous)} earlier round(s)" if args.previous else ""), flush=True)
+    if pairs is not None:
+        print(f"Neighbours: {len(pairs)} pair(s) of sites with their Cβ atoms within "
+              f"{args.neighbour_cutoff:g} Å", flush=True)
+    differ = [f"{by_key[site_key(s)]} {a.barrier:g} (proposed {previous.proposed[site_key(s)]:g})"
+              for s, a in zip(sites, atom_sets)
+              if site_key(s) in previous.proposed and abs(previous.proposed[site_key(s)] - a.barrier) > 1e-9]
+    if differ:
+        print(f"Note: {len(differ)} site(s) were simulated at another barrier than round "
+              f"{previous.round - 1} proposed: {_name_list(differ)}. The record uses the barriers "
+              f"simulated.", flush=True)
     xvg_files = dict(zip(lambda_ref["coord"].astype(int), lambda_ref["coordinateFile"]))
     if args.begin > 0:
         check_begin(args.paths_md, labels, sites[0].lambda_coords[0], xvg_files, args.begin,
                     args.xvg_rows)
-    os.makedirs(args.out, exist_ok=True)
 
     print("Loading XVG data", flush=True)
     replicas = [XVGData(path, lambda_coords=[c for s in sites for c in s.lambda_coords],
@@ -329,7 +509,6 @@ def run_check(args) -> None:
                          f"--begin: every replica of a round needs at least that much for a verdict. "
                          f"Leave them out of --paths-md, or run them longer.")
 
-    names = site_names(sites)
     references: Dict[tuple, ReferenceSite] = {}
     for a in atom_sets:
         if a.reference_pka not in references:
@@ -347,13 +526,11 @@ def run_check(args) -> None:
         try:
             calibration, healthy = calibrate(rounds)
         except KCalibrationError as error:
-            healthy = error.healthy
-            message = (f"K cannot be calibrated on this run: {error} Healthy site(s): "
-                       f"{_name_list([name for name, _ in healthy]) if healthy else 'none'}. "
-                       f"Give K with --barrier-k VALUE (see the reference manual, "
-                       f"barrier-estimation.md).")
-            _write_json(k_record(args, None, None, healthy, message), os.path.join(args.out, "barrier_k.json"))
-            raise KCalibrationError(message) from None
+            names_healthy = _name_list([name for name, _ in error.healthy]) if error.healthy else "none"
+            raise KCalibrationError(
+                f"K cannot be calibrated on this run: {error} Healthy site(s): {names_healthy}. "
+                f"Give K with --barrier-k VALUE (see the reference manual, "
+                f"barrier-estimation.md).") from None
         k = calibration.k
         print(f"K = {k:.3g}, calibrated on {calibration.n_sites} healthy sites (5-95 % range "
               f"{calibration.low:.3g} to {calibration.high:.3g})", flush=True)
@@ -365,10 +542,29 @@ def run_check(args) -> None:
         r.prediction = predict_barrier(r.curves, allowed, args.clear_level, args.kish_neff)
     report(rounds)
 
-    write_table(check_table(rounds, labels, k, args.round, args.round_kind),
-                os.path.join(args.out, "barrier_check.csv"))
+    checks = check_table(rounds, labels, k, previous.round, previous.kind, seeded)
+    all_checks = pd.concat([previous.checks, checks], ignore_index=True) if args.previous else checks
+    pass_fail, nxt, summary = next_barriers(
+        all_checks, Grid(*args.grid), neighbours, args.blind_raise, args.max_search_rounds)
+    summary.update(grid=[float(x) for x in args.grid], blind_raise=args.blind_raise,
+                   neighbours=args.structure is not None, version=__version__)
+    report_record(summary, nxt, by_key)
+
+    os.makedirs(args.out, exist_ok=True)
+    write_table(checks, os.path.join(args.out, "barrier_check.csv"))
     write_table(curves_table(rounds, labels), os.path.join(args.out, "barrier_curves.csv"))
-    _write_json(k_record(args, k, calibration, healthy, None), os.path.join(args.out, "barrier_k.json"))
+    _write_json(k_record(args, k, calibration, healthy, None, previous.round, previous.kind),
+                os.path.join(args.out, "barrier_k.json"))
+    write_table(pass_fail, os.path.join(args.out, "pass_fail_record.csv"))
+    if pairs is not None:
+        write_table(pairs, os.path.join(args.out, "neighbours.csv"))
+    if summary["next_kind"] == "none":
+        write_table(nxt, os.path.join(args.out, "confirmation.csv"))
+    else:
+        write_table(nxt, os.path.join(args.out, "barriers_next.csv"))
+        with open(os.path.join(args.out, "barriers_next.mdp"), "w", encoding="utf-8") as fh:
+            fh.write(mdp_fragment(nxt, {site_key(s): a for s, a in zip(sites, atom_sets)}, summary))
+    _write_json(summary, os.path.join(args.out, "next_round.json"))
     figures = os.path.join(args.out, "figures")
     for r in rounds:
         if r.check.verdict != "FAIL":
@@ -403,7 +599,8 @@ def build_parser() -> argparse.ArgumentParser:
     check.add_argument('--mdp', nargs='+', required=True, metavar='FILE',
                        help="The mdp file of the replicas (MD.mdp or mdout.mdp): one for all, "
                             "or one per replica in the order of --paths-md")
-    check.add_argument('--out', required=True, help="Output folder (created if missing)")
+    check.add_argument('--out', required=True,
+                       help="Output folder: new or empty (results are never overwritten)")
     check.add_argument('--begin', type=float, default=DEFAULT_BEGIN, metavar='T',
                        help="Discard the first T ns of every replica")
     check.add_argument('--barrier-k', type=parse_k, default="robust95", metavar='K',
@@ -424,10 +621,26 @@ def build_parser() -> argparse.ArgumentParser:
     check.add_argument('--kish-neff', type=float, default=KISH_NEFF_MIN, metavar='FRACTION',
                        help="The data reach is the highest barrier at which every replica keeps "
                             "at least this kish_neff")
-    check.add_argument('--round', type=int, default=None, metavar='N',
-                       help="The number of this round, written to the outputs")
-    check.add_argument('--round-kind', choices=['search', 'confirmation'], default='search',
-                       help="The kind of this round, written to the outputs")
+    check.add_argument('--previous', nargs='+', default=[], metavar='DIR',
+                       help="The --out folders of the earlier rounds, round 1 first; the record "
+                            "of all rounds is rebuilt from them and this round")
+    check.add_argument('--seeded', nargs='+', default=[], metavar='SITE',
+                       help="Sites seeded at the start of this round, as CHAIN:RESNAME:RESID "
+                            "(e.g. A:GLUT:472); a borderline FAIL right after is set aside")
+    check.add_argument('--structure', default=None, metavar='GRO',
+                       help="A .gro file of the system, for the neighbours of every site "
+                            "(with --index)")
+    check.add_argument('--index', default=None, metavar='NDX',
+                       help="The index file of the mdp's atom-set index groups (with --structure)")
+    check.add_argument('--neighbour-cutoff', type=float, default=NEIGHBOUR_CUTOFF, metavar='Å',
+                       help="Two sites are neighbours when their Cβ atoms lie within this "
+                            "distance")
+    check.add_argument('--blind-raise', type=float, default=BLIND_RAISE, metavar='B',
+                       help="The raise (kJ/mol) of a failing site whose data reach no higher than "
+                            "its barrier, when no neighbour moves")
+    check.add_argument('--max-search-rounds', type=int, default=MAX_SEARCH_ROUNDS, metavar='N',
+                       help="The most search rounds, round 1 included, before the confirmation "
+                            "round")
     check.add_argument('--threads', type=int, default=8, help="Threads for loading the XVG files")
     check.add_argument('--xvg-rows', type=int, default=None,
                        help="Read at most this many rows per XVG file (quick tests only)")

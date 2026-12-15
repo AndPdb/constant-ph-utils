@@ -12,6 +12,8 @@ modules, each depending only on those before it:
   residue of several chains pooled);
 - ``mdp``: the λ-dynamics settings of a GROMACS mdp file (pH, temperature,
   reference pKa, and the barrier of every site);
+- ``neighbours``: the sites whose Cβ atoms lie close, from a ``.gro``
+  structure and its index file;
 - ``protonation``: the protonation state of each frame (eqs 18-19) and the
   protonated fraction of a site;
 - ``sampling``: how each site is sampled inside one replica (changes of
@@ -19,11 +21,15 @@ modules, each depending only on those before it:
 - ``stats``: statistics over replicas and convergence;
 - ``barrier``: the barrier estimate: the reference site, the same residue
   alone in water, against which a site's time at fractional charge is judged;
+- ``barrier_record``: the record of a barrier search across rounds, and the
+  barrier of every site in the next round (used as a module:
+  ``from constant_ph_utils import barrier_record``);
 - ``export``: replica labels, the tables behind the figures, and the CSV
   and NPZ writers.
 
 The figures are drawn by ``constant_ph_utils.plotting``, which needs
-matplotlib; the command line is ``cph-analysis`` (``constant_ph_utils.cli``).
+matplotlib; the command lines are ``cph-analysis`` (``constant_ph_utils.cli``)
+and ``cph-barrier`` (``constant_ph_utils.barrier_cli``).
 
 Copyright (C) 2026  Andrea Pasquadibisceglie
 Contact: https://orcid.org/0000-0002-1630-6982
@@ -51,6 +57,8 @@ from .residues import (HISTIDINE_GROUPS, Site, build_sites, site_ids, Residue,
                        chain_offsets, build_residues)
 from .mdp import (DEFAULT_BARRIER, AtomSet, LambdaDynamicsSettings, read_mdp,
                   read_lambda_dynamics_settings, site_atom_sets)
+from .neighbours import (NEIGHBOUR_CUTOFF, GroStructure, read_gro, read_index, index_group,
+                         beta_carbons, minimum_image_distance, neighbour_pairs, neighbour_map)
 from .protonation import (PROTONATED_BELOW, DEPROTONATED_ABOVE, STRICT_CUTOFFS, calculate_fractions,
                           calculate_histidine_fractions, site_frame_counts, site_fraction,
                           site_running_avg, residue_fractions)
@@ -80,6 +88,8 @@ __all__ = [
     "Site", "build_sites", "site_ids", "Residue", "chain_offsets", "build_residues",
     "DEFAULT_BARRIER", "AtomSet", "LambdaDynamicsSettings", "read_mdp",
     "read_lambda_dynamics_settings", "site_atom_sets",
+    "NEIGHBOUR_CUTOFF", "GroStructure", "read_gro", "read_index", "index_group", "beta_carbons",
+    "minimum_image_distance", "neighbour_pairs", "neighbour_map",
     "PROTONATED_BELOW", "DEPROTONATED_ABOVE", "STRICT_CUTOFFS", "calculate_fractions", "calculate_histidine_fractions",
     "site_frame_counts", "site_fraction", "site_running_avg", "residue_fractions",
     "SOKAL_WINDOW", "RELIABLE_SPAN_TAU", "SLOW_TAIL_RATIO", "THINNED_SPACING_PS",

@@ -57,6 +57,9 @@ class AtomSet:
         lambda_coords: the coordinate ids GROMACS gives its states, 1-based,
             the numbers of the ``cphmd-coord-<id>.xvg`` files.
         reference_pka: the reference pKa of each of its states.
+        index_group: the index group of its atoms
+            (``lambda-dynamics-atom-set<n>-index-group-name``; GROMACS's default
+            is ``index``, read_params.cpp lines 278-279).
     """
     number: int
     group_type: str
@@ -65,6 +68,7 @@ class AtomSet:
     is_buffer: bool
     lambda_coords: Tuple[int, ...]
     reference_pka: Tuple[float, ...]
+    index_group: str = "index"
 
 
 @dataclass(frozen=True)
@@ -179,7 +183,8 @@ def read_lambda_dynamics_settings(path: str) -> LambdaDynamicsSettings:
         coord += n_states
         atom_sets.append(AtomSet(number=n, group_type=name, barrier=barrier,
                                  initial_lambda=initial, is_buffer=is_buffer,
-                                 lambda_coords=coords, reference_pka=pka))
+                                 lambda_coords=coords, reference_pka=pka,
+                                 index_group=get(prefix + "index-group-name", "index", required=False)))
     return LambdaDynamicsSettings(path=path, ph=ph, temperature=temperature,
                                   atom_sets=tuple(atom_sets))
 
