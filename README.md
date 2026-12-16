@@ -50,6 +50,16 @@ Histidines (CHARMM `HSPT`, Amber `HIPT`) are analysed as one residue with three 
 | [Python API](docs/python-api.md) | The application programming interface (API), that is, the Python functions and classes of the `constant_ph_utils` package, for your own scripts. |
 | [Release notes](docs/release-notes/README.md) | What changed in each release. |
 
+The same pages, with an API reference generated from the docstrings, build
+into a website with Sphinx, the Python documentation generator:
+
+```bash
+pip install -e ".[docs]"
+python -m sphinx -W --keep-going -b html -c docs . docs/_build/html
+```
+
+and open `docs/_build/html/index.html`.
+
 ---
 
 ## Requirements
@@ -141,6 +151,8 @@ constant-ph-utils/
 │   ├── user-guide/              # How to run the analysis and read its outputs
 │   ├── reference-manual/        # How the numbers are computed
 │   ├── python-api.md            # The package, for your own scripts
+│   ├── api-reference.md         # Every function and class, from the docstrings (Sphinx)
+│   ├── index.md, conf.py        # The documentation website (Sphinx)
 │   └── release-notes/           # What changed in each release
 ├── src/constant_ph_utils/       # The package (see docs/python-api.md)
 │   ├── inputs.py                # Reading the XVG files and lambdareference.dat

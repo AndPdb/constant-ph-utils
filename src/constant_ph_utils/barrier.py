@@ -208,9 +208,9 @@ class ReferenceSite:
         convention, and only differences matter).
 
         Returns:
-            (probabilities, unassigned_share): the probabilities sum to
-            1 − unassigned_share. Single-λ site: (protonated, deprotonated);
-            histidine: states 1, 2, 3.
+            The tuple (probabilities, unassigned_share), where the
+            probabilities sum to 1 − unassigned_share. Single-λ site:
+            (protonated, deprotonated); histidine: states 1, 2, 3.
         """
         tilts = np.asarray(tilts, dtype=float).reshape(-1)
         if tilts.size != self.n_coordinates:
@@ -485,7 +485,7 @@ def reweight_site(site, xvg_data, barrier: float, barriers: Sequence[float],
 #: Every replica may spend this share of its frames unassigned, whatever its
 #: reference site says. A project choice (barrier-estimation.md).
 FLOOR = 0.05
-#: The one-sided level at which a verdict is clear: |excess| > t SE, t the
+#: The one-sided level at which a verdict is clear: abs(excess) > t SE, t the
 #: Student quantile at this level with n − 1 degrees of freedom.
 CLEAR_LEVEL = 0.95
 #: A site needs this many usable replicas for a verdict.
@@ -562,7 +562,7 @@ class SiteCheck:
         t: the one-sided Student quantile at ``level`` with n − 1 degrees of freedom.
         level: the clear level.
         verdict: "PASS" (excess <= 0) or "FAIL".
-        clear: |excess| > t × standard error; otherwise the verdict is borderline.
+        clear: abs(excess) > t × standard error; otherwise the verdict is borderline.
     """
     excess: SiteExcess
     t: float
@@ -575,7 +575,7 @@ def check_site(unassigned_share, allowances, level: float = CLEAR_LEVEL) -> Site
     """
     PASS or FAIL, clear or borderline, from each replica's unassigned share
     and allowance at the simulated barrier (see ``site_excess``): clear when
-    |excess| > t × SE.
+    abs(excess) > t × SE.
     """
     if not 0.5 < level < 1:
         raise ValueError(f"level must lie between 0.5 and 1; got {level}.")

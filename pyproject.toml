@@ -27,6 +27,11 @@ classifiers = [
 [project.optional-dependencies]
 completion = ["argcomplete"]       # shell tab-completion of the options
 test = ["pytest>=9.0.3"]             # 9.0.3 fixes CVE-2025-71176 (tmpdir handling)
+docs = [                             # the documentation site (docs/conf.py)
+    "sphinx>=8.1",
+    "myst-parser>=4.0",               # the Markdown pages
+    "pydata-sphinx-theme>=0.16",
+]
 
 [project.scripts]
 cph-analysis = "constant_ph_utils.cli:main"
