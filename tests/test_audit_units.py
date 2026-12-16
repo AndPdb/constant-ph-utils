@@ -532,7 +532,7 @@ def test_interval_clipped_to_fraction_range(values, clipped):
     mean, se, n, _ = ref.replica_level({f"MD{i + 1}": {"A": v} for i, v in enumerate(values)})
     half = ref.t975(2) * se
 
-    def close(x):        # SciPy 1.8's t quantile matches the closed form to ~1e-11 (see test_t_quantile)
+    def close(x):        # SciPy's t quantile matches the closed form to ~1e-11 (see test_t_quantile)
         return pytest.approx(x, rel=1e-10, abs=1e-12)
 
     assert s.ci95 == (close(mean - half), close(mean + half))

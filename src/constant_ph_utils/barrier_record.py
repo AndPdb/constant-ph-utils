@@ -14,15 +14,15 @@ the right barrier lies above B_fail and at most at B_pass. The rules are those
 of constantph-barrier-setup (METHOD.md §6, and ``cph_barrier/rules.py``, from
 which this module is adapted), applied in round order:
 
-(c) a borderline FAIL in the first round after the site's barrier was raised,
-    or after it was seeded, is set aside: the unassigned share is slightly
-    overstated right after such a change;
-(d) a borderline FAIL right after a borderline FAIL at the same barrier (the
-    earlier one not set aside by (c)) counts as one clear FAIL;
-(a) a clear result is in use, and sets aside every result in use that it
-    contradicts (a FAIL at or above a PASS);
-(b) a borderline result that contradicts a result in use is set aside itself;
-    otherwise it is in use.
+- (c) a borderline FAIL in the first round after the site's barrier was
+  raised, or after it was seeded, is set aside: the unassigned share is
+  slightly overstated right after such a change;
+- (d) a borderline FAIL right after a borderline FAIL at the same barrier (the
+  earlier one not set aside by (c)) counts as one clear FAIL;
+- (a) a clear result is in use, and sets aside every result in use that it
+  contradicts (a FAIL at or above a PASS);
+- (b) a borderline result that contradicts a result in use is set aside
+  itself; otherwise it is in use.
 
 Set-aside results never come back into use. Confirmation-round results are
 kept apart: their verdicts are final and they do not enter the search record.

@@ -427,7 +427,7 @@ class ResidueStats:
 
     @property
     def half_diff_max(self) -> float:
-        """Largest |fraction of the first half - of the second half| over replicas and chains."""
+        """Largest abs(fraction of the first half - of the second half) over replicas and chains."""
         first, second = self._field("proton_first_half"), self._field("proton_second_half")
         return float("nan") if first is None else _nan_max(np.abs(first - second))
 
@@ -467,8 +467,8 @@ def fraction_stats(values, min_difference: float = CHAIN_DIFF_MIN,
     Returns:
         ResidueStats. The chain-difference test pairs the chains within each
         replica: d_r = x_rc - (mean of the other chains in replica r), and a
-        chain is flagged when |mean d| > t(0.975, m - 1) * SE(d) over the m
-        replicas where d is defined, and |mean d| > min_difference.
+        chain is flagged when abs(mean d) > t(0.975, m - 1) * SE(d) over the m
+        replicas where d is defined, and abs(mean d) > min_difference.
     """
     v = np.asarray(values, dtype=float)
     v = v.reshape(len(v), -1)

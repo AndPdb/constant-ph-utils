@@ -11,6 +11,9 @@ from constant_ph_utils import XVGData, build_residues, residue_stats
 from constant_ph_utils.plotting import PlotOptions, plot_protonation_fraction
 ```
 
+Every function and class, with its full docstring, is listed in the
+[API reference](api-reference.md) of the documentation website.
+
 `import constant_ph_utils` does not load matplotlib, the plotting library; only
 `constant_ph_utils.plotting` does.
 

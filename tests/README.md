@@ -375,7 +375,7 @@ that prints their results. This module:
 | [`test_audit_barrier.py`](test_audit_barrier.py) | 78 | **The λ double-well barrier estimate** (`cph-barrier`), at function level: see below. |
 | [`test_audit_barrier_cli.py`](test_audit_barrier_cli.py) (5 `slow`) | 35 | **`cph-barrier` end to end**, on synthetic systems and on the reference system, and the two shortcuts that make it fast: see below. |
 | [`test_audit_barrier_record.py`](test_audit_barrier_record.py) | 51 | **The barrier search across rounds** (`constant_ph_utils.barrier_record`), **the neighbours of every site** (`constant_ph_utils.neighbours`), and both through `cph-barrier --previous`: see below. |
-| [`test_docs_terms.py`](test_docs_terms.py) | 99 | **The documents**: every Markdown document explains its abbreviations at their first use and writes out Latin abbreviations: see below. |
+| [`test_docs_terms.py`](test_docs_terms.py) | 105 | **The documents**: every Markdown document explains its abbreviations at their first use and writes out Latin abbreviations: see below. |
 
 **`test_harness.py`** checks that:
 - the reference implementation reproduces the synthetic truth exactly
