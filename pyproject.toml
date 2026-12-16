@@ -39,7 +39,7 @@ cph-barrier = "constant_ph_utils.barrier_cli:main"
 
 [project.urls]
 Repository = "https://github.com/AndPdb/constant-ph-utils"
-Documentation = "https://github.com/AndPdb/constant-ph-utils/tree/main/docs"
+Documentation = "https://constant-ph-utils.readthedocs.io/"
 DOI = "https://doi.org/10.5281/zenodo.22145294"   # every version (concept DOI)
 
 [tool.setuptools.dynamic]
