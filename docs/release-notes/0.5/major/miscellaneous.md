@@ -61,11 +61,12 @@ fail on GitHub's newer runners while every number was right.
 The documentation now also builds into a website with Sphinx, the Python
 documentation generator, from the same Markdown files that GitHub shows: the
 README, the user guide, the reference manual, the Python API page, the release
-notes and the test suite's description. A new
-[API reference](../../../api-reference.md) lists every function and class with
-its full docstring. Install the tools with `pip install -e ".[docs]"` and run
-the command given in the README. Every pull request builds the site with
-warnings as errors, so a broken link or cross-reference fails the checks, and
-`.readthedocs.yaml` lets Read the Docs publish one version of the site per
-release. A few docstrings were reworded to read correctly there (for example
-`abs(excess)` for |excess|), without any change to the code.
+notes and the test suite's description. A new [API
+reference](../../../api-reference.md) lists every function and class with its
+full docstring. Install the tools with `pip install -e ".[docs]"` and run the
+command given in the README. Every pull request builds the site with warnings
+as errors, so a broken link or cross-reference fails the checks, and Read the
+Docs publishes the site at <https://constant-ph-utils.readthedocs.io/>, one
+version per release (`.readthedocs.yaml`); the package's Documentation link
+points there. A few docstrings were reworded to read correctly there (for
+example `abs(excess)` for |excess|), without any change to the code.

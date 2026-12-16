@@ -43,6 +43,10 @@ Histidines (CHARMM `HSPT`, Amber `HIPT`) are analysed as one residue with three 
 
 ## Documentation
 
+The documentation is online at
+<https://constant-ph-utils.readthedocs.io/>, with one version per release.
+The same pages are in the [docs](docs/) folder:
+
 | | |
 |---|---|
 | [User guide](docs/user-guide/README.md) | Input files, every option of `cph-analysis`, the figures and CSV columns, homomers; checking the barriers with `cph-barrier`. |
@@ -50,8 +54,8 @@ Histidines (CHARMM `HSPT`, Amber `HIPT`) are analysed as one residue with three 
 | [Python API](docs/python-api.md) | The application programming interface (API), that is, the Python functions and classes of the `constant_ph_utils` package, for your own scripts. |
 | [Release notes](docs/release-notes/README.md) | What changed in each release. |
 
-The same pages, with an API reference generated from the docstrings, build
-into a website with Sphinx, the Python documentation generator:
+The website, with an API reference generated from the docstrings, is built
+by Sphinx, the Python documentation generator. To build it yourself:
 
 ```bash
 pip install -e ".[docs]"
