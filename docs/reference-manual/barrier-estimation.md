@@ -458,8 +458,10 @@ too: reweighting tells how much a higher barrier would penalise the frames
 in the band, not whether the stretch would happen again. Glu472's replicas
 predict 7.5, 14 and 9.5 kJ/mol. The `no_transitions` column and the run's
 messages flag such sites. Only the next round can settle them, and the record
-below is built for that: a borderline result never overturns a clear one, and
-two borderline FAILs in a row at the same barrier count as one clear FAIL.
+below is built for that: a borderline result never overturns a clear one, a
+borderline FAIL is raised only as far as its lowest replica asks (Glu472: one
+grid step, to 8), and two borderline FAILs in a row at the same barrier count
+as one clear FAIL.
 
 ## Rounds and the record
 
@@ -505,10 +507,20 @@ Once every site has settled, or after four search rounds, the next round is
 the **confirmation round**: every site runs at its B<sub>pass</sub> (or, if
 it never passed, at its latest proposal), and its verdicts are final.
 
+A **borderline FAIL** goes up less: to the lowest of its replicas' own
+predictions, not to their average. Its replicas disagree, so the average can
+overshoot because of one replica, and a higher barrier slows the crossings.
+The next round checks the smaller raise. If it is not enough, the site fails
+again and moves on. A clear FAIL moves to the average prediction, and so do
+two borderline FAILs at one barrier, since they count as one clear FAIL.
+
 On the bundled run as round 1, with K = 1.5 chosen for illustration, 70 sites
-pass at 7.5 kJ/mol and are settled there. The seven failing sites go to their
-upward predictions: Glu363 and His559 to 9, Asp333 and Glu513 to 11, Glu364
-and Glu472 to 11.5, and Glu78 to 12.5 kJ/mol.
+pass at 7.5 kJ/mol and are settled there. The five clear FAILs go to their
+upward predictions: His559 to 9, Asp333 and Glu513 to 11, Glu364 to 11.5, and
+Glu78 to 12.5 kJ/mol. The two borderline FAILs go to their lowest replica:
+Glu363 to 8.5 (its replicas predict 8.5, 10 and 9), and Glu472 to 8, one grid
+step, since its replica MD1 already passes at 7.5 (the others predict 14 and
+9.5, and their average 11.5).
 
 ## Limits
 

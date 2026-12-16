@@ -374,7 +374,7 @@ that prints their results. This module:
 | [`test_audit_potentials.py`](test_audit_potentials.py) | 15 | **The λ potentials of GROMACS** (`constant_ph_utils.potentials`) against the GROMACS C++ code itself: see below. |
 | [`test_audit_barrier.py`](test_audit_barrier.py) | 78 | **The λ double-well barrier estimate** (`cph-barrier`), at function level: see below. |
 | [`test_audit_barrier_cli.py`](test_audit_barrier_cli.py) (5 `slow`) | 35 | **`cph-barrier` end to end**, on synthetic systems and on the reference system, and the two shortcuts that make it fast: see below. |
-| [`test_audit_barrier_record.py`](test_audit_barrier_record.py) | 51 | **The barrier search across rounds** (`constant_ph_utils.barrier_record`), **the neighbours of every site** (`constant_ph_utils.neighbours`), and both through `cph-barrier --previous`: see below. |
+| [`test_audit_barrier_record.py`](test_audit_barrier_record.py) | 53 | **The barrier search across rounds** (`constant_ph_utils.barrier_record`), **the neighbours of every site** (`constant_ph_utils.neighbours`), and both through `cph-barrier --previous`: see below. |
 | [`test_docs_terms.py`](test_docs_terms.py) | 105 | **The documents**: every Markdown document explains its abbreviations at their first use and writes out Latin abbreviations: see below. |
 
 **`test_harness.py`** checks that:
@@ -613,8 +613,10 @@ barrier that failed and B_pass the lowest that passed:
 - every row of the next-barrier table: a PASS goes to its downward
   prediction above B_fail; a FAIL to its upward prediction, capped at the
   data reach, or to the midpoint of B_fail and B_pass when the prediction is
-  at or above B_pass; a borderline FAIL set aside by rule (c) goes above the
-  barrier just run; one set aside by (b) stays; a site failing at 30 stays;
+  at or above B_pass; a borderline FAIL to the lowest of its replicas' own
+  predictions, at least one grid step up (two in a row at one barrier, rule
+  (d), to the average), shown on Glu363 and Glu472 of the bundled run; a
+  borderline FAIL set aside by rule (c) goes above the barrier just run; one set aside by (b) stays; a site failing at 30 stays;
 - rules (a) to (d), the three ways to settle and the two ways to reopen, a
   replay that gives the same record twice in any input order, the kind of
   the next round, the confirmation barriers and the final verdicts;

@@ -24,7 +24,10 @@ which this module is adapted), applied in round order:
 - (b) a borderline result that contradicts a result in use is set aside
   itself; otherwise it is in use.
 
-Set-aside results never come back into use. Confirmation-round results are
+Set-aside results never come back into use. Unlike constantph-barrier-setup,
+a borderline FAIL moves to the lowest of its replicas' own predictions, not
+to their average (still at least one grid step above B_fail); a clear FAIL,
+or two borderline FAILs that count as one by (d), to the average. Confirmation-round results are
 kept apart: their verdicts are final and they do not enter the search record.
 Unlike constantph-barrier-setup, every round here has a result for every site
 (``cph-barrier`` stops when a replica is too short), and the tool gives
@@ -75,8 +78,13 @@ class Result:
         predicted_down: after a PASS, the lowest barrier from which every
             barrier up to this one is predicted to pass.
         reach: the data reach (kJ/mol).
+        lowest_replica_up: after a FAIL, the lowest of the replicas' own
+            upward predictions (NaN: none of them on the grid, or not known).
+            A borderline FAIL moves there, not to ``predicted_up``.
         status: filled by ``replay``: in use, set aside (a/b/c), or confirmation.
         note: filled by ``replay``: why.
+        counts_clear: filled by ``replay``: the result is clear, or a
+            borderline FAIL that counts as clear by rule (d).
     """
     round: int
     barrier: float
@@ -88,8 +96,10 @@ class Result:
     predicted_up: float = math.nan
     predicted_down: float = math.nan
     reach: float = math.nan
+    lowest_replica_up: float = math.nan
     status: str = ""
     note: str = ""
+    counts_clear: bool = False
 
 
 @dataclass
@@ -147,7 +157,8 @@ def replay(history: Sequence[Result], grid: Grid) -> Tuple[List[Result], State]:
         A copy of the history with ``status`` and ``note`` filled in (the
         caller's list is not changed), and the State after the last round.
     """
-    hist = sorted((replace(r, status="", note="") for r in history), key=lambda r: r.round)
+    hist = sorted((replace(r, status="", note="", counts_clear=False) for r in history),
+                  key=lambda r: r.round)
     in_use: List[Result] = []
     previous: Optional[Result] = None
     for x in hist:
@@ -166,6 +177,7 @@ def replay(history: Sequence[Result], grid: Grid) -> Tuple[List[Result], State]:
                 and _same(previous.barrier, x.barrier)):
             clear = True
             x.note = f"counts, with round {previous.round}, as one clear FAIL (d)"
+        x.counts_clear = clear
         against = [y for y in in_use if contradicts(x, y)]
         if clear:
             for y in against:
@@ -258,10 +270,19 @@ def next_barrier(hist: Sequence[Result], state: State, grid: Grid, changes: Opti
     aside_c = x.status == ASIDE_C
     floor = max(lo, grid.above(current)) if aside_c else lo
     why = "above the barrier just run (c)" if aside_c and floor > lo else "the next grid value above B_fail"
-    up = x.predicted_up if not math.isnan(x.predicted_up) else grid.stop
-    up_text = (f"upward prediction {x.predicted_up:g}" if not math.isnan(x.predicted_up)
+    average = (f"upward prediction {x.predicted_up:g}" if not math.isnan(x.predicted_up)
                else f"no barrier of the grid predicted to pass (counts as {grid.stop:g})")
-    head = "borderline FAIL set aside (c)" if aside_c else "FAIL"
+    lowest = not x.counts_clear and not math.isnan(x.lowest_replica_up)
+    if lowest:
+        # a borderline FAIL: the smallest raise that one replica says is enough
+        up = x.lowest_replica_up
+        mean = f"{x.predicted_up:g}" if not math.isnan(x.predicted_up) else "none on the grid"
+        up_text = f"lowest replica prediction {up:g} (the replicas' average predicts {mean})"
+    else:
+        up = x.predicted_up if not math.isnan(x.predicted_up) else grid.stop
+        up_text = average
+    head = ("borderline FAIL set aside (c)" if aside_c
+            else "borderline FAIL" if not x.counts_clear else "FAIL")
     if not math.isnan(state.b_pass) and up >= state.b_pass - _TOL:
         low_end = state.b_fail if not math.isnan(state.b_fail) else current
         nb = grid.floor((low_end + state.b_pass) / 2)
@@ -270,7 +291,7 @@ def next_barrier(hist: Sequence[Result], state: State, grid: Grid, changes: Opti
         code = "midpoint"
     else:
         parts = [f"{head}: {up_text}"]
-        nb, code = up, "predicted_up"
+        nb, code = up, "lowest_replica" if lowest else "predicted_up"
         blind = not math.isnan(x.reach) and x.reach <= current + _TOL
         if blind and changes == "" and blind_raise > 0:
             jump = grid.floor(min(current + blind_raise, grid.stop))
@@ -328,9 +349,13 @@ def site_histories(checks: pd.DataFrame) -> Dict[tuple, List[Result]]:
     The history of every site, keyed by (chain, resname, resid), from the
     rows of ``barrier_check.csv`` of every round (columns chain, resname,
     resid, round, round_kind, barrier, seeded, verdict, clear,
-    predicted_barrier, reach). "Raised" is read from consecutive barriers.
+    predicted_barrier, reach, and predicted_barrier_<replica> of every
+    replica). "Raised" is read from consecutive barriers.
     """
     out: Dict[tuple, List[Result]] = {}
+    by_replica = [c for c in checks.columns if c.startswith("predicted_barrier_")]
+    lowest = checks[by_replica].min(axis=1, skipna=True) if by_replica else pd.Series(math.nan, checks.index)
+    checks = checks.assign(lowest_replica_up_=lowest)
     for row in checks.sort_values("round").itertuples(index=False):
         hist = out.setdefault(_key(row), [])
         raised = bool(hist) and row.barrier > hist[-1].barrier + _TOL
@@ -340,7 +365,8 @@ def site_histories(checks: pd.DataFrame) -> Dict[tuple, List[Result]]:
                            kind=row.round_kind,
                            predicted_up=float(row.predicted_barrier) if fails else math.nan,
                            predicted_down=math.nan if fails else float(row.predicted_barrier),
-                           reach=float(row.reach)))
+                           reach=float(row.reach),
+                           lowest_replica_up=float(row.lowest_replica_up_) if fails else math.nan))
     return out
 
 
@@ -380,8 +406,8 @@ def build_record(checks: pd.DataFrame, grid: Grid,
             after = replay(hist[:i + 1], grid)[1]
             row = dict(zip(_KEY, key), round=x.round, round_kind=x.kind, barrier=x.barrier,
                        raised=x.raised, seeded=x.seeded, verdict=x.verdict, clear=x.clear,
-                       predicted_up=x.predicted_up, predicted_down=x.predicted_down, reach=x.reach,
-                       status=x.status, note=x.note, b_fail_after=after.b_fail,
+                       predicted_up=x.predicted_up, lowest_replica_up=x.lowest_replica_up,
+                       predicted_down=x.predicted_down, reach=x.reach, status=x.status, note=x.note, b_fail_after=after.b_fail,
                        b_pass_after=after.b_pass, state_after=_state_text(after))
             if neighbours is not None:
                 row["neighbour_barriers"] = "; ".join(
