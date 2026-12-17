@@ -113,6 +113,7 @@ passed and its prediction says one step lower would fail.
 |---|---|
 | PASS | The downward prediction, but above B_fail. |
 | FAIL, prediction below B_pass (or no B_pass yet) | The upward prediction, but not beyond the data reach. |
+| Borderline FAIL | As a FAIL, but with the lowest of the replicas' own predictions instead of their average: the smallest raise that one replica says is enough, and at least one grid step. |
 | FAIL, prediction at or above B_pass | Halfway between B_fail and B_pass, rounded down to the grid. |
 | Borderline FAIL set aside by (c) | As the two rows above, but above the barrier just run. |
 | Borderline result set aside by (b) | The same barrier again. |
@@ -210,7 +211,8 @@ with its range and the healthy sites), and every setting of the run.
 
 **`pass_fail_record.csv`**: one row per site and round, rebuilt from all
 rounds every time, never edited: the barrier, whether it was `raised` or
-`seeded`, the verdict, the upward or downward prediction, the reach, the
+`seeded`, the verdict, the upward or downward prediction, after a FAIL the
+lowest of the replicas' own predictions (`lowest_replica_up`), the reach, the
 `status` (in use, or set aside and by which rule, with a `note` on why),
 B_fail and B_pass after that round (`b_fail_after`, `b_pass_after`), and
 whether the site was settled (`state_after`). With neighbours,

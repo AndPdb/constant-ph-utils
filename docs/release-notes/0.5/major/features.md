@@ -39,7 +39,11 @@ every site's barrier for the next round, with the rule that chose it. The
 rules are those of constantph-barrier-setup: a newer clear result wins, a
 borderline one never overturns, a borderline FAIL right after a raise or a
 seeding is set aside, and two borderline FAILs in a row at one barrier count
-as a clear one. Once every site has settled, or after four search rounds
+as a clear one. After a borderline FAIL, the next barrier is the lowest of
+the replicas' own predictions rather than their average (at least one grid
+step up): the replicas disagree, and the smaller raise is checked first. On
+the bundled run this sends Glu363 to 8.5 instead of 9 and Glu472 to 8
+instead of 11.5 kJ/mol. Once every site has settled, or after four search rounds
 (`--max-search-rounds`), the next round is the confirmation round, whose
 verdicts are final.
 

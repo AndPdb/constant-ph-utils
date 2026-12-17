@@ -138,6 +138,37 @@ def test_row_borderline_fail_set_aside_c_goes_above_the_barrier_just_run():
             R(4, 14.5, FAIL, "borderline", up=16, raised=True)]               # midpoint 14.5 -> above 14.5
     h, st, nb, code, _ = decide(hist)
     assert h[3].status == rules.ASIDE_C and interval(st) == (13.0, 16.0) and nb == 15.0
+
+
+def test_row_borderline_fail_goes_to_the_lowest_replica_prediction():
+    """
+    A borderline FAIL moves to the lowest of its replicas' own predictions,
+    the smallest raise that one replica says is enough, never less than one
+    grid step above B_fail; a clear FAIL, or two borderline FAILs that count
+    as one clear FAIL (d), to the average prediction.
+    """
+    nb, code, rule = decide([R(1, 7.5, FAIL, "borderline", up=9.0, lowest_replica_up=8.5)])[2:]
+    assert (nb, code) == (8.5, "lowest_replica")
+    assert rule.startswith("borderline FAIL: lowest replica prediction 8.5") and "(the replicas' average predicts 9)" in rule
+    # one replica already passes at the barrier run: one grid step above B_fail
+    assert decide([R(1, 7.5, FAIL, "borderline", up=11.5, lowest_replica_up=7.5)])[2:4] == (8.0, "min_raise")
+    assert decide([R(1, 7.5, FAIL, up=9.0, lowest_replica_up=8.5)])[2:4] == (9.0, "predicted_up")
+    # not known (an older record): the average prediction
+    assert decide([R(1, 7.5, FAIL, "borderline", up=9.0)])[2:4] == (9.0, "predicted_up")
+    # (d): round 2, at the same barrier, counts as clear
+    h, _, nb, code, _ = decide([R(1, 9.0, FAIL, "borderline", up=10, lowest_replica_up=9.5),
+                                R(2, 9.0, FAIL, "borderline", up=12, lowest_replica_up=10)])
+    assert "(d)" in h[1].note and h[1].counts_clear and not h[1].clear and (nb, code) == (12.0, "predicted_up")
+    # set aside by (c): above the barrier just run, and the lowest replica
+    hist = [R(1, 7.5, FAIL, up=10), R(2, 10.0, FAIL, "borderline", up=14, lowest_replica_up=11, raised=True)]
+    assert decide(hist)[2:4] == (11.0, "aside_c_lowest_replica")
+    # at or above B_pass: the midpoint, as for any FAIL
+    hist = [R(1, 7.5, FAIL, up=16), R(2, 16.0, PASS, down=13, raised=True),
+            R(3, 13.0, FAIL, "borderline", up=17, lowest_replica_up=16)]
+    assert decide(hist)[2:4] == (14.5, "midpoint")
+    # capped at the data reach, as the average prediction is
+    assert decide([R(1, 7.5, FAIL, "borderline", up=14, lowest_replica_up=12, reach=10)])[2:4] == \
+        (10.0, "capped_reach")
     nb, code, rule = decide([R(1, 7.5, FAIL, up=nan), R(2, 30.0, FAIL, "borderline", up=nan, raised=True)])[2:]
     assert nb == 30.0 and "lowered to 30, the highest barrier" in rule       # cannot go above the grid
 
@@ -297,6 +328,28 @@ def test_record_reads_raised_from_consecutive_barriers():
     assert record.status.iloc[2] == rules.IN_USE and interval(sites[("A", "GLUT", 20)][1]) == (10.0, 12.0)
     again, _ = rules.build_record(checks.iloc[::-1], G)                        # rebuilt: same record
     pd.testing.assert_frame_equal(record, again)
+
+
+def test_borderline_fails_of_the_bundled_run_take_their_lowest_replica():
+    """
+    Glu363 and Glu472 of the bundled run at K = 1.5 (barrier_check.csv of
+    cph-barrier, replicas MD1-MD3): both borderline FAILs at 7.5. Glu363's
+    replicas predict 8.5, 10 and 9 (average 9): 8.5. Glu472's MD1 already
+    passes at 7.5 (MD2 14, MD3 9.5, average 11.5): one grid step, 8. Glu364,
+    a clear FAIL, keeps its average prediction 11.5 (replicas 12, 11.5, 11).
+    A replica without a prediction on the grid is left out of the lowest.
+    """
+    def row(resid, clear, average, md1, md2, md3):
+        return dict(_row(1, resid, 7.5, FAIL, clear, predicted=average), predicted_barrier_MD1=md1,
+                    predicted_barrier_MD2=md2, predicted_barrier_MD3=md3)
+    checks = pd.DataFrame([row(363, False, 9.0, 8.5, 10.0, 9.0), row(472, False, 11.5, 7.5, 14.0, 9.5),
+                           row(364, True, 11.5, 12.0, 11.5, 11.0), row(500, False, 20.0, nan, 18.0, nan),
+                           row(501, False, nan, nan, nan, nan)])
+    record, table, _ = rules.next_barriers(checks, G)
+    assert dict(zip(table.resid, table.next_barrier)) == {363: 8.5, 472: 8.0, 364: 11.5, 500: 18.0, 501: 30.0}
+    assert list(table.rule_code) == ["lowest_replica", "min_raise", "predicted_up", "lowest_replica",
+                                     "predicted_up"]
+    assert list(record.lowest_replica_up.fillna(0)) == [8.5, 7.5, 11.0, 18.0, 0]
 
 
 def test_neighbours_turn_the_fixed_raise_into_one_grid_step():
